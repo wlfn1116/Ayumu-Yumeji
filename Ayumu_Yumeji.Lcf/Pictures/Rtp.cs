@@ -51,12 +51,22 @@ public static partial class Rtp
 
     public static IEnumerable<string> Registered(bool is2003) => RpgMakerInstall.Settings(is2003, Value).OfType<string>();
 
+    private static IEnumerable<string> DataFolders()
+    {
+        if (OperatingSystem.IsWindows()) return [];
+        string own = Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } set ? set
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+        string system = Environment.GetEnvironmentVariable("XDG_DATA_DIRS") is { Length: > 0 } listed ? listed : "/usr/local/share:/usr/share";
+        return system.Split(':', StringSplitOptions.RemoveEmptyEntries).Prepend(own);
+    }
+
     private static string? Find(bool is2003)
     {
         foreach (string setting in Registered(is2003))
             if (setting.Trim().Trim('"') is { Length: > 0 } folder && Directory.Exists(folder)) return folder;
         foreach (string name in is2003 ? Variables2003 : Variables2000)
-            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } path && Directory.Exists(path)) return path;
-        return RpgMakerInstall.Folder(is2003) is { } install && Path.Combine(install, "RTP") is var bundled && Directory.Exists(bundled) ? bundled : null;
+            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } paths && paths.Split(Path.PathSeparator).FirstOrDefault(Directory.Exists) is { } path) return path;
+        if (DataFolders().Select(folder => Path.Combine(folder, "rtp", is2003 ? "2003" : "2000")).FirstOrDefault(Directory.Exists) is { } shared) return shared;
+        return RpgMakerInstall.Folder(is2003) is { } install && OnDisk.Place(install, "RTP") is var bundled && Directory.Exists(bundled) ? bundled : null;
     }
 }

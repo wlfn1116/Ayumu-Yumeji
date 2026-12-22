@@ -160,7 +160,7 @@ public sealed class DeltaMerge
         if (baseFolder == null && meta != null)
         {
             foreach (var file in meta.Files)
-                if (files.All.Contains(file.Path) && DeltaFolder.FileHash(Path.Combine(delta, file.Path)) == file.Hash) described.Add(file.Path);
+                if (files.All.Contains(file.Path) && DeltaFolder.FileHash(OnDisk.Place(delta, file.Path)) == file.Hash) described.Add(file.Path);
             bool whole = described.Count == meta.Files.Count && files.All.Count == meta.Files.Count;
             found.RemoveAll(c => described.Contains(c.File));
             found.AddRange(meta.Changes.Where(c => c.File.Length == 0 ? whole : described.Contains(c.File)));
@@ -232,10 +232,10 @@ public sealed class DeltaMerge
     private void Older(IEnumerable<DeltaChange> guessed)
     {
         string database = Path.GetFileName(_over.Database.Path), tree = Path.GetFileName(_over.Tree.Path);
-        bool ahead = (File.Exists(Path.Combine(_delta, database)) && DbSections.All.Any(section => section.IsTable &&
+        bool ahead = (File.Exists(OnDisk.Place(_delta, database)) && DbSections.All.Any(section => section.IsTable &&
                          _game.Database.Table(section).Keys.Any(id => DeltaFolder.Record(section, _game.Database.Table(section), id) != null &&
                                                                       DeltaFolder.Record(section, _over.Database.Table(section), id) == null))) ||
-                     (File.Exists(Path.Combine(_delta, tree)) && _game.Tree.Maps.Keys.Any(id => !_over.Tree.Maps.ContainsKey(id)));
+                     (File.Exists(OnDisk.Place(_delta, tree)) && _game.Tree.Maps.Keys.Any(id => !_over.Tree.Maps.ContainsKey(id)));
         int same = 0, other = 0;
         foreach (var change in guessed)
             if (Bytes(_game, change, change.Id) != null && Bytes(_over, change, change.Id) != null)
@@ -412,7 +412,7 @@ public sealed class DeltaMerge
     private byte[]? Unchanged(DeltaChange change)
     {
         foreach (string layer in _game.Layers)
-            if (Path.Combine(layer, _game.FileNameOf(change.Id)) is var path && File.Exists(path) &&
+            if (OnDisk.Place(layer, _game.FileNameOf(change.Id)) is var path && File.Exists(path) &&
                 ProjectFiles.Read(path, LcfPart.Map, _game.Encoding, _game.Database.Is2003) is var lcf && DeltaFolder.Hash(lcf) == change.Base) return lcf;
         return null;
     }
@@ -560,13 +560,13 @@ public sealed class DeltaMerge
             if (at.Map <= 0)
             {
                 var section = at.InCommonEvent ? DbSections.CommonEvents : DbSections.Troops;
-                known = File.Exists(Path.Combine(_delta, Path.GetFileName(_over.Database.Path)));
+                known = File.Exists(OnDisk.Place(_delta, Path.GetFileName(_over.Database.Path)));
                 same = DeltaFolder.Record(section, _game.Database.Table(section), at.Event) is { } here &&
                        DeltaFolder.Record(section, _over.Database.Table(section), at.Event) is { } there && here.AsSpan().SequenceEqual(there);
             }
             else
             {
-                known = File.Exists(Path.Combine(_delta, _game.FileNameOf(at.Map)));
+                known = File.Exists(OnDisk.Place(_delta, _game.FileNameOf(at.Map)));
                 if (!_maps.TryGetValue(at.Map, out var pair)) _maps[at.Map] = pair = (Load(_game, at.Map), Load(_over, at.Map));
                 same = pair.Here?.Events.GetValueOrDefault(at.Event) is { } mine && pair.There?.Events.GetValueOrDefault(at.Event) is { } theirs && mine.Same(theirs);
             }
@@ -842,7 +842,7 @@ public sealed class DeltaMerge
         var removed = _items.Where(i => i.Action == DeltaAction.Remove && i.Change.Part == DeltaChange.TreePart).ToList();
         bool start = _items.Exists(i => Doing(i) && i.Change.Part == DeltaChange.StartPart);
         var files = _items.Where(i => Doing(i) && i.Change.Part == DeltaChange.FilePart).Select(i => i.Change.File).ToList();
-        var undo = new Rollback([_game.Tree.Path, _game.Database.Path, .. maps.Keys.Concat(removed.Select(i => i.To)).Select(_game.MapTarget), .. files.Select(file => Path.Combine(_game.WriteFolder, file))]);
+        var undo = new Rollback([_game.Tree.Path, _game.Database.Path, .. maps.Keys.Concat(removed.Select(i => i.To)).Select(_game.MapTarget), .. files.Select(file => OnDisk.Place(_game.WriteFolder, file))]);
         var before = _items.Where(i => Doing(i) && i.Change.Part == DeltaChange.MapPart).ToDictionary(i => i, i => HashOf(_game, i.Change, i.To));
         try { Write(); }
         catch
@@ -931,7 +931,7 @@ public sealed class DeltaMerge
                 }
                 db.Save(keep);
             }
-            foreach (string file in files) _game.Put(file, File.ReadAllBytes(Path.Combine(_delta, file)), keep);
+            foreach (string file in files) _game.Put(file, File.ReadAllBytes(OnDisk.Place(_delta, file)), keep);
         }
     }
 

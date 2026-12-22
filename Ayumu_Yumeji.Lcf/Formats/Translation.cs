@@ -374,7 +374,7 @@ public sealed class Translation
     public static Translation Of(Game game, string folder)
     {
         string code = System.IO.Path.GetFileName(folder.TrimEnd('\\', '/')), parent = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(folder.TrimEnd('\\', '/'))!);
-        return new([.. game.Layers.Select(layer => System.IO.Path.Combine(layer, parent, code))],
+        return new([.. game.Layers.Select(layer => OnDisk.Place(layer, System.IO.Path.Combine(parent, code)))],
                    !game.Encoding.IsSingleByte && code.StartsWith("en", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -412,8 +412,8 @@ public sealed class Translation
                 .Select(path => System.IO.Path.GetFileName(path)).Where(found => string.Equals(found, dir, StringComparison.OrdinalIgnoreCase)))
             .FirstOrDefault();
         if (name == null) return [];
-        return [.. game.Layers.Select(layer => System.IO.Path.Combine(layer, name)).Where(Directory.Exists)
-            .SelectMany(Directory.EnumerateDirectories).Where(sub => Directory.EnumerateFiles(sub, "*.po").Any())
+        return [.. game.Layers.Select(layer => OnDisk.Place(layer, name)).Where(Directory.Exists)
+            .SelectMany(Directory.EnumerateDirectories).Where(sub => Directory.EnumerateFiles(sub, "*.po", OnDisk.AnyCase).Any())
             .Select(sub => System.IO.Path.GetFileName(sub)).Distinct(StringComparer.OrdinalIgnoreCase).Order()
             .Select(code => System.IO.Path.Combine(game.WriteFolder, name, code))];
     }
@@ -478,13 +478,13 @@ public sealed class Translation
 
     private void Place(PoFile file, string name) =>
         file.SaveTo(System.IO.Path.Combine(Folder, name),
-                    _sources.Length > 1 ? _sources.Skip(1).Select(source => System.IO.Path.Combine(source, name)).FirstOrDefault(File.Exists) ?? System.IO.Path.Combine(_sources[^1], name) : null);
+                    _sources.Length > 1 ? _sources.Skip(1).Select(source => OnDisk.Place(source, name)).FirstOrDefault(File.Exists) ?? System.IO.Path.Combine(_sources[^1], name) : null);
 
     public string PathOf(string name) =>
-        _sources.Select(source => System.IO.Path.Combine(source, name)).FirstOrDefault(File.Exists) ?? System.IO.Path.Combine(Folder, name);
+        _sources.Select(source => OnDisk.Place(source, name)).FirstOrDefault(File.Exists) ?? System.IO.Path.Combine(Folder, name);
 
     public IEnumerable<string> FileNames() =>
-        _sources.Where(Directory.Exists).SelectMany(source => Directory.EnumerateFiles(source, "*.po")).Select(f => System.IO.Path.GetFileName(f))
+        _sources.Where(Directory.Exists).SelectMany(source => Directory.EnumerateFiles(source, "*.po", OnDisk.AnyCase)).Select(f => System.IO.Path.GetFileName(f))
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
 
     public static string MapFile(int mapId) => $"Map{mapId:0000}.po";
@@ -523,7 +523,7 @@ public sealed class Translation
     {
         var stamps = new Dictionary<string, FileStamp>(StringComparer.OrdinalIgnoreCase);
         foreach (string source in _sources.Where(Directory.Exists))
-            foreach (var file in new DirectoryInfo(source).EnumerateFiles("*.po"))
+            foreach (var file in new DirectoryInfo(source).EnumerateFiles("*.po", OnDisk.AnyCase))
                 stamps.TryAdd(file.Name, new FileStamp(file.Length, file.LastWriteTimeUtc));
         return stamps;
     }

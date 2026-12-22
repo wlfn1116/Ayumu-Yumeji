@@ -1217,9 +1217,9 @@ internal sealed partial class MapsTab
             if (MenuKeyOnItem()) ImGui.OpenPopup("##encounter_menu");
             if (ImGui.BeginPopupContextItem("##encounter_menu"))
             {
-                if (ImGui.MenuItem("Cut", "Ctrl+X")) CutEncounter(met, i, out to);
-                if (ImGui.MenuItem("Copy", "Ctrl+C")) CopyEncounter(troop);
-                if (ImGui.MenuItem("Paste", "Ctrl+V", false, CopiedEncounter != null)) to = PastedEncounter(met, i);
+                if (MenuItem("Cut", "Ctrl+X")) CutEncounter(met, i, out to);
+                if (MenuItem("Copy", "Ctrl+C")) CopyEncounter(troop);
+                if (MenuItem("Paste", "Ctrl+V", false, CopiedEncounter != null)) to = PastedEncounter(met, i);
                 ImGui.EndPopup();
             }
             ImGui.SameLine(0, inner);
@@ -1239,7 +1239,7 @@ internal sealed partial class MapsTab
         if (ImGui.BeginPopupContextItem("##encounter_end_menu"))
         {
             _encounterPicked = (info.Id, -1);
-            if (ImGui.MenuItem("Paste", "Ctrl+V", false, CopiedEncounter != null)) to = PastedEncounter(met, met.Count);
+            if (MenuItem("Paste", "Ctrl+V", false, CopiedEncounter != null)) to = PastedEncounter(met, met.Count);
             ImGui.EndPopup();
         }
         var io = ImGui.GetIO();

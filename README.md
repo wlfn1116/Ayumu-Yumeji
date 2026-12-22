@@ -1,6 +1,6 @@
 # Ayumu Yumeji
 
-An alternate editor for RPG Maker 2000 and 2003 games with various extra adjustments and QoL features mainly focused on making the creation of Yume Nikki fangames and other similar games more pleasant.
+An alternate editor for RPG Maker 2000 and 2003 games with various extra adjustments and QoL features mainly focused on making the creation of Yume Nikki fangames and other similar games more pleasant. It runs on Windows, Linux and macOS.
 
 ## New features
 
@@ -81,7 +81,22 @@ What else it does:
 
 ## Download
 
-[Ayumu_Yumeji_latest.7z](../../releases/tag/latest) is built from the latest commit. Unpack it anywhere and run Ayumu_Yumeji.exe. It runs on 64-bit Windows 10 and 11 and needs nothing else installed.
+The [latest build](../../releases/tag/latest) is made from the newest commit, and the numbered versions are on the [releases page](../../releases).
+
+| System | File |
+| --- | --- |
+| Windows 10 and 11, 64-bit | `Ayumu_Yumeji_latest-Windows-x86_64.7z` |
+| Windows 11, ARM64 | `Ayumu_Yumeji_latest-Windows-arm64.7z` |
+| Linux, x86-64 | `Ayumu_Yumeji_latest-Linux-x86_64.tar.gz` |
+| Linux, ARM64 | `Ayumu_Yumeji_latest-Linux-aarch64.tar.gz` |
+| macOS 15 or newer, Apple silicon | `Ayumu_Yumeji_latest-macOS-arm64.zip` |
+| macOS 15 or newer, Intel | `Ayumu_Yumeji_latest-macOS-x86_64.zip` |
+
+- Windows: unpack it anywhere and run Ayumu_Yumeji.exe. It needs nothing else installed.
+- Linux: unpack it anywhere and run Ayumu_Yumeji. It needs glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39), OpenGL 3.3 and the ICU library, which most desktops already have. The windows for picking files and folders need xdg-desktop-portal or zenity.
+- macOS: move the app to Applications. macOS blocks it the first time because it isn't signed with an Apple developer account. After that first try, open System Settings > Privacy & Security and click Open Anyway.
+
+On Linux and macOS, playtesting works with EasyRPG Player only, because RPG_RT.exe is a Windows program.
 
 ## Building
 
@@ -91,12 +106,20 @@ You need the .NET 11 SDK.
 dotnet build Ayumu_Yumeji.sln -c Release
 ```
 
+This builds the version for the system you are on. The Linux and macOS version can also be built and run on Windows:
+
+```
+dotnet build Ayumu_Yumeji/Ayumu_Yumeji.csproj -c Release -p:Portable=true
+```
+
 ## Credits
 
 - [EasyRPG](https://easyrpg.org/): [liblcf](https://github.com/EasyRPG/liblcf) for how the RPG Maker files are laid out, [EasyRPG Player](https://easyrpg.org/player/) for playtesting, and [EasyRPG Editor](https://easyrpg.org/editor/), whose project files it opens and makes.
 - The Maniac Patch by BingShan and [jetrotal's command reference](https://jetrotal.github.io/CSA/), for how the Maniac Patch's commands are laid out.
 - [TkoolBridge](http://suppy.bob.buttobi.net/tool/tb.html) by すっぴぃ, whose TKcode the "As TKcode" view reads and writes.
 - [Yume 2kki Explorer](https://explorer.yume.wiki/) ([source](https://github.com/Flashfyre/Yume-2kki-Explorer)), which the Explorer is modelled on.
+- The Linux and macOS versions use [Concentus](https://github.com/lostromb/concentus), [NLayer](https://github.com/naudio/NLayer), [NVorbis](https://github.com/NVorbis/NVorbis) and [MeltySynth](https://github.com/sinshu/meltysynth) for sounds and music, and icons from [Lucide](https://lucide.dev). Their licences are in [licences](licences).
+- The downloads for Linux and macOS include the VL Gothic font, and the Linux ones the TimGM6mb SoundFont by Tim Brechbill, each with its licence.
 - The screenshots show [Yume 2kki](https://wikiwiki.jp/yumenikki-g3/), [.flow](https://lolrust.site/game/dotflow/) and [OFF](http://gaarabis.free.fr/?catid=1).
 
 ## License

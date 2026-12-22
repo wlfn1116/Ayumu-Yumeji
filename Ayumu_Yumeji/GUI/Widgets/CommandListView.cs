@@ -531,22 +531,22 @@ internal sealed partial class CommandListView
             bool movable = CommandEdit.Movable(_commands, _menuLine), any = Tops().Count > 0;
             if (Changed != null)
             {
-                if (ImGui.MenuItem("Edit...", "Enter", false, movable)) BeginEdit(work, _menuLine);
-                if (ImGui.MenuItem("Add command above...", "Ins", false, !_locked)) AskAdd(_menuLine);
-                if (ImGui.MenuItem("Cut", "Ctrl+X", false, any && !_locked))
+                if (MenuItem("Edit...", "Enter", false, movable)) BeginEdit(work, _menuLine);
+                if (MenuItem("Add command above...", "Ins", false, !_locked)) AskAdd(_menuLine);
+                if (MenuItem("Cut", "Ctrl+X", false, any && !_locked))
                 {
                     CopyChosen(work);
                     DeleteChosen();
                 }
-                if (ImGui.MenuItem("Copy", "Ctrl+C", false, any)) CopyChosen(work);
-                if (ImGui.MenuItem("Paste above", "Ctrl+V", false, Copied != null && !_locked)) Paste(work, _menuLine);
-                if (ImGui.MenuItem("Delete", "Del", false, any && !_locked)) DeleteChosen();
-                if (ImGui.MenuItem("Replace...", "Ctrl+H", false, any && !_locked)) _openReplace = true;
+                if (MenuItem("Copy", "Ctrl+C", false, any)) CopyChosen(work);
+                if (MenuItem("Paste above", "Ctrl+V", false, Copied != null && !_locked)) Paste(work, _menuLine);
+                if (MenuItem("Delete", "Del", false, any && !_locked)) DeleteChosen();
+                if (MenuItem("Replace...", "Ctrl+H", false, any && !_locked)) _openReplace = true;
                 ImGui.Separator();
             }
             else
             {
-                if (ImGui.MenuItem("Copy", "Ctrl+C", false, any)) CopyChosen(work);
+                if (MenuItem("Copy", "Ctrl+C", false, any)) CopyChosen(work);
                 ImGui.Separator();
             }
             if (ImGui.MenuItem("Copy line as text")) ImGui.SetClipboardText(_lines[_menuLine]);

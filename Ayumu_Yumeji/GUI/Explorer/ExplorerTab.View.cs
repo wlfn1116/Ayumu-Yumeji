@@ -1084,11 +1084,11 @@ internal sealed partial class ExplorerTab
             MapConditions(graph, from, node);
             int map = graph.Ids[node];
             bool center = node == graph.Center;
-            if (ImGui.MenuItem("Start/Center", "S", center, !center || node != graph.Start)) SetCenter(map, !center);
+            if (MenuItem("Start/Center", "S", center, !center || node != graph.Start)) SetCenter(map, !center);
             if (HelpHovered(ImGuiHoveredFlags.AllowWhenDisabled)) WrappedTooltip(CenterHelp);
-            if (ImGui.MenuItem("Debug room", "D", _marks.IsDebugRoom(map))) SetDebugRoom(map, !_marks.IsDebugRoom(map));
+            if (MenuItem("Debug room", "D", _marks.IsDebugRoom(map))) SetDebugRoom(map, !_marks.IsDebugRoom(map));
             if (HelpHovered()) WrappedTooltip(DebugRoomHelp);
-            if (ImGui.MenuItem("Bookmark", "B", _marks.IsBookmarked(map))) SetBookmark(map, !_marks.IsBookmarked(map));
+            if (MenuItem("Bookmark", "B", _marks.IsBookmarked(map))) SetBookmark(map, !_marks.IsBookmarked(map));
             if (HelpHovered()) WrappedTooltip(BookmarkHelp);
             ImGui.Separator();
             if (ImGui.MenuItem("Open in the Editor")) OpenMap(graph.Ids[node]);

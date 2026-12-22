@@ -118,7 +118,16 @@ internal sealed unsafe partial class DisplayVBlank : IDisposable
         return hz is >= 1 and <= 100_000 ? hz : 60;
     }
 
-    public static double CompositorHz() =>
+    public string Compositor
+    {
+        get
+        {
+            double hz = CompositorHz();
+            return $", the compositor at {hz:0.###} Hz" + (hz > 0 && EveryTickBand(1 / RefreshHz, 1 / hz) ? ", a frame for every compositor tick" : "");
+        }
+    }
+
+    private static double CompositorHz() =>
         CompositorTiming(out var timing) ? Stopwatch.Frequency / (double)timing.RefreshPeriod : 0;
 
     private static bool CompositorTiming(out DwmTimingInfo timing)

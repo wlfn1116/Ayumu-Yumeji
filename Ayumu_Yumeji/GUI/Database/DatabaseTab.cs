@@ -537,9 +537,9 @@ internal sealed partial class DatabaseTab(Workspace work) : ITab
         }
         if (ImGui.BeginPopup("##record_menu"))
         {
-            if (ImGui.MenuItem("Copy", "Ctrl+C", false, any)) tool = RecordTool.Copy;
-            if (ImGui.MenuItem("Paste", "Ctrl+V", false, any && held && !work.ReadOnly)) tool = RecordTool.Paste;
-            if (ImGui.MenuItem("Clear", "Del", false, any && !work.ReadOnly)) tool = RecordTool.Clear;
+            if (MenuItem("Copy", "Ctrl+C", false, any)) tool = RecordTool.Copy;
+            if (MenuItem("Paste", "Ctrl+V", false, any && held && !work.ReadOnly)) tool = RecordTool.Paste;
+            if (MenuItem("Clear", "Del", false, any && !work.ReadOnly)) tool = RecordTool.Clear;
             ImGui.EndPopup();
         }
 

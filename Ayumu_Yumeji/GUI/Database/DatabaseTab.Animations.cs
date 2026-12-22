@@ -747,7 +747,7 @@ internal sealed partial class DatabaseTab
         if (ImGui.BeginPopup("##cell_menu"))
         {
             bool any = cells != null && cells.TryGetValue(_animationCell, out var on) && on.Int(1, 1) != 0, changed = false;
-            if (ImGui.MenuItem("Delete", "Del", false, any && !work.ReadOnly))
+            if (MenuItem("Delete", "Del", false, any && !work.ReadOnly))
             {
                 cells![_animationCell].SetInt(1, 0);
                 changed = true;

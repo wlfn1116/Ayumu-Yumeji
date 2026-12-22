@@ -58,7 +58,7 @@ public static partial class DeltaFolder
     public static List<string> Files(string delta) =>
         [.. Directory.EnumerateFiles(delta, "*", SearchOption.AllDirectories)
             .Where(f => !SafeWrite.IsKept(f))
-            .Select(f => Path.GetRelativePath(delta, f))
+            .Select(f => OnDisk.Shared(Path.GetRelativePath(delta, f)))
             .Where(f => !Game.IsSave(f) && !string.Equals(f, MetadataFile, StringComparison.OrdinalIgnoreCase) && !string.Equals(f, ProjectFile.Name, StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.OrdinalIgnoreCase)];
 
@@ -274,7 +274,7 @@ public static partial class DeltaFolder
         foreach (string file in Files(delta))
         {
             cancel.ThrowIfCancellationRequested();
-            files.Add(new DeltaFile(file, FileHash(Path.Combine(delta, file))!));
+            files.Add(new DeltaFile(file, FileHash(OnDisk.Place(delta, file))!));
         }
         var originals = new List<MapFingerprint>();
         var changes = Compare(under, over, DeltaFiles.Read(under.Layers, delta, cancel: cancel), uses: true, originals, cancel);
@@ -306,6 +306,11 @@ public static partial class DeltaFolder
         bool sound = metadata is { Format: 1, Id: not null, Game: not null, Files: not null, Changes: not null } &&
                      metadata.Files.TrueForAll(file => file is { Path: not null, Hash: not null }) &&
                      metadata.Changes.TrueForAll(change => change is { File: not null, Part: not null, Name: not null, Detail: not null });
-        return sound ? metadata! with { Originals = metadata.Originals?.FindAll(MapFingerprint.IsSound) } : null;
+        return !sound ? null : metadata! with
+        {
+            Files = [.. metadata.Files!.Select(file => file with { Path = OnDisk.Shared(file.Path) })],
+            Changes = [.. metadata.Changes!.Select(change => change with { File = OnDisk.Shared(change.File) })],
+            Originals = metadata.Originals?.FindAll(MapFingerprint.IsSound),
+        };
     }
 }

@@ -30,13 +30,8 @@ internal static unsafe class ImGuiApp
         return true;
     }
 
-    private static void LogPacing(DisplayVBlank vblank, ILogger log)
-    {
-        double compositorHz = DisplayVBlank.CompositorHz();
-        string everyTick = compositorHz > 0 && DisplayVBlank.EveryTickBand(1 / vblank.RefreshHz, 1 / compositorHz)
-            ? ", a frame for every compositor tick" : "";
-        log.LogDebug(DebugArea.Frames, $"Frame pacing: {vblank.Device} at {vblank.RefreshHz:0.###} Hz, the compositor at {compositorHz:0.###} Hz{everyTick}.");
-    }
+    private static void LogPacing(DisplayVBlank vblank, ILogger log) =>
+        log.LogDebug(DebugArea.Frames, $"Frame pacing: {vblank.Device} at {vblank.RefreshHz:0.###} Hz{vblank.Compositor}.");
 
     private static void LogDivider(DisplayVBlank vblank, ref int logged, ILogger log)
     {
@@ -59,8 +54,8 @@ internal static unsafe class ImGuiApp
 
     private static float DisplayScale(SDLWindowPtr window)
     {
-        float scale = SDL.GetWindowDisplayScale(window);
-        return scale > 0f ? scale : 1f;
+        float scale = SDL.GetWindowDisplayScale(window), density = SDL.GetWindowPixelDensity(window);
+        return scale <= 0f ? 1f : density > 0f ? scale / density : scale;
     }
 
 
@@ -75,10 +70,9 @@ internal static unsafe class ImGuiApp
     }
 
 
-    private static readonly string[] FallbackFonts = ["segoeui.ttf", "seguisym.ttf", "malgun.ttf", "msyh.ttc"];
-
     private static (SDLWindowPtr Window, SDLGLContext Context) OpenWindow(float scale, nint source, int width, int height)
     {
+        Platform.BeforeWindow();
         uint props = SDL.CreateProperties();
         SDL.SetStringProperty(props, SDL.SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Ayumu Yumeji");
         SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width > 0 ? width : (int)(1320 * scale));
@@ -121,16 +115,16 @@ internal static unsafe class ImGuiApp
 
     private static void SetupFonts(ImGuiIOPtr io, ILogger log)
     {
-        string? fontPath = FindFont();
+        var (found, latin) = (SystemFonts.Text(), SystemFonts.Latin());
         ImFontPtr font = default;
-        if (fontPath != null)
+        if (found is { } chosen)
         {
             var main = ImGui.ImFontConfig();
-            string latin = Path.Combine(Path.GetDirectoryName(fontPath)!, FallbackFonts[0]);
-            if (File.Exists(latin) && !string.Equals(latin, fontPath, StringComparison.OrdinalIgnoreCase))
+            main.FontNo = (uint)chosen.Index;
+            if (latin != null && latin != found)
             {
                 const uint backslash = 0x5C, degree = 0xB0;
-                // Japanese fonts draw the backslash as a yen sign and the degree sign at full width, so Segoe UI supplies both.
+                // Japanese fonts draw the backslash as a yen sign and the degree sign at full width, so the Latin font supplies both.
                 // ImGui keeps this pointer, so it is never freed.
                 uint* left = (uint*)NativeMemory.Alloc(5, sizeof(uint));
                 left[0] = left[1] = backslash;
@@ -138,54 +132,48 @@ internal static unsafe class ImGuiApp
                 left[4] = 0;
                 main.GlyphExcludeRanges = left;
             }
-            font = io.Fonts.AddFontFromFileTTF(fontPath, FontSize, main);
+            font = io.Fonts.AddFontFromFileTTF(chosen.Path, FontSize, main);
             ImGui.Destroy(main);
         }
-        if (fontPath == null || font.IsNull)
+        if (font.IsNull)
         {
             io.Fonts.AddFontDefault();
-            log.LogWarning(fontPath == null
+            log.LogWarning(found == null
                 ? "No CJK system font found; Japanese text and special symbols may not display."
-                : $"Could not read {fontPath}; Japanese text and special symbols may not display.");
+                : $"Could not read {found?.Path}; Japanese text and special symbols may not display.");
             return;
         }
 
         var merged = ImGui.ImFontConfig();
         merged.MergeMode = true;
-        string fontsDir = Path.GetDirectoryName(fontPath)!;
-        foreach (string name in FallbackFonts)
+        foreach (var fallback in SystemFonts.Fallbacks().Prepend(latin ?? found.GetValueOrDefault()).Distinct())
         {
-            string path = Path.Combine(fontsDir, name);
-            if (File.Exists(path) && !string.Equals(path, fontPath, StringComparison.OrdinalIgnoreCase))
-                io.Fonts.AddFontFromFileTTF(path, FontSize, merged);
+            if (fallback == found) continue;
+            merged.FontNo = (uint)fallback.Index;
+            io.Fonts.AddFontFromFileTTF(fallback.Path, FontSize, merged);
         }
         ImGui.Destroy(merged);
         var icons = ImGui.ImFontConfig();
         icons.MergeMode = true;
         icons.PixelSnapH = true;
         icons.OversampleH = 1;
-        foreach (string name in Glyphs.Fonts)
-        {
-            string path = Path.Combine(fontsDir, name);
-            if (Glyphs.Available || !File.Exists(path)) continue;
-            Glyphs.Available = io.Fonts.AddFontFromFileTTF(path, FontSize * Glyphs.Scale, icons) != null;
-        }
+        Glyphs.Available = Glyphs.Drawn || SystemFonts.Icons() is { } drawn && io.Fonts.AddFontFromFileTTF(drawn.Path, FontSize * Glyphs.Scale, icons) != null;
         ImGui.Destroy(icons);
         font.AddRemapChar(0xFE0E, 0x200B);
         font.AddRemapChar(0xFE0F, 0x200B);
         (font.EllipsisChar, font.EllipsisAutoBake) = (0x85, true);
-        SetupFixedFont(io, fontsDir);
+        SetupFixedFont(io);
     }
 
     internal static ImFontPtr FixedFont { get; private set; }
 
-    private static void SetupFixedFont(ImGuiIOPtr io, string fontsDir)
+    private static void SetupFixedFont(ImGuiIOPtr io)
     {
-        string gothic = Path.Combine(fontsDir, "msgothic.ttc"), latin = Path.Combine(fontsDir, "consola.ttf");
-        if (!File.Exists(gothic)) return;
-        bool backslash = File.Exists(latin);
+        if (SystemFonts.Fixed() is not { } gothic) return;
+        var latin = SystemFonts.FixedLatin();
         var main = ImGui.ImFontConfig();
-        if (backslash)
+        main.FontNo = (uint)gothic.Index;
+        if (latin != null)
         {
             // MS Gothic draws the backslash as a yen sign, which breaks message control codes, so Consolas supplies it.
             // ImGui keeps this pointer, so it is never freed.
@@ -194,29 +182,18 @@ internal static unsafe class ImGuiApp
             left[2] = 0;
             main.GlyphExcludeRanges = left;
         }
-        ImFontPtr font = io.Fonts.AddFontFromFileTTF(gothic, FontSize, main);
+        ImFontPtr font = io.Fonts.AddFontFromFileTTF(gothic.Path, FontSize, main);
         ImGui.Destroy(main);
         if (font.IsNull) return;
-        if (backslash)
+        if (latin is { } supplied)
         {
             var merged = ImGui.ImFontConfig();
             merged.MergeMode = true;
             merged.GlyphMinAdvanceX = merged.GlyphMaxAdvanceX = FontSize * 0.5f;
-            io.Fonts.AddFontFromFileTTF(latin, FontSize, merged);
+            io.Fonts.AddFontFromFileTTF(supplied.Path, FontSize, merged);
             ImGui.Destroy(merged);
         }
         FixedFont = font;
-    }
-
-    private static string? FindFont()
-    {
-        string fontsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts");
-        foreach (var name in new[] { "YuGothM.ttc", "YuGothR.ttc", "meiryo.ttc", "msgothic.ttc", "msmincho.ttc", "segoeui.ttf" })
-        {
-            string p = Path.Combine(fontsDir, name);
-            if (File.Exists(p)) return p;
-        }
-        return null;
     }
 
     public static int Start(StartOptions options)
@@ -226,7 +203,7 @@ internal static unsafe class ImGuiApp
         var sink = new RuntimeLogger(consoleEnabled: false, fileLogging: true);
         var runtime = new RuntimeContext(sink);
         RuntimeContext.Install(runtime);
-        var settings = AppSettings.Load(AppContext.BaseDirectory);
+        var settings = AppSettings.Load(DataFolder.Path);
         if (!string.IsNullOrWhiteSpace(options.GameFolder)) settings.GameFolder = Path.GetFullPath(options.GameFolder);
         if (options.Tab != null) settings.ActiveTab = options.Tab;
         if (options.Map > 0) settings.MapId = options.Map;
@@ -274,7 +251,7 @@ internal static unsafe class ImGuiApp
         {
             float primaryScale = SDL.GetDisplayContentScale(SDL.GetPrimaryDisplay());
             if (primaryScale <= 0f) primaryScale = 1f;
-            float winScale = MathF.Min(primaryScale, 1.5f);
+            float winScale = Platform.SizesOpenWindow ? 1f : MathF.Min(primaryScale, 1.5f);
 
             guiContext = ImGui.CreateContext();
             ImGui.SetCurrentContext(guiContext);
@@ -299,8 +276,10 @@ internal static unsafe class ImGuiApp
             }
             var windowId = SDL.GetWindowID(window);
             AppIcon.Apply(window);
+            Platform.AfterStart();
 
             float scale = DisplayScale(window);
+            if (Platform.SizesOpenWindow && options.Width <= 0 && scale > 1f) ResizeForScale(window, MathF.Min(scale, 1.5f));
 
             Theme.Apply(ImGui.GetStyle(), scale, rounded: false);
 
@@ -324,7 +303,7 @@ internal static unsafe class ImGuiApp
             if (renderer == null)
             {
                 ImGuiImplOpenGL3.SetCurrentContext(guiContext);
-                if (!ImGuiImplOpenGL3.Init((byte*)null))
+                if (!ImGuiImplOpenGL3.Init(Platform.BackendShaderVersion))
                 {
                     log.LogError("Could not initialize the ImGui OpenGL3 backend.");
                     return 1;
@@ -332,7 +311,7 @@ internal static unsafe class ImGuiApp
                 openGLBackend = true;
             }
 
-            main = new MainWindow(runtime, settings, AppContext.BaseDirectory, keepState: !options.Unattended, readOnly: options.ReadOnly);
+            main = new MainWindow(runtime, settings, DataFolder.Path, keepState: !options.Unattended, readOnly: options.ReadOnly);
             int settled = 0;
             long scriptEnded = 0;
             main.Ask(options);
@@ -367,6 +346,7 @@ internal static unsafe class ImGuiApp
                 FileDrop.Clear();
                 while (SDL.PollEvent(ref sdlEvent))
                 {
+                    Platform.Note(ref sdlEvent);
                     ImGuiImplSDL3.ProcessEvent((Hexa.NET.ImGui.Backends.SDL3.SDLEvent*)&sdlEvent);
                     if ((SDLEventType)sdlEvent.Type is SDLEventType.KeyDown or SDLEventType.MouseButtonDown or SDLEventType.MouseWheel or SDLEventType.MouseMotion)
                         restedSince = frameStart;
@@ -625,18 +605,19 @@ internal static unsafe class ImGuiApp
         if (!unattended)
             NativeDialogs.ShowError(
                 "Ayumu Yumeji hit an unexpected error and needs to close.\n\n" +
-                "Full details are in crash.log, beside the executable. Include it when reporting the bug.\n\n" +
+                $"Full details are in {CrashLog}. Include it when reporting the bug.\n\n" +
                 ex.Message,
                 "Ayumu Yumeji");
         return 1;
     }
 
+    private static readonly string CrashLog = Path.Combine(DataFolder.Path, "crash.log");
+
     private static void WriteCrashLog(string source, Exception ex)
     {
         try
         {
-            string path = Path.Combine(AppContext.BaseDirectory, "crash.log");
-            File.AppendAllText(path,
+            File.AppendAllText(CrashLog,
                 $"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} [{source}] ===={Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}");
         }
         catch {  }

@@ -45,10 +45,10 @@ public sealed class DeltaFiles
 
         bool Matches(IReadOnlyList<string> folders, string file)
         {
-            string theirs = Path.Combine(delta, file);
+            string theirs = OnDisk.Place(delta, file);
             foreach (string folder in folders)
             {
-                string mine = Path.Combine(folder, file);
+                string mine = OnDisk.Place(folder, file);
                 var (a, b) = (FileStamp.Of(mine), FileStamp.Of(theirs));
                 if (!a.Exists) continue;
                 if (a.Length != b.Length) return false;

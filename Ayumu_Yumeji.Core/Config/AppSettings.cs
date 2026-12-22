@@ -20,6 +20,7 @@ internal sealed partial class AppSettings
     public string RtpFolder2000 = "";
     public string RtpFolder2003 = "";
     public string EasyRpgPlayer = "";
+    public string SoundFont = "";
 
     public bool HelpPopups = true;
     public bool RoundedCorners;
@@ -205,6 +206,7 @@ internal sealed partial class AppSettings
             Text("rtp_2000_folder", s => ref s.RtpFolder2000),
             Text("rtp_2003_folder", s => ref s.RtpFolder2003),
             Text("easyrpg_player", s => ref s.EasyRpgPlayer),
+            Text("sound_font", s => ref s.SoundFont),
         ]),
         ("options",
         [

@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -95,44 +94,12 @@ internal sealed partial class MapsTab
 
     private (int First, int Last)[] Oval(int width, int height)
     {
-        if (_oval.Rows == null || (_oval.Width, _oval.Height) != (width, height)) _oval = (width, height, OvalRows(width, height));
+        if (_oval.Rows == null || (_oval.Width, _oval.Height) != (width, height))
+            _oval = (width, height, width <= 2 || height <= 2 ? [.. Enumerable.Repeat((0, width - 1), height)] : OvalRows(width, height));
         return _oval.Rows!;
     }
 
-    private static unsafe (int First, int Last)[] OvalRows(int width, int height)
-    {
-        var rows = new (int First, int Last)[height];
-        if (width <= 2 || height <= 2)
-        {
-            Array.Fill(rows, (0, width - 1));
-            return rows;
-        }
-        Array.Fill(rows, (0, -1));
-        nint dc = CreateCompatibleDC(0);
-        if (dc == 0) return rows;
-        var header = new BitmapInfoHeader { Size = (uint)sizeof(BitmapInfoHeader), Width = width, Height = -height, Planes = 1, BitCount = 32 };
-        uint* pixels = null;
-        nint picture = CreateDIBSection(dc, &header, 0, &pixels, 0, 0);
-        if (picture != 0 && pixels != null)
-        {
-            nint before = SelectObject(dc, picture);
-            SelectObject(dc, GetStockObject(WhiteBrush));
-            SelectObject(dc, GetStockObject(WhitePen));
-            Ellipse(dc, 0, 0, width, height);
-            GdiFlush();
-            for (int y = 0; y < height; y++)
-            {
-                int first = 0, last = width - 1;
-                while (first < width && (pixels[first + y * width] & 0xFFFFFF) == 0) first++;
-                while (last >= first && (pixels[last + y * width] & 0xFFFFFF) == 0) last--;
-                rows[y] = (first, last);
-            }
-            SelectObject(dc, before);
-        }
-        if (picture != 0) DeleteObject(picture);
-        DeleteDC(dc);
-        return rows;
-    }
+    private static partial (int First, int Last)[] OvalRows(int width, int height);
 
     private int Kind(Map map, int index) => _strokeUpper ? map.Upper[index] : TileId.LowerKind(map.Lower[index]);
 
@@ -382,41 +349,4 @@ internal sealed partial class MapsTab
         else _lowerBrush = picked;
         if (_layer == EditLayer.Events) SetLayer(upper ? EditLayer.Upper : EditLayer.Lower);
     }
-
-    private const int WhiteBrush = 0, WhitePen = 6;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BitmapInfoHeader
-    {
-        public uint Size;
-        public int Width, Height;
-        public ushort Planes, BitCount;
-        public uint Compression, SizeImage;
-        public int XPelsPerMeter, YPelsPerMeter;
-        public uint ClrUsed, ClrImportant;
-    }
-
-    [DllImport("gdi32.dll")]
-    private static extern nint CreateCompatibleDC(nint dc);
-
-    [DllImport("gdi32.dll")]
-    private static extern unsafe nint CreateDIBSection(nint dc, BitmapInfoHeader* info, uint usage, uint** bits, nint section, uint offset);
-
-    [DllImport("gdi32.dll")]
-    private static extern nint SelectObject(nint dc, nint thing);
-
-    [DllImport("gdi32.dll")]
-    private static extern nint GetStockObject(int thing);
-
-    [DllImport("gdi32.dll")]
-    private static extern bool Ellipse(nint dc, int left, int top, int right, int bottom);
-
-    [DllImport("gdi32.dll")]
-    private static extern bool GdiFlush();
-
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(nint thing);
-
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteDC(nint dc);
 }

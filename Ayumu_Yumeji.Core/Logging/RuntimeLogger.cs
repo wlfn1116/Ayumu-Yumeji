@@ -37,7 +37,7 @@ internal sealed class RuntimeLogger : ILogger
 
     private static TextWriter OpenLogWriter()
     {
-        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        string baseDir = Config.DataFolder.Path;
         foreach (string path in new[]
         {
             Path.Combine(baseDir, "Ayumu_Yumeji.log"),

@@ -141,25 +141,25 @@ public sealed partial class Game
     {
         var found = new Dictionary<int, string>();
         foreach (string place in Layers.Reverse())
-            foreach (string file in Directory.EnumerateFiles(place, IsEasyRpg ? "*.emu" : "*.lmu"))
+            foreach (string file in Directory.EnumerateFiles(place, IsEasyRpg ? "*.emu" : "*.lmu", OnDisk.AnyCase))
                 if (MapFileName().Match(Path.GetFileName(file)) is { Success: true } m) found.TryAdd(int.Parse(m.Groups[1].Value), file);
         _mapFiles.Found(found);
     }
 
     public string? FileOf(string relative) => Resolve(relative, 0);
 
-    private string Under(string relative) => Resolve(relative, 1) ?? Path.Combine(Folder, relative);
+    private string Under(string relative) => Resolve(relative, 1) ?? OnDisk.Place(Folder, relative);
 
     private string? Resolve(string relative, int skip)
     {
         foreach (string layer in Layers.Skip(skip))
-            if (Path.Combine(layer, relative) is var path && File.Exists(path)) return path;
+            if (OnDisk.Place(layer, relative) is var path && File.Exists(path)) return path;
         return null;
     }
 
     public string? Put(string relative, byte[] bytes, int keep)
     {
-        string target = Path.Combine(WriteFolder, relative);
+        string target = OnDisk.Place(WriteFolder, relative);
         if (Delta == null) Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         return SafeWrite.Over(target, Delta == null ? null : Under(relative), bytes, keep, null).Backup;
     }
@@ -196,7 +196,7 @@ public sealed partial class Game
         {
             if (Layers.Count < 2) return path;
             foreach (string layer in Layers)
-                if (Path.Combine(layer, Path.GetFileName(path)) is var over && File.Exists(over)) return over;
+                if (OnDisk.Place(layer, Path.GetFileName(path)) is var over && File.Exists(over)) return over;
             return path;
         }
 
@@ -549,9 +549,9 @@ public sealed partial class Game
             SyncRtp();
             if (_rtpFiles.TryGetValue(folder, out var files)) return files;
             files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (RtpFolder is { } rtp && Path.Combine(rtp, folder) is var dir && Directory.Exists(dir))
+            if (RtpFolder is { } rtp && OnDisk.Place(rtp, folder) is var dir && Directory.Exists(dir))
                 foreach (string file in Directory.EnumerateFiles(dir))
-                    if (!SafeWrite.IsKept(file)) files.TryAdd(Path.GetFileNameWithoutExtension(file), file);
+                    if (!SafeWrite.IsKept(file)) files.TryAdd(OnDisk.NameOf(file), file);
             return _rtpFiles[folder] = files;
         }
     }
@@ -564,7 +564,7 @@ public sealed partial class Game
         foreach (string dir in Roots(folder))
             if (Directory.Exists(dir))
                 foreach (string file in Directory.EnumerateFiles(dir))
-                    if (Resources.Counts(picture: false, file)) files.TryAdd(Path.GetFileNameWithoutExtension(file), file);
+                    if (Resources.Counts(picture: false, file)) files.TryAdd(OnDisk.NameOf(file), file);
         return _files[folder] = files;
     }
 
@@ -582,7 +582,7 @@ public sealed partial class Game
                     foreach (string file in Directory.EnumerateFiles(dir))
                     {
                         if (!Resources.Counts(picture: true, file)) continue;
-                        string key = Path.GetFileNameWithoutExtension(file);
+                        string key = OnDisk.NameOf(file);
                         if (!found.ContainsKey(key) || Path.GetExtension(file).Equals(".png", StringComparison.OrdinalIgnoreCase)) found[key] = file;
                     }
                 foreach (var (key, file) in found) files.TryAdd(key, file);
@@ -593,14 +593,14 @@ public sealed partial class Game
 
     private IEnumerable<string> Roots(string folder)
     {
-        foreach (string layer in Layers) yield return Path.Combine(layer, folder);
-        if (RtpFolder is { } rtp) yield return Path.Combine(rtp, folder);
+        foreach (string layer in Layers) yield return OnDisk.Place(layer, folder);
+        if (RtpFolder is { } rtp) yield return OnDisk.Place(rtp, folder);
     }
 
     public static IEnumerable<(int Slot, string Path)> SaveFiles(string folder)
     {
         if (!Directory.Exists(folder)) yield break;
-        foreach (string file in Directory.EnumerateFiles(folder, "Save*.lsd").Order())
+        foreach (string file in Directory.EnumerateFiles(folder, "Save*.lsd", OnDisk.AnyCase).Order())
             if (SaveFileName().Match(Path.GetFileName(file)) is { Success: true } m)
                 yield return (int.Parse(m.Groups[1].Value), file);
     }
