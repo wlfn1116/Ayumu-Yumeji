@@ -42,7 +42,7 @@ internal sealed partial class ExplorerTab
             ListConditions(game, graph, node);
         }
         ConditionTable.Controls(work, _conditionFacts, "Undoes the changes to the values listed here, right-clicks on event pages included.");
-        _conditionTable.FilterRow(ref settings.ExplorerConditionsAll, "Lists every switch, variable, item, actor, and timer, not only the ones the selected map's links and the routes shown check.");
+        _conditionTable.FilterRow(work, ref settings.ExplorerConditionsAll, "Lists every switch, variable, item, actor, and timer, not only the ones the selected map's links and the routes shown check.");
         bool fresh = _conditionTable.List(work, game.Database, _conditionFacts, settings.ExplorerConditionsAll, now);
         if (_conditionFacts.Count == 0 && !settings.ExplorerConditionsAll)
         {

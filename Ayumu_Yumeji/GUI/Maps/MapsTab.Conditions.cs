@@ -41,7 +41,7 @@ internal sealed partial class MapsTab
         }
 
         ConditionTable.Controls(work, _mapConditions, "Undoes the changes to the values this map's event pages check, right-clicks on event pages included.");
-        _conditionTable.FilterRow(ref settings.ConditionsAll, "Lists every switch, variable, item, actor, and timer, not only the ones this map's event pages check.");
+        _conditionTable.FilterRow(work, ref settings.ConditionsAll, "Lists every switch, variable, item, actor, and timer, not only the ones this map's event pages check.");
         bool fresh = _conditionTable.List(work, db, _mapConditions, settings.ConditionsAll, _mapConditionsVersion);
 
         if (_mapConditions.Count == 0 && !settings.ConditionsAll)

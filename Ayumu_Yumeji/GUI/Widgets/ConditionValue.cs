@@ -18,13 +18,19 @@ internal static class ConditionValue
 
     public static NeedKind? Kind(DbSection section) => Array.FindIndex(Sections, pair => pair.Section == section) is var at and >= 0 ? Sections[at].Kind : null;
 
+    public static bool IsNumber(NeedKind kind) => kind is NeedKind.Variable or NeedKind.Other;
+
     public static void Draw(Workspace work, NeedKind kind, int id)
     {
         var pages = work.Pages;
         int value = pages.Value(kind, id), beneath = pages.Beneath(kind, id);
         bool changed = value != beneath, set;
-        if (changed) ImGui.PushStyleColor(ImGuiCol.FrameBg, Changed);
-        if (kind is NeedKind.Variable or NeedKind.Other)
+        if (changed)
+        {
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, Changed);
+            ImGui.PushStyleColor(ImGuiCol.CheckboxSelectedBg, Changed);
+        }
+        if (IsNumber(kind))
         {
             ImGui.SetNextItemWidth(Fill);
             set = NumberInput("##condition", ref value, kind == NeedKind.Variable ? work.Game?.Runtime.Note(Measure.Variable, value) : null);
@@ -38,7 +44,7 @@ internal static class ConditionValue
         }
         if (changed)
         {
-            ImGui.PopStyleColor();
+            ImGui.PopStyleColor(2);
             if (HelpHovered()) WrappedTooltip((pages.Under is SaveFile ? "In the open save: " : "In a new game: ") + Named(kind, beneath));
         }
         if (set) work.Pages = pages.With(kind, id, value);

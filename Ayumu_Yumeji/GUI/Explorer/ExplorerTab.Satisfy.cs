@@ -166,10 +166,9 @@ internal sealed partial class ExplorerTab
 
     private void Satisfy(Game game, string subject, Satisfaction result)
     {
-        var pages = work.Pages;
-        foreach (var change in result.Changes) pages = pages.With(change.Kind, change.Id, change.Becomes);
-        if (result.Changes.Length > 0) work.Pages = pages;
-        string changes = Values(game.Database, result.Changes.Select(change => (change.Kind, change.Id, change.Becomes)), "");
+        var set = result.Changes.Select(change => (change.Kind, change.Id, change.Becomes)).ToList();
+        if (set.Count > 0) work.Pages = work.Pages.With(set);
+        string changes = Values(game.Database, set, "");
         string text = $"Satisfied {subject}" + (result.Problems.Length > 0 ? " as far as possible" : "") + (changes.Length > 0 ? ": " + changes : "") + ".";
         work.Log.Log(string.Join(" ", [text, .. result.Problems, .. result.Chances]));
     }

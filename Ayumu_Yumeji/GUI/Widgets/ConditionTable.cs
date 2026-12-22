@@ -13,12 +13,11 @@ internal sealed class ConditionTable(string id)
 
     private static readonly string[] Types = ["Switch", "Variable", "Item", "Actor", "Timer"];
 
-    private PageOverlay? _pages;
     private string _filter = "";
     private object? _listedOf;
-    private (bool All, string Filter) _shown;
-    private readonly List<ConditionLine> _list = [], _rows = [];
-    private int _most = 1;
+    private (bool All, string Filter, PageOverlay? Pages) _shown;
+    private readonly List<ConditionLine> _list = [], _rows = [], _boxes = [];
+    private int _most = 1, _ticked;
 
     public static ConditionLine Line(Workspace work, Database db, NeedKind kind, int id) =>
         new(kind, id, Types[(int)kind], kind == NeedKind.Other ? id.ToString() : id.ToString("0000"), kind switch
@@ -87,17 +86,31 @@ internal sealed class ConditionTable(string id)
                      (left > 0 ? $" {Words.Counted(left, "change")} couldn't be written (timers, or a party that's already full), so they stay here." : ""));
     }
 
-    public void FilterRow(ref bool all, string allHelp)
+    public void FilterRow(Workspace work, ref bool all, string allHelp)
     {
         var style = ImGui.GetStyle();
-        float width = OptionRow.ControlWidth("Show all", null) + style.ItemSpacing.X;
+        float width = OptionRow.ControlWidth("Tick all", null) + OptionRow.ControlWidth("Show all", null) + style.ItemSpacing.X * 2f;
         ImGui.SetNextItemWidth(-(ClearButtonSize + style.ItemInnerSpacing.X + width));
         InputHint("##condition_filter", FittingHint("Filter by name or number", "Filter"), ref _filter, 128);
         ImGui.SameLine(0, style.ItemInnerSpacing.X);
         ClearButton("×##clear_condition_filter", "Clear the filter", ref _filter);
         ImGui.SameLine();
+        TickAll(work);
+        ImGui.SameLine();
         ImGui.Checkbox("Show all", ref all);
         if (HelpHovered()) WrappedTooltip(allHelp);
+    }
+
+    private void TickAll(Workspace work)
+    {
+        bool on = _boxes.Count > 0 && _ticked == _boxes.Count;
+        ImGui.BeginDisabled(_boxes.Count == 0);
+        ImGui.PushItemFlag((ImGuiItemFlags)ImGuiItemFlagsPrivate.MixedValue, _ticked > 0 && !on);
+        if (ImGui.Checkbox("Tick all", ref on)) work.Pages = work.Pages.With(_boxes.Select(row => (row.Kind, row.Id, on ? 1 : 0)));
+        ImGui.PopItemFlag();
+        if (HelpHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            WrappedTooltip("Ticks or unticks every switch, item, and actor in the list. Variables and timers keep their values.");
+        ImGui.EndDisabled();
     }
 
     public bool List(Workspace work, Database db, IEnumerable<(NeedKind Kind, int Id)> own, bool all, object of)
@@ -121,21 +134,23 @@ internal sealed class ConditionTable(string id)
             _most = facts.Count == 0 ? 1 : facts.Max(fact => fact.Id);
         }
         string filter = _filter.Trim();
-        if (!rebuilt && (all, filter) == _shown) return false;
-        _shown = (all, filter);
+        var pages = work.Pages;
+        if (!rebuilt && (all, filter, pages) == _shown) return false;
+        _shown = (all, filter, pages);
         _rows.Clear();
         foreach (var row in _list)
             if (filter.Length == 0 || row.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || row.Number.Contains(filter, StringComparison.Ordinal) ||
                 row.Type.Contains(filter, StringComparison.OrdinalIgnoreCase))
                 _rows.Add(row);
+        _boxes.Clear();
+        _boxes.AddRange(_rows.Where(row => !ConditionValue.IsNumber(row.Kind)));
+        _ticked = _boxes.Count(row => pages.Value(row.Kind, row.Id) != 0);
         return true;
     }
 
-    public void Draw(Workspace work, bool rebuilt)
+    public void Draw(Workspace work, bool fresh)
     {
         var pages = work.Pages;
-        bool fresh = rebuilt || !ReferenceEquals(_pages, pages);
-        _pages = pages;
         if (!ImGui.BeginTable(NumberedTable("##" + id, _most), 4, Grid | ImGuiTableFlags.ScrollY)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         TextColumn("Type", Types.Max(TextWidth));

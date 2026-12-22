@@ -39,12 +39,17 @@ public sealed class PageOverlay : IPageState
 
     public int Beneath(NeedKind kind, int id) => Of(Under, new Fact(kind, id));
 
-    public PageOverlay With(NeedKind kind, int id, int value)
+    public PageOverlay With(NeedKind kind, int id, int value) => With([(kind, id, value)]);
+
+    public PageOverlay With(IEnumerable<(NeedKind Kind, int Id, int Value)> facts)
     {
-        var fact = new Fact(kind, id);
         var set = new Dictionary<Fact, int>(_set);
-        if (value == Of(Under, fact)) set.Remove(fact);
-        else set[fact] = value;
+        foreach (var (kind, id, value) in facts)
+        {
+            var fact = new Fact(kind, id);
+            if (value == Of(Under, fact)) set.Remove(fact);
+            else set[fact] = value;
+        }
         return new PageOverlay(Under, set);
     }
 
