@@ -28,8 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, cpu: x64, runner: windows-latest }
-          - { arch: arm64, cpu: arm64, runner: windows-11-arm }
+          - { arch: x86_64, cpu: x64, runner: windows-latest, mesa: 904093888e5ddd8a07388929341a75499f45ff6c5c2927fe2ad071a6ad004de8 }
+          - { arch: arm64, cpu: arm64, runner: windows-11-arm, mesa: b71d3817287eb3ef0f4306b777f68a11e3674e9c1e869e5c83717b60adc15576 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -49,18 +49,35 @@ jobs:
           dotnet publish Ayumu_Yumeji/Ayumu_Yumeji.csproj -r win-${{ matrix.cpu }} ($env:PUBLISH -split ' ') "-p:VCRuntimeDir=$($crt.DirectoryName)" -o out
           7z a -t7z -mx=9 -ms=on -mqs=on "$env:NAME-Windows-${{ matrix.arch }}.7z" ./out/Ayumu_Yumeji.exe
 
-      - name: Start it
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.NAME }}-Windows-${{ matrix.arch }}
+          path: ${{ env.NAME }}-Windows-${{ matrix.arch }}.7z
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Start it with Mesa's OpenGL
         shell: pwsh
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory test, screenshots | Out-Null
+          curl.exe -fsSL --retry 3 -o mesa.7z https://github.com/mmozeiko/build-mesa/releases/download/26.3.2/mesa-llvmpipe-${{ matrix.cpu }}-26.3.2.7z
+          if ((Get-FileHash mesa.7z).Hash -ne '${{ matrix.mesa }}') { throw "Mesa's checksum is wrong." }
+          7z e mesa.7z opengl32.dll -otest
           7z x "$env:NAME-Windows-${{ matrix.arch }}.7z" -otest
-          $app = Start-Process test/Ayumu_Yumeji.exe -ArgumentList '--size 1500x900 --after 4 --shot screenshots/game.png' -PassThru
-          $ended = $app.WaitForExit(90000)
-          Get-Content test/*.log
-          if (-not $ended) { $app.Kill(); throw 'It did not close by itself.' }
-          if (-not (Test-Path screenshots/game.png)) { throw "It took no picture (exit code $($app.ExitCode))." }
+          function Shot($name, $more) {
+            $app = Start-Process test/Ayumu_Yumeji.exe -ArgumentList "--size 1500x900 --after 4 --shot screenshots/$name.png $more" -PassThru
+            $ended = $app.WaitForExit(90000)
+            if (-not $ended) { $app.Kill(); $app.WaitForExit() }
+            Get-Content test/*.log
+            if (-not $ended) { throw "It did not close by itself ($name)." }
+            if (-not (Test-Path "screenshots/$name.png")) { throw "It took no picture ($name, exit code $($app.ExitCode))." }
+          }
+          Shot game
+          Shot settings '--tab Settings'
+          Shot help '--tab Settings --do click:40,175'
 
       - uses: actions/upload-artifact@v6
         if: always()
@@ -70,13 +87,6 @@ jobs:
             screenshots
             test/*.log
           retention-days: 7
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: ${{ env.NAME }}-Windows-${{ matrix.arch }}
-          path: ${{ env.NAME }}-Windows-${{ matrix.arch }}.7z
-          compression-level: 0
-          if-no-files-found: error
 
   resources:
     name: Font, SoundFont and licences
