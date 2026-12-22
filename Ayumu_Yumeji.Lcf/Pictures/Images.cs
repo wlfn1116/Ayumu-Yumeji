@@ -19,6 +19,14 @@ public sealed class Picture(int width, int height, uint[] pixels)
                ((top >> 16 & 0xFF) * alpha + (under >> 16 & 0xFF) * rest) / 255 << 16 | 0xFF000000u;
     }
 
+    public static uint Unmultiplied(uint pixel)
+    {
+        uint alpha = pixel >> 24;
+        if (alpha is 0 or 255) return pixel;
+        uint Whole(int shift) => Math.Min(255, ((pixel >> shift & 0xFF) * 255 + alpha / 2) / alpha) << shift;
+        return Whole(0) | Whole(8) | Whole(16) | alpha << 24;
+    }
+
     public Picture HueShifted(int degrees)
     {
         degrees = (degrees % 360 + 360) % 360;

@@ -12,6 +12,8 @@ internal sealed partial class RecordForm(Workspace work)
     private Database _db = null!;
     private bool _is2003;
 
+    public RecordText Said { get; private set; } = null!;
+
     private readonly ByBytes<SortedDictionary<int, ChunkList>> _arrays = new();
     private readonly ByBytes<ChunkList> _structs = new();
     private readonly ByBytes<string> _texts = new();
@@ -35,8 +37,6 @@ internal sealed partial class RecordForm(Workspace work)
     private readonly Dictionary<string, Source> _sources = [];
     private readonly Dictionary<string, List<string>> _assets = [];
     private readonly Dictionary<string, Func<string, Texture?>> _pictures = [];
-
-    private static readonly string[] Ranks = ["A", "B", "C", "D", "E"];
 
     private sealed class Source
     {
@@ -85,7 +85,9 @@ internal sealed partial class RecordForm(Workspace work)
             _assets.Clear();
             _pictures.Clear();
             _commandLists.Clear();
+            Said = null!;
         }
+        if (Said == null || _is2003 != _db.Is2003) Said = new RecordText(NameOf, _db.Encoding, _db.Is2003);
         _is2003 = _db.Is2003;
     }
 

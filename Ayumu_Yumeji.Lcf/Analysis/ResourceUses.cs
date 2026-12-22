@@ -162,6 +162,7 @@ public static class ResourceUses
 
     private static void Walk(ChunkList record, StructDef def, Encoding encoding, bool is2003, string where, List<ResourceUse> uses, int commonEvent)
     {
+        string At(FieldDef field) => $"{where}: {field.LabelFor(is2003)}";
         foreach (var field in def.Fields)
         {
             if (field.Only2003 && !is2003) continue;
@@ -169,14 +170,14 @@ public static class ResourceUses
             {
                 case FieldKind.Text when field.Of.Length > 0:
                     if (record.Get(field.Id) is { Length: > 0 } text && encoding.GetString(text.Span) is var name && !IsNone(name))
-                        uses.Add(new ResourceUse(field.Of, name, null, $"{where}: {field.Label}"));
+                        uses.Add(new ResourceUse(field.Of, name, null, At(field)));
                     break;
                 case FieldKind.Struct when record.Get(field.Id) is { } inner:
-                    Walk(LcfIO.ReadStruct(inner), LcfSchema.Struct(field.Of), encoding, is2003, $"{where}: {field.Label}", uses, 0);
+                    Walk(LcfIO.ReadStruct(inner), LcfSchema.Struct(field.Of), encoding, is2003, At(field), uses, 0);
                     break;
                 case FieldKind.Records when record.Get(field.Id) is { } records:
                     foreach (var (id, sub) in LcfIO.ReadItems(records))
-                        Walk(sub, LcfSchema.Struct(field.Of), encoding, is2003, $"{where}: {field.Label} {id}", uses, 0);
+                        Walk(sub, LcfSchema.Struct(field.Of), encoding, is2003, $"{At(field)} {id}", uses, 0);
                     break;
                 case FieldKind.Commands when record.Get(field.Id) is { } list:
                     InCommands(EventCommand.ReadList(list), encoding, (folder, name, line) =>

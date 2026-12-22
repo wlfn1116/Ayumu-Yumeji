@@ -8,16 +8,16 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private static readonly string[] StateAlterations = ["Halved", "Double", "No change"];
+    private static readonly string[] StateAlterations = LcfSchema.Choices("State_AffectType");
     private static readonly (string Key, string Name)[] StateStats =
         [("affect_attack", "Attack"), ("affect_defense", "Defense"), ("affect_spirit", "Mind"), ("affect_agility", "Agility")];
     private static readonly (string Key, string Name)[] StateEffects =
         [("avoid_attacks", "100% dodge"), ("reflect_magic", "Reflect magic"), ("cursed", "Fixed equipment")];
     private static readonly (string, string) StateImmune = ("easyrpg_immune_states", "Removes states");
     private Func<int, string>? _statePose;
-    private static readonly string[] StateRemovals = ["Ends after battle", "Persists after battle"];
-    private static readonly string[] StateRestrictions = ["None", "Cannot move", "Attack an enemy", "Attack an ally"];
-    private static readonly string[] StateChanges = ["Decrease", "Increase", "No change"];
+    private static readonly string[] StateRemovals = LcfSchema.Choices("State_Persistence");
+    private static readonly string[] StateRestrictions = LcfSchema.Choices("State_Restriction");
+    private static readonly string[] StateChanges = LcfSchema.Choices("State_ChangeType");
     private static readonly (string Key, string Title)[] StateMessages =
     [
         ("message_actor", "Msg.: State afflicted on actor [%S = Actor name]"),
@@ -62,9 +62,9 @@ internal sealed partial class DatabaseTab
         Box("State rate", 0, 1, 1, 2);
         if (RecordForm.OpenRows("##rates"))
         {
-            for (int rank = 0; rank < ElementRanks.Length; rank++)
+            for (int rank = 0; rank < RecordFields.Ranks.Length; rank++)
             {
-                RecordForm.Row(ElementRanks[rank]);
+                RecordForm.Row(RecordFields.Ranks[rank]);
                 ElementNumber(state, ElementRates[rank], 0, 100, "%");
             }
             RecordForm.CloseRows();

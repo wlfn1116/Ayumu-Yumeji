@@ -14,13 +14,10 @@ internal sealed partial class DatabaseTab
         ("Maximum MP", "max_sp", 0, PlayerLimits.MostInt), ("Defense", "defense", 1, PlayerLimits.MostInt), ("Agility", "agility", 1, PlayerLimits.MostInt),
     ];
 
-    private static readonly string[] EnemyKinds = ["Basic action", "Skills", "Transform"];
-    private static readonly string[] EnemyBasics =
-        ["Normal attack", "Double attack", "Defend", "Observe battle", "Charge up", "Self-destruct", "Escape", "No action"];
-    private static readonly string[] EnemyConditions =
-        ["Always", "Switch", "Turn count", "Group size", "Monster HP", "Monster MP", "Average party level", "Actor's health"];
-    private static readonly string[] EnemyConditions2003 =
-        ["Always", "Switch", "Turn count", "Group size", "Monster HP", "Monster MP", "Average actor level", "Actor's health"];
+    private static readonly string[] EnemyKinds = LcfSchema.Choices("EnemyAction_Kind");
+    private static readonly string[] EnemyBasics = LcfSchema.Choices("EnemyAction_Basic");
+    private static readonly string[] EnemyConditions = LcfSchema.Choices("EnemyAction_ConditionType");
+    private static readonly string[] EnemyConditions2003 = LcfSchema.Choices("EnemyAction_ConditionType", is2003: true);
 
     private string[] EnemyConditionNames => _form.Is2003 ? EnemyConditions2003 : EnemyConditions;
 
@@ -124,28 +121,7 @@ internal sealed partial class DatabaseTab
         _enemyRows.Clear();
         var def = LcfSchema.Struct("EnemyAction");
         foreach (var (number, record) in patterns)
-        {
-            var pattern = _form.On(def, record);
-            int basic = pattern.Int("basic"), type = pattern.Int("condition_type");
-            string behaviour = pattern.Int("kind") switch
-            {
-                1 => _form.LineOf("Skill", pattern.Int("skill_id")),
-                2 => "Transform " + _form.LineOf("Enemy", pattern.Int("enemy_id")),
-                _ => Words.Named(EnemyBasics, basic),
-            };
-            int a = pattern.Int("condition_param1"), b = pattern.Int("condition_param2");
-            string[] names = EnemyConditionNames;
-            string condition = type switch
-            {
-                0 => names[0],
-                1 => $"Switch {_form.LineOf("Switch", pattern.Int("switch_id"))} is ON",
-                2 => $"{names[2]} {a}x+{b}",
-                3 or 6 => $"{names[type]} {a} ~ {b}",
-                4 or 5 or 7 => $"{names[type]} {a}% ~ {b}%",
-                _ => type.ToString(),
-            };
-            _enemyRows.Add((number, behaviour, condition, pattern.Int("rating").ToString()));
-        }
+            _enemyRows.Add((number, _form.Said.Behaviour(record), _form.Said.Condition(record), _form.Int(def, record, "rating").ToString()));
     }
 
     private void DrawEnemyPatterns(Bound enemy, ReadOnlyMemory<byte>? data, int version, long path)

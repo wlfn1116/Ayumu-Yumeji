@@ -8,14 +8,13 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private static readonly string[] BattleTypes = ["Type A", "Type B", "Type C"];
-    private static readonly string[] BattlePlaces = ["Manual", "Automatic"];
-    private static readonly string[] BattleRows = ["Front", "Back"];
-    private static readonly string[] BattleWindows = ["Large window", "Small window"];
-    private static readonly string[] BattleCommandTypes = ["Attack", "Skill", "Skill subset", "Defend", "Item", "Escape", "Link to event"];
-    private static readonly string[] BattleDeaths = ["Game over", "Call common event"];
-    private static readonly string[] BattleFacings =
-        Array.Find(CommandForms.Of(Cmd.Teleport)?.Params ?? [], static param => param.Kind == ParamKind.Options)?.Choices ?? [];
+    private static readonly string[] BattleTypes = LcfSchema.Choices("BattleCommands_BattleType");
+    private static readonly string[] BattlePlaces = LcfSchema.Choices("BattleCommands_Placement");
+    private static readonly string[] BattleRows = LcfSchema.Choices("BattleCommands_RowShown");
+    private static readonly string[] BattleWindows = LcfSchema.Choices("BattleCommands_WindowSize");
+    private static readonly string[] BattleCommandTypes = LcfSchema.Choices("BattleCommand_Type");
+    private static readonly string[] BattleDeaths = LcfSchema.Choices("BattleCommands_Death");
+    private static readonly string[] BattleFacings = LcfSchema.Choices("BattleCommands_Facing");
     private static readonly Vector2 BattleScreen = new(320f, 240f), BattlerSize = new(48f, 48f);
 
     private readonly PlacePicker _battlePlace = new();

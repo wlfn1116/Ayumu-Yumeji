@@ -543,7 +543,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
         if (e.Command != 0) return CommandEdit.Name(e.Command);
         string[] part = e.Context?.Split('.') ?? [];
         if (part.Length == 2 && DbSections.All.FirstOrDefault(s => s.Key == part[0]) is { } section)
-            return $"{section.Label}: {LcfSchema.Struct(section.Struct).Field(part[1])?.Label ?? part[1]}";
+            return $"{section.Label}: {LcfSchema.Struct(section.Struct).Field(part[1])?.LabelFor(work.Game!.Database.Is2003) ?? part[1]}";
         return e.Context ?? "Map name";
     }
 

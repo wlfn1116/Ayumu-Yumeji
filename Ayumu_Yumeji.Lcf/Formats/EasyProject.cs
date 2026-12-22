@@ -8,9 +8,10 @@ public static class ProjectFiles
 
     public static byte[] Read(string path, LcfPart part, Encoding encoding, bool is2003) => Read(path, part, encoding, is2003, out _);
 
-    public static byte[] Read(string path, LcfPart part, Encoding encoding, bool is2003, out FileStamp stamp)
+    public static byte[] Read(string path, LcfPart part, Encoding encoding, bool is2003, out FileStamp stamp) => Lcf(path, FileStamp.Read(path, out stamp), part, encoding, is2003);
+
+    internal static byte[] Lcf(string path, byte[] bytes, LcfPart part, Encoding encoding, bool is2003)
     {
-        byte[] bytes = FileStamp.Read(path, out stamp);
         if (!IsEasyRpg(path)) return bytes;
         using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return EasyXml.ToLcf(part, reader.ReadToEnd(), encoding, is2003);
@@ -95,17 +96,7 @@ public static class EasyProject
         }
     }
 
-    private static bool IsOwnBackup(string path)
-    {
-        string name = Path.GetFileName(path);
-        if (!name.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) return false;
-        string kept = name[..^4];
-        if (kept.EndsWith(".po", StringComparison.OrdinalIgnoreCase)) return true;
-        const string time = "yyyyMMdd-HHmmss";
-        return kept.Length > time.Length + 1 && kept[^(time.Length + 1)] == '.' &&
-               DateTime.TryParseExact(kept[^time.Length..], time, System.Globalization.CultureInfo.InvariantCulture,
-                                      System.Globalization.DateTimeStyles.None, out _);
-    }
+    private static bool IsOwnBackup(string path) => path.EndsWith(".po.bak", StringComparison.OrdinalIgnoreCase) || SafeWrite.BackedUp(path) != null;
 
     private static bool IsXyz(string path)
     {

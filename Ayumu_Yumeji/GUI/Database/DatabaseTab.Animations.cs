@@ -8,8 +8,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private static readonly string[] AnimationScopes = ["Single", "Screen"], AnimationPositions = ["Head", "Center", "Feet"],
-                                     AnimationFlashes = ["None", "Target", "Screen"];
+    private static readonly string[] AnimationScopes = LcfSchema.Choices("Animation_Scope"), AnimationPositions = LcfSchema.Choices("Animation_Position"),
+                                     AnimationFlashes = LcfSchema.Choices("AnimationTiming_FlashScope");
     private static readonly string[] AnimationNumbers = [.. Enumerable.Range(0, 100).Select(n => n.ToString())];
     private static readonly StructDef AnimationFrameDef = LcfSchema.Struct("AnimationFrame"), AnimationCellDef = LcfSchema.Struct("AnimationCellData"),
                                       AnimationTimingDef = LcfSchema.Struct("AnimationTiming"), AnimationSoundDef = LcfSchema.Struct("Sound");
@@ -932,12 +932,8 @@ internal sealed partial class DatabaseTab
             _animationTimingRows.Clear();
             foreach (var (key, entry) in timings)
             {
-                int scope = _form.Int(AnimationTimingDef, entry, "flash_scope");
-                string flash = scope <= 0 || scope >= AnimationFlashes.Length ? ""
-                    : $"{AnimationFlashes[scope]} ({_form.Int(AnimationTimingDef, entry, "flash_red")}, {_form.Int(AnimationTimingDef, entry, "flash_green")}, " +
-                      $"{_form.Int(AnimationTimingDef, entry, "flash_blue")}, {_form.Int(AnimationTimingDef, entry, "flash_power")})";
                 string sound = _form.Str(AnimationSoundDef, _form.Nested(AnimationTimingDef, entry, "se"), "name");
-                _animationTimingRows.Add((key, _form.Int(AnimationTimingDef, entry, "frame").ToString(), sound, flash));
+                _animationTimingRows.Add((key, _form.Int(AnimationTimingDef, entry, "frame").ToString(), sound, _form.Said.Flash(entry)));
             }
         }
         bool was = _form.Touched;

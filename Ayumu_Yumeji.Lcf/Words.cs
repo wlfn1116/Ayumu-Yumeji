@@ -8,7 +8,11 @@ public static class Words
 
     public static string TheDelta => SaysPatch ? "the patch" : "the delta";
 
+    internal const string None = "(none)", Silence = "(OFF)", NoPicture = "(no picture)";
+
     public static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    public static string Small(string text) => text.Length > 1 && char.IsLower(text[1]) ? char.ToLowerInvariant(text[0]) + text[1..] : text;
 
     public static string Named(string[] names, int at) => at >= 0 && at < names.Length ? names[at] : at.ToString();
 
@@ -28,7 +32,15 @@ public static class Words
         return all.Length <= most ? string.Join(", ", all) : $"{string.Join(", ", all.Take(most))} and {all.Length - most} more";
     }
 
-    public static string Counted(int count, string one) =>
-        count == 1 ? "1 " + one : one.EndsWith("ch", StringComparison.Ordinal) || one.EndsWith("sh", StringComparison.Ordinal) ||
-                                  one.EndsWith('s') || one.EndsWith('x') ? $"{count} {one}es" : $"{count} {one}s";
+    public static string Plural(string one) =>
+        one.EndsWith("ch", StringComparison.Ordinal) || one.EndsWith("sh", StringComparison.Ordinal) || one.EndsWith('s') || one.EndsWith('x') ? $"{one}es" : $"{one}s";
+
+    public static string Counted(int count, string one) => $"{count} {(count == 1 ? one : Plural(one))}";
+
+    private const int MostSaid = 60;
+
+    internal static string Changed(string name, string was, string now) =>
+        was == now || was.Length > MostSaid || now.Length > MostSaid ? name : $"{name} ({Bare(was)} \u2192 {Bare(now)})";
+
+    private static string Bare(string value) => value is "" or None ? "none" : value is Silence or NoPicture ? value[1..^1] : value;
 }

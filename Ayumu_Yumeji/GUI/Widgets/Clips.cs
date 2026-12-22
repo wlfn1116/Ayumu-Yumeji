@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
 
 using Ayumu_Yumeji.Lcf;
@@ -11,13 +12,13 @@ internal static partial class Clips
     private static Clip? _held;
     private static readonly Dictionary<string, (Clip Of, object? Read)> Typed = [];
 
-    public static T? Held<T>(string kind, Func<Clip, T?> read) where T : class
+    public static unsafe T? Held<T>(string kind, Func<Clip, T?> read) where T : class
     {
         uint count = Changes();
         if (count != _read)
         {
             _read = count;
-            if (ImGui.GetClipboardTextS() is { Length: > 0 } text && text != _text) (_text, _held) = (text, Clip.Of(text));
+            if (Marshal.PtrToStringUTF8((nint)ImGui.GetClipboardText()) is { Length: > 0 } text && text != _text) (_text, _held) = (text, Clip.Of(text));
         }
         if (_held is not { } clip || clip.Kind != kind) return null;
         if (Typed.TryGetValue(kind, out var kept) && ReferenceEquals(kept.Of, clip)) return (T?)kept.Read;
@@ -31,6 +32,8 @@ internal static partial class Clips
         (_held, _text) = (clip, clip.Text());
         ImGui.SetClipboardText(_text);
     }
+
+    public static partial bool PutPicture(uint[] pixels, int width, int height);
 
     private static partial uint Changes();
 }

@@ -17,7 +17,7 @@ internal sealed class Yume2kkiTab(Workspace work) : ITab
     private const double Settle = 0.4;
     private const int MostNamed = 12;
     private const string AlsoPopup = "Lock###y2_also";
-    private const string PicturePopup = "###y2_picture";
+    private readonly PictureWindow _picture = new("y2_picture");
     private static readonly string[] Units = ["h", "m", "s"];
     private static readonly Vector4 SameFile = Theme.Accent * new Vector4(0.33f, 0.33f, 0.33f, 1f);
 
@@ -37,7 +37,6 @@ internal sealed class Yume2kkiTab(Workspace work) : ITab
     private Changes? _pending;
     private bool _ask;
     private string? _viewing;
-    private bool _view, _viewOpen;
 
     private sealed record Line(Group Group, string Name, string Count, string Percent, HashSet<string> Missing, HashSet<string> Earned, bool Open);
 
@@ -442,7 +441,7 @@ internal sealed class Yume2kkiTab(Workspace work) : ITab
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
                 RowSelectable("##entry", framed: true, overlap: true);
-                bool doubled = ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
+                bool doubled = RowDoubleClicked();
                 if (doubled && ImGui.TableGetHoveredColumn() == (kinds ? 2 : 1) && (pictured || tune != null))
                 {
                     if (tune != null) Play(tune);
@@ -515,7 +514,11 @@ internal sealed class Yume2kkiTab(Workspace work) : ITab
 
     private static bool Pictured(Game game, Entry entry) => entry.Pictures.Any(p => game.Asset(p.Folder, p.Name) != null);
 
-    private void View(Row row) => (_viewing, _view) = (row.Entry.Key, true);
+    private void View(Row row)
+    {
+        _viewing = row.Entry.Key;
+        _picture.Open();
+    }
 
     private void Listen(Tune tune, float width)
     {
@@ -527,7 +530,7 @@ internal sealed class Yume2kkiTab(Workspace work) : ITab
         if (pressed) Play(tune);
     }
 
-    private bool Exact(Tune tune) => work.IsPlaying(tune.Folder, tune.Name) && work.Player(tune.Folder).Playback == (tune.Volume, tune.Tempo, tune.Balance);
+    private bool Exact(Tune tune) => work.IsPlaying(tune.Folder, tune.Name, (tune.Volume, tune.Tempo, tune.Balance));
 
     private void Play(Tune tune)
     {
@@ -556,53 +559,32 @@ internal sealed class Yume2kkiTab(Workspace work) : ITab
 
     private void DrawPicture(Game game)
     {
-        bool opening = _view;
-        if (_view)
-        {
-            ImGui.OpenPopup(PicturePopup);
-            (_view, _viewOpen) = (false, true);
-        }
+        if (!_picture.IsOpen) return;
         int index = -1;
         var row = _viewing != null && _rowAt.TryGetValue(_viewing, out index) ? _rows[index] : null;
         var style = ImGui.GetStyle();
         float under = style.ItemSpacing.Y * 2f + ImGui.GetFrameHeight();
         Vector2 Around(Vector2 box) => DialogAround(box + new Vector2(2f, 2f + under));
         string title = row != null ? Id(row.Kind, " ", row.Number) : "";
-        if (!BeginResizable(Id(title, PicturePopup), "y2_picture", Around(GameArt.Screen * PixelZoom(2f)), Around(GameArt.Screen * style.FontScaleDpi), work.Settings.DialogSizes, ref _viewOpen))
-        {
-            if (!_viewOpen) _viewing = null;
-            return;
-        }
-        bool outside = !opening && ImGui.IsMouseClicked(ImGuiMouseButton.Left) &&
-                       !ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows) && !ImGui.IsAnyItemActive();
-        if (row == null || EscapePressed() || outside)
-        {
-            _viewing = null;
-            ImGui.CloseCurrentPopup();
-            ImGui.EndPopup();
-            return;
-        }
-        int at = _shown.IndexOf(index), back = Neighbor(game, at, -1), next = Neighbor(game, at, 1), step = 0;
-        if (ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
-        {
-            uint keys = ImGui.GetID("##picture_keys");
-            ImGuiP.SetKeyOwner(ImGuiKey.LeftArrow, keys);
-            ImGuiP.SetKeyOwner(ImGuiKey.RightArrow, keys);
-            step = GridCursor.Arrows().X;
-        }
+        if (!_picture.Begin(title, row != null, Around(GameArt.Screen * PixelZoom(2f)), Around(GameArt.Screen * style.FontScaleDpi), work)) return;
+        int at = _shown.IndexOf(index), back = Neighbor(game, at, -1), next = Neighbor(game, at, 1);
         var space = ImGui.GetContentRegionAvail();
         Vector2 box = new(space.X, space.Y - under), corner = GameArt.Box("##picture", box);
-        var loaded = Loaded(game, row.Entry.Pictures);
+        var loaded = Loaded(game, row!.Entry.Pictures);
         float part = (box.X - 2f) / Math.Max(1, loaded.Count);
         for (int i = 0; i < loaded.Count; i++)
-            GameArt.Whole(ImGui.GetWindowDrawList(), loaded[i], corner + new Vector2(1f + i * part, 1f), new Vector2(part, box.Y - 2f));
+        {
+            Vector2 from = corner + new Vector2(1f + i * part, 1f), size = new(part, box.Y - 2f);
+            GameArt.Whole(ImGui.GetWindowDrawList(), loaded[i], from, size);
+            var whole = GameArt.Frame(loaded[i], GraphicKind.Whole);
+            PictureWindow.Picture(Id("##picture", i.ToString()), from, from + size, whole.Size, dl => GameArt.Draw(dl, whole, Vector2.Zero, 1f), loaded.Count == 1, work.Log);
+        }
         ImGui.Spacing();
         var (name, artist) = row.Group.Kind == GroupKind.Wallpapers
             ? (Translated(row.Group.TextMap, row.Entry.Name), Translated(row.Group.TextMap, row.Entry.Detail))
             : (row.Name, "");
         float left = ImGui.GetCursorPosX(), width = ImGui.GetContentRegionAvail().X;
-        float buttons = Glyphs.Width("Previous", Glyph.Back, name: false) + style.ItemSpacing.X + Glyphs.Width("Next", Glyph.Forward, name: false);
-        float middle = left + MathF.Floor((width - buttons) * 0.5f), room = middle - left - style.ItemSpacing.X;
+        float middle = left + MathF.Floor((width - PictureWindow.StepsWidth) * 0.5f), room = middle - left - style.ItemSpacing.X;
         ImGui.AlignTextToFramePadding();
         if (name.Length > 0)
         {
@@ -610,13 +592,7 @@ internal sealed class Yume2kkiTab(Workspace work) : ITab
             ImGui.SameLine();
         }
         ImGui.SetCursorPosX(middle);
-        ImGui.BeginDisabled(back < 0);
-        if (Glyphs.Button("Previous", Glyph.Back, name: false)) step = -1;
-        ImGui.EndDisabled();
-        ImGui.SameLine();
-        ImGui.BeginDisabled(next < 0);
-        if (Glyphs.Button("Next", Glyph.Forward, name: false)) step = 1;
-        ImGui.EndDisabled();
+        int step = PictureWindow.Steps(back >= 0, next >= 0);
         if (artist.Length > 0)
         {
             string by = "Artist: " + artist;
@@ -624,7 +600,7 @@ internal sealed class Yume2kkiTab(Workspace work) : ITab
             ImGui.SetCursorPosX(left + width - MathF.Min(TextWidth(by), room));
             TextFitted(by);
         }
-        if (step != 0 && (step < 0 ? back : next) is >= 0 and var to) _viewing = _rows[_shown[to]].Entry.Key;
+        if (step != 0) _viewing = _rows[_shown[step < 0 ? back : next]].Entry.Key;
         ImGui.EndPopup();
     }
 

@@ -477,8 +477,7 @@ internal static unsafe class ImGuiApp
                 long built = System.Diagnostics.Stopwatch.GetTimestamp();
 
 
-                if (renderer != null) renderer.Render(ImGui.GetDrawData());
-                else ImGuiImplOpenGL3.RenderDrawData(ImGui.GetDrawData());
+                Render(renderer, ImGui.GetDrawData());
                 if (frameTimes != null)
                 {
                     long rendered = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -486,7 +485,11 @@ internal static unsafe class ImGuiApp
                               .Append(((built - buildStart) * 1000.0 / stopwatchFreq).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append(' ')
                               .Append(((rendered - built) * 1000.0 / stopwatchFreq).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
                 }
-                if (ScreenGrab.Due() && ScreenGrab.Take() is { } grab) GrabRegion(gl, window, grab);
+                if (ScreenGrab.Due() && ScreenGrab.Take() is { } grab)
+                {
+                    if (grab.Drawing.IsNull) GrabRegion(gl, window, grab);
+                    else GrabDrawing(gl, renderer, grab);
+                }
                 if (scriptShot != null) SaveShot(gl, window, scriptShot, log);
                 if (script != null)
                 {
@@ -566,14 +569,52 @@ internal static unsafe class ImGuiApp
             ask.Done([], 0, 0);
             return;
         }
+        ask.Done(Read(gl, left, height - bottom, across, down, opaque: true), across, down);
+    }
+
+    private static void GrabDrawing(GL gl, DrawDataRenderer? renderer, ScreenGrab.Ask ask)
+    {
+        int width = (int)ask.Size.X, height = (int)ask.Size.Y, target = 0;
+        gl.GetIntegerv(GLGetPName.DrawFramebufferBinding, &target);
+        uint framebuffer = gl.GenFramebuffer(), texture = gl.GenTexture();
+        gl.BindTexture(GLTextureTarget.Texture2D, texture);
+        gl.TexImage2D(GLTextureTarget.Texture2D, 0, GLInternalFormat.Rgba8, width, height, 0, GLPixelFormat.Rgba, GLPixelType.UnsignedByte, null);
+        gl.BindFramebuffer(GLFramebufferTarget.Framebuffer, framebuffer);
+        gl.FramebufferTexture2D(GLFramebufferTarget.Framebuffer, GLFramebufferAttachment.ColorAttachment0, GLTextureTarget.Texture2D, texture, 0);
+        gl.ClearColor(0f, 0f, 0f, 0f);
+        gl.Clear(GLClearBufferMask.ColorBufferBit);
+        var data = ImGui.ImDrawData();
+        (data.DisplaySize, data.FramebufferScale, data.Valid) = (ask.Size, System.Numerics.Vector2.One, true);
+        data.Handle->Textures = ImGui.GetDrawData().Handle->Textures;
+        data.AddDrawList(ask.Drawing);
+        Render(renderer, data);
+        var pixels = Read(gl, 0, 0, width, height, opaque: false);
+        data.Destroy();
+        ask.Drawing.Destroy();
+        gl.BindFramebuffer(GLFramebufferTarget.Framebuffer, (uint)target);
+        gl.DeleteFramebuffer(framebuffer);
+        gl.DeleteTexture(texture);
+        ask.Done([.. pixels.Select(Lcf.Picture.Unmultiplied)], width, height);
+    }
+
+    private static void Render(DrawDataRenderer? renderer, ImDrawDataPtr data)
+    {
+        if (renderer != null) renderer.Render(data);
+        else ImGuiImplOpenGL3.RenderDrawData(data);
+    }
+
+    private static uint[] Read(GL gl, int left, int bottom, int across, int down, bool opaque)
+    {
         var pixels = new uint[across * down];
         fixed (uint* rows = pixels)
-            gl.ReadPixels(left, height - bottom, across, down, GLPixelFormat.Rgba, GLPixelType.UnsignedByte, rows);
+            gl.ReadPixels(left, bottom, across, down, GLPixelFormat.Rgba, GLPixelType.UnsignedByte, rows);
+        // OpenGL returns rows bottom to top, and the window's alpha isn't the picture's.
         var flipped = new uint[pixels.Length];
+        uint alpha = opaque ? 0xFF000000 : 0;
         for (int y = 0; y < down; y++)
             for (int x = 0; x < across; x++)
-                flipped[y * across + x] = pixels[(down - 1 - y) * across + x] | 0xFF000000;
-        ask.Done(flipped, across, down);
+                flipped[y * across + x] = pixels[(down - 1 - y) * across + x] | alpha;
+        return flipped;
     }
 
     private static void SaveShot(GL gl, SDLWindowPtr window, string path, ILogger log)
@@ -581,17 +622,9 @@ internal static unsafe class ImGuiApp
         int width = 0, height = 0;
         SDL.GetWindowSizeInPixels(window, &width, &height);
         if (width <= 0 || height <= 0) return;
-        var pixels = new uint[width * height];
-        fixed (uint* rows = pixels)
-            gl.ReadPixels(0, 0, width, height, GLPixelFormat.Rgba, GLPixelType.UnsignedByte, rows);
-        // OpenGL returns rows bottom to top, and the window's alpha isn't the picture's.
-        var flipped = new uint[pixels.Length];
-        for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++)
-                flipped[y * width + x] = pixels[(height - 1 - y) * width + x] | 0xFF000000;
         try
         {
-            Lcf.PngWriter.Save(path, flipped, width, height);
+            Lcf.PngWriter.Save(path, Read(gl, 0, 0, width, height, opaque: true), width, height);
             log.Log($"Saved the window's picture to {path}.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -630,11 +663,21 @@ internal static unsafe class ImGuiApp
 
 internal static class ScreenGrab
 {
-    internal sealed record Ask(System.Numerics.Vector2 Min, System.Numerics.Vector2 Size, int Wait, Action<uint[], int, int> Done);
+    internal sealed record Ask(System.Numerics.Vector2 Min, System.Numerics.Vector2 Size, int Wait, Action<uint[], int, int> Done, ImDrawListPtr Drawing = default);
 
     private static Ask? _ask;
 
     public static void Request(System.Numerics.Vector2 min, System.Numerics.Vector2 size, Action<uint[], int, int> done) => _ask = new Ask(min, size, 1, done);
+
+    public static void Draw(System.Numerics.Vector2 size, Action<ImDrawListPtr> draw, Action<uint[], int, int> done)
+    {
+        var drawing = ImGui.ImDrawList(ImGui.GetDrawListSharedData());
+        drawing._ResetForNewFrame();
+        drawing.PushTexture(ImGui.GetIO().Fonts.TexRef);
+        drawing.PushClipRect(System.Numerics.Vector2.Zero, size);
+        draw(drawing);
+        _ask = new Ask(default, size, 0, done, drawing);
+    }
 
     internal static bool Due()
     {

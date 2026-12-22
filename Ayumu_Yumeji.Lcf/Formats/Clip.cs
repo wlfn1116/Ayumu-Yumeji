@@ -309,7 +309,7 @@ public static class Lacking
             if (record.Get(field.Id) is not { } data) continue;
             if (field.Only2003 && !is2003 &&
                 (field.Kind is FieldKind.Number or FieldKind.Flag or FieldKind.Choice or FieldKind.Reference ? LcfValue.Int(record, field, true) != field.Default2003 : data.Length > 0))
-                newer.Add(field.Label);
+                newer.Add(field.Label2003);
             else if (field.Kind == FieldKind.Reference && DbSections.Of(field.Of) is { } table && LcfValue.Int(record, field, is2003) is > 0 and var id) Record(game, table, id, found);
             else if (field.Kind == FieldKind.Records)
                 foreach (var (_, item) in LcfIO.ReadItems(data)) Fields(game, item, LcfSchema.Struct(field.Of), found, newer);

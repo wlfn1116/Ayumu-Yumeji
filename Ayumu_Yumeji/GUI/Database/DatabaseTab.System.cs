@@ -7,8 +7,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private static readonly string[] SystemMenu = ["(none)", "Items", "Skills", "Equipment", "Save", "Status", "Row", "Order", "Wait"];
-    private static readonly string[] SystemOptions = ["(none)", "Fight", "Autobattle", "Escape", "Win", "Lose"];
+    private static readonly string[] SystemMenu = ["(none)", .. LcfSchema.Choices("System_MenuCommand")];
+    private static readonly string[] SystemOptions = ["(none)", .. LcfSchema.Choices("System_BattleOption")];
     private static readonly string[] SystemOptionIds = ["##option1", "##option2", "##option3", "##option4", "##option5"];
     private static readonly string[] SystemMenuIds =
         ["##menu1", "##menu2", "##menu3", "##menu4", "##menu5", "##menu6", "##menu7", "##menu8"];
@@ -21,22 +21,8 @@ internal sealed partial class DatabaseTab
     private ReadOnlyMemory<byte>? _systemMenuFrom, _systemOptionsFrom;
     private int[]? _systemMenu, _systemOptions;
 
-    private static readonly string[] SystemFadeouts =
-    [
-        "Fadeout screen", "Random blocks across screen", "Random blocks from above", "Random blocks from below", "Close blinds",
-        "Horizontal blinds", "Vertical blinds", "Inwards", "Center outwards", "Scroll up", "Scroll down", "Scroll left", "Scroll right",
-        "Horizontal split", "Vertical split", "Quadrisection", "Zoom in", "Mosaic", "Raster scroll", "Cut out", "Instantaneous",
-    ];
-
-    private static readonly string[] SystemFadeins =
-    [
-        "Fade in", "Random blocks across screen", "Random blocks from above", "Random blocks from below", "Open blinds",
-        "Horizontal blinds", "Vertical blinds", "Inwards", "Center outwards", "Scroll from bottom", "Scroll up", "Scroll right", "Scroll left",
-        "Join horizontally", "Join vertically", "Omnidirectional", "Zoom out", "Mosaic", "Raster scroll", "Cut in",
-    ];
-
-    private static readonly string[] SystemBattleFadeins =
-        [.. SystemFadeins.Select((name, i) => i switch { 9 => "Scroll down", 14 => "Vertical join", _ => name })];
+    private static readonly string[] SystemFadeouts = LcfSchema.Choices("System_FadeOut"), SystemFadeins = LcfSchema.Choices("System_FadeIn"),
+                                     SystemBattleFadeins = LcfSchema.Choices("System_BattleFadeIn", is2003: true);
 
     private static readonly (string Key, string Name)[] SystemMusic =
     [
@@ -59,7 +45,7 @@ internal sealed partial class DatabaseTab
 
     private static readonly string[] SystemMembers = ["Member 1", "Member 2", "Member 3", "Member 4"];
     private static readonly string[] SystemMemberIds = ["##member1", "##member2", "##member3", "##member4"];
-    private static readonly string[] SystemBackgrounds = ["Stretch to fit", "Tiled pattern"], SystemFonts = ["RPG2000", "RPG2000G"];
+    private static readonly string[] SystemBackgrounds = LcfSchema.Choices("System_Stretch"), SystemFonts = LcfSchema.Choices("System_Font");
 
     private ReadOnlyMemory<byte>? _systemPartyFrom;
     private int[]? _systemParty;

@@ -28,13 +28,7 @@ internal sealed class RowKeys
 
     public void Row(int row)
     {
-        if (row == _jump)
-        {
-            ImGuiP.ClearActiveID();
-            ImGuiP.SetFocusID(ImGui.GetItemID(), ImGuiP.GetCurrentWindow());
-            ImGuiP.ScrollToItem(ImGuiScrollFlags.None);
-            ImGui.SetNavCursorVisible(true);
-        }
+        if (row == _jump) UI.FocusRow();
         if (row == _first) ImGui.SetItemDefaultFocus();
         if (ImGui.IsItemFocused()) _focused = row;
     }

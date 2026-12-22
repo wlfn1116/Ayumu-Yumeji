@@ -7,28 +7,35 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed class MapLens
+internal sealed class MapLens(float[] zooms, float most)
 {
     private const float MostFitted = 3f;
+
+    public MapLens() : this(MapsTab.ZoomSteps, MostFitted) { }
+
+    public static MapLens ForPictures() => new([.. MapsTab.ZoomSteps.Where(zoom => zoom < 1f || float.IsInteger(zoom))], MapsTab.ZoomSteps[^1]);
 
     public Vector2 Center;
     public float Zoom = 1f;
 
     public static Vector2 Extent(Map map) => new(map.Width * 16f, map.Height * 16f);
 
-    public static float Stepped(float zoom, int steps)
+    public static float Stepped(float zoom, int steps) => Stepped(MapsTab.ZoomSteps, zoom, steps);
+
+    private static float Stepped(float[] all, float zoom, int steps)
     {
-        var all = MapsTab.ZoomSteps;
         int nearest = 0;
         for (int i = 0; i < all.Length; i++)
             if (MathF.Abs(all[i] - zoom) < MathF.Abs(all[nearest] - zoom)) nearest = i;
         return all[Math.Clamp(nearest + steps, 0, all.Length - 1)];
     }
 
-    public static float Fitting(Vector2 size, Vector2 extent)
+    public static float Fitting(Vector2 size, Vector2 extent) => Fitting(MapsTab.ZoomSteps, MostFitted, size, extent);
+
+    private static float Fitting(float[] all, float most, Vector2 size, Vector2 extent)
     {
-        float fit = MathF.Min(MathF.Min(size.X / extent.X, size.Y / extent.Y), MostFitted), zoom = MapsTab.ZoomSteps[0];
-        foreach (float step in MapsTab.ZoomSteps)
+        float fit = MathF.Min(MathF.Min(size.X / extent.X, size.Y / extent.Y), most), zoom = all[0];
+        foreach (float step in all)
             if (step <= fit) zoom = step;
         return zoom;
     }
@@ -49,12 +56,12 @@ internal sealed class MapLens
 
     public void Step(int steps, Vector2? around = null)
     {
-        float next = Stepped(Zoom, steps);
+        float next = Stepped(zooms, Zoom, steps);
         if (around is { } offset) Center += offset / Zoom - offset / next;
         Zoom = next;
     }
 
-    public void Fit(Vector2 size, Vector2 extent) => (Zoom, Center) = (Fitting(size, extent), extent * 0.5f);
+    public void Fit(Vector2 size, Vector2 extent) => (Zoom, Center) = (Fitting(zooms, most, size, extent), extent * 0.5f);
 
     public void Look(Vector2 at, Vector2 size, Vector2 extent)
     {

@@ -99,19 +99,21 @@ internal sealed class Workspace(AppSettings settings, ILogger log)
         Effects.Stop();
     }
 
-    public void PlaySound(string folder, string name, int volume = 100, int tempo = 100, int balance = 50, int fadeIn = 0)
+    public void PlaySound(string folder, string name, int volume = 100, int tempo = 100, int balance = 50, int fadeIn = 0, Game? from = null)
     {
         var player = Player(folder);
         player.Stop();
-        if (Game is not { } game || name.Length == 0 || name == "(OFF)") return;
+        if ((from ?? Game) is not { } game || name.Length == 0 || name == "(OFF)") return;
         if (game.FilePath(folder, name) is not { } path) Log.LogError($"{folder}\\{name} is not in the game folder.");
         else if (player.Play(path, volume, tempo, balance, fadeIn, Loops(folder)) is { } why) Log.LogError($"Could not play {folder}\\{name}: {why}");
     }
 
     public bool Loops(string folder) => folder == "Music" && Settings.LoopMusic;
 
-    public bool IsPlaying(string folder, string name) =>
-        Player(folder) is { Playing: true } player && Game?.FilePath(folder, name) is { } path && string.Equals(path, player.Path, StringComparison.OrdinalIgnoreCase);
+    public bool IsPlaying(string folder, string name, Game? from = null) =>
+        Player(folder) is { Playing: true } player && (from ?? Game)?.FilePath(folder, name) is { } path && string.Equals(path, player.Path, StringComparison.OrdinalIgnoreCase);
+
+    public bool IsPlaying(string folder, string name, (int Volume, int Tempo, int Balance) how, Game? from = null) => IsPlaying(folder, name, from) && Player(folder).Playback == how;
 
     public string GameKey { get; private set; } = "";
 

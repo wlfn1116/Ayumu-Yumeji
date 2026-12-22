@@ -44,6 +44,20 @@ public static class PageRules
         if ((c.Flags & PageCondition.UsesTimer2) != 0 && is2003) yield return (PageCondition.UsesTimer2, NeedKind.Other, 2);
     }
 
+    public static bool Implies(PageCondition c, PageCondition other, bool is2003)
+    {
+        var needs = Need.Of(c, is2003);
+        return Array.TrueForAll(Need.Of(other, is2003), need => Array.Exists(needs, own => own.Implies(need))) &&
+               ((other.Flags & PageCondition.UsesTimer) == 0 || c.Timer <= other.Timer) && ((other.Flags & PageCondition.UsesTimer2) == 0 || c.Timer2 <= other.Timer2);
+    }
+
+    public static int HiddenBy(IReadOnlyList<EventPage> pages, int at, bool is2003)
+    {
+        for (int later = at + 1; at >= 0 && later < pages.Count; later++)
+            if (Implies(pages[at].Condition, pages[later].Condition, is2003)) return later;
+        return -1;
+    }
+
     public static EventPage? Active(MapEvent ev, IPageState state, bool is2003)
     {
         for (int i = ev.Pages.Count - 1; i >= 0; i--)

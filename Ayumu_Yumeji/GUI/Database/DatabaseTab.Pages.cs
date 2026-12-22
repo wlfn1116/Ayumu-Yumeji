@@ -313,13 +313,7 @@ internal sealed partial class DatabaseTab
         int index = of.Int(indexKey);
         Vector2 size = new(ImGui.GetContentRegionAvail().X, height);
         Vector2 at = GameArt.Box(Id("##", key), size);
-        if (work.Previews.Get(game, folder, name) is { } sheet)
-        {
-            var dl = ImGui.GetWindowDrawList();
-            if (kind == GraphicKind.Face) GameArt.Face(dl, sheet, index, at, size);
-            else if (kind == GraphicKind.Pose) GameArt.Pose(dl, sheet, index, at, size, ImGui.GetTime(), speed);
-            else GameArt.Walking(dl, sheet, index, at, size, ImGui.GetTime());
-        }
+        if (work.Previews.Get(game, folder, name) is { } sheet) GameArt.Fit(ImGui.GetWindowDrawList(), GameArt.Frame(sheet, kind, index, ImGui.GetTime(), speed), at, size);
         if (AsksPicture(key, name)) _graphics.Ask(field, title, folder, name, index, kind);
         if (!_graphics.Took(field, out string picked, out int place) || (picked == name && place == index)) return false;
         of.Set(key, picked);

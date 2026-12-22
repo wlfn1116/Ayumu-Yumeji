@@ -4,14 +4,14 @@ public sealed record Effect(int[] Items, int Switch, int CommonEvent, int Looks)
 
 public static class Effects
 {
-    private const int SwitchItem = 10, Autorun = 3, Parallel = 4;
+    private const int SwitchItem = 10;
     private const string Worn = "Effect worn";
 
     public static List<Effect> Find(Database db)
     {
         var table = db.Table(DbSections.Items);
         var flag = LcfSchema.Struct("Item").Field("switch_id")!;
-        var starts = db.CommonEvents.Values.Where(ce => ce.UsesSwitch && ce.Trigger is Autorun or Parallel).ToLookup(ce => ce.SwitchId);
+        var starts = db.CommonEvents.Values.Where(ce => ce.UsesSwitch && ce.Trigger is EventPage.Autorun or EventPage.Parallel).ToLookup(ce => ce.SwitchId);
         var found = new List<Effect>();
         foreach (var same in db.Items.Values.Where(i => i.Type == SwitchItem)
                      .GroupBy(i => table.TryGetValue(i.Id, out var record) ? LcfValue.Int(record, flag, db.Is2003) : 0))
@@ -67,7 +67,7 @@ public static class Effects
         var def = LcfSchema.Struct("CommonEvent");
         var record = db.Table(DbSections.CommonEvents)[common];
         LcfValue.SetText(record, def.Field("name")!, name, encoding);
-        LcfValue.SetInt(record, def.Field("trigger")!, Autorun);
+        LcfValue.SetInt(record, def.Field("trigger")!, EventPage.Autorun);
         LcfValue.SetInt(record, def.Field("switch_flag")!, 1);
         LcfValue.SetInt(record, def.Field("switch_id")!, flag);
         LcfValue.SetCommands(record, def.Field("event_commands")!,

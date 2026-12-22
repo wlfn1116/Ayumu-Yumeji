@@ -13,12 +13,12 @@ internal sealed partial class DatabaseTab
         ("Preemptive attack", "special_back_party", 0), ("Back attack", "special_back_enemies", 1),
         ("Pincer attack", "special_lateral_enemies", 3), ("Surprise attack", "special_lateral_party", 2),
     ];
-    private static readonly string[] TerrainBackgrounds = ["Battle background", "Background"], TerrainGrids = ["Shallow", "Deep"];
+    private static readonly string[] TerrainBackgrounds = LcfSchema.Choices("Terrain_BGAssociation"), TerrainGrids = LcfSchema.Choices("Terrain_Depth");
     private static readonly (string Name, string Key)[] TerrainGrid =
         [("Top Y", "grid_top_y"), ("Elongation", "grid_elongation"), ("Inclination", "grid_inclination")];
     private static readonly (string Key, string Name)[] TerrainPassages =
         [("boat_pass", "Boat can pass"), ("ship_pass", "Ship can pass"), ("airship_pass", "Airship can pass"), ("airship_land", "Airship can land")];
-    private static readonly string[] TerrainDisplays = ["Normal", "Lower third is transparent", "Lower half is transparent", "Semi-transparent"];
+    private static readonly string[] TerrainDisplays = LcfSchema.Choices("Terrain_BushDepth");
 
     private void DrawTerrain(Game game, ChunkList record)
     {

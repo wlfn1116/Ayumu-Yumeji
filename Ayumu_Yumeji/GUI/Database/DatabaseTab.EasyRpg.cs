@@ -18,9 +18,9 @@ internal sealed partial class DatabaseTab
                                              Measure Measure = Measure.None, int Sign = 1, string[]? Choices = null, int First = 0,
                                              bool Later = false, bool Maniac = false, string[]? Share = null, string? Hint = null);
 
-    private static readonly string[] EasyActorAuto = [UsualHint, "RPG_RT", "RPG_RT+", "Attack"], EasyEnemyBehavior = [UsualHint, "RPG_RT", "RPG_RT+"];
-    private static readonly string[] EasyFacings = ["Normal", "Always flipped", "Never flipped"], EasyAtb = ["Active", "Wait"];
-    private static readonly string[] EasyExperience = [UsualHint, "RPG Maker 2000", "RPG Maker 2003"], EasyHpCosts = ["HP", "%"];
+    private static readonly string[] EasyActorAuto = LcfSchema.Choices("Actor_AutoBattle"), EasyEnemyBehavior = LcfSchema.Choices("Enemy_Behavior");
+    private static readonly string[] EasyFacings = LcfSchema.Choices("BattleCommands_Flipped"), EasyAtb = LcfSchema.Choices("SaveSystem_AtbMode");
+    private static readonly string[] EasyExperience = LcfSchema.Choices("System_Experience"), EasyHpCosts = ["HP", "%"];
 
     private static readonly EasyField[] EasyActor =
     [

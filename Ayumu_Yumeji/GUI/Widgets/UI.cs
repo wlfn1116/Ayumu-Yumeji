@@ -54,6 +54,12 @@ internal static class UI
 
     public static float PixelZoom(float zoom) => MathF.Max(zoom, MathF.Floor(zoom * ImGui.GetStyle().FontScaleDpi));
 
+    public static float PixelFit(Vector2 room, Vector2 pixels, float most)
+    {
+        float fit = MathF.Min(room.X / pixels.X, room.Y / pixels.Y);
+        return fit < 1f ? fit : MathF.Min(MathF.Floor(fit), most);
+    }
+
     public static float NumberWidth => Em(7f);
 
     public static float ShortNumberWidth => Em(4.5f);
@@ -1050,17 +1056,17 @@ internal static class UI
 
     // ImGui's selectable highlight stops short of a table row's edges, more so in rows a box or button makes taller.
     // framed aligns the label like a box's text, and overlap lets controls drawn later in the row take the mouse.
-    public static bool RowSelectable(string label, bool selected = false, bool framed = false, bool overlap = false)
+    public static bool RowSelectable(string label, bool selected = false, bool framed = false, bool overlap = false, float tall = 0f)
     {
         var style = ImGui.GetStyle();
         if (framed) ImGui.AlignTextToFramePadding();
-        float reach = style.CellPadding.Y + (framed ? style.FramePadding.Y : 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(style.ItemSpacing.X, reach * 2f));
+        float inner = framed ? style.FramePadding.Y : 0f;
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(style.ItemSpacing.X, (style.CellPadding.Y + inner) * 2f));
         ImGui.PushStyleColor(ImGuiCol.Header, 0u);
         ImGui.PushStyleColor(ImGuiCol.HeaderHovered, 0u);
         ImGui.PushStyleColor(ImGuiCol.HeaderActive, 0u);
         bool clicked = ImGui.Selectable(label, selected,
-            ImGuiSelectableFlags.SpanAllColumns | (overlap ? ImGuiSelectableFlags.AllowOverlap : ImGuiSelectableFlags.None));
+            ImGuiSelectableFlags.SpanAllColumns | (overlap ? ImGuiSelectableFlags.AllowOverlap : ImGuiSelectableFlags.None), new Vector2(0f, MathF.Max(0f, tall - inner * 2f)));
         ImGui.PopStyleColor(3);
         ImGui.PopStyleVar();
         bool hovered = ImGui.IsItemHovered();
@@ -1069,6 +1075,17 @@ internal static class UI
                 ImGui.GetColorU32(hovered && ImGui.IsItemActive() ? ImGuiCol.HeaderActive : hovered ? ImGuiCol.HeaderHovered : ImGuiCol.Header));
         return clicked;
     }
+
+    public static void FocusRow()
+    {
+        ImGuiP.ClearActiveID();
+        ImGuiP.SetFocusID(ImGui.GetItemID(), ImGuiP.GetCurrentWindow());
+        ImGuiP.ScrollToItem(ImGuiScrollFlags.None);
+        ImGui.SetNavCursorVisible(true);
+    }
+
+    public static bool RowDoubleClicked() =>
+        ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && ImGui.GetCurrentContext().HoveredIdPreviousFrame == ImGui.GetItemID();
 
     public static bool BeginFacts(string id, float name = 0f, float width = 0f)
     {
@@ -1101,7 +1118,11 @@ internal static class UI
 
     internal static string Id(string head, string id, string tail = "")
     {
-        if (!Ids.TryGetValue((head, id, tail), out string? joined)) Ids[(head, id, tail)] = joined = head + id + tail;
+        if (!Ids.TryGetValue((head, id, tail), out string? joined))
+        {
+            if (Ids.Count > 20000) Ids.Clear();
+            Ids[(head, id, tail)] = joined = head + id + tail;
+        }
         return joined;
     }
 }

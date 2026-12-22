@@ -167,7 +167,7 @@ internal sealed class RouteEditor
             Vector2 at = GameArt.Box("##graphic", size);
             bool ask = !locked && ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
             if (step.Text.Length > 0 && sources.CharSetPicture?.Invoke(step.Text) is { } sheet)
-                GameArt.Walking(ImGui.GetWindowDrawList(), sheet, step.A, at + Vector2.One, size - new Vector2(2f), ImGui.GetTime());
+                GameArt.Fit(ImGui.GetWindowDrawList(), GameArt.Frame(sheet, GraphicKind.Character, step.A, ImGui.GetTime()), at + Vector2.One, size - new Vector2(2f));
             ImGui.SameLine(0, inner);
             ImGui.BeginGroup();
             ImGui.AlignTextToFramePadding();
@@ -187,12 +187,7 @@ internal sealed class RouteEditor
             if (NamePicker.Name("##sound", ref name, sources.Sounds, "(OFF)")) to = to with { Text = name.Length == 0 ? "(OFF)" : name };
             ImGui.EndDisabled();
             ImGui.SameLine(0, inner);
-            bool playing = sources.Work.IsPlaying("Sound", step.Text);
-            if (PlayButton("##play", playing))
-            {
-                if (playing) sources.Work.Effects.Stop();
-                else sources.Work.PlaySound("Sound", step.Text, step.A, step.B, step.C);
-            }
+            SoundButton.Draw(sources.Work, "##play", "Sound", step.Text, step.A, step.B, step.C);
             float label = LabelWidth("Volume", "Tempo", "Balance");
             ImGui.BeginDisabled(locked);
             int Number(string text, string id, int value, int least, int most)

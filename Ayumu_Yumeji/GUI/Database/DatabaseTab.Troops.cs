@@ -33,8 +33,8 @@ internal sealed partial class DatabaseTab
     private int _testSize, _testMember, _testTroop;
     private bool _testShowMember;
     private int _testTerrain, _testFormation, _testCondition;
-    private static readonly string[] TestFormations = ["Terrain", "Loose", "Tight"];
-    private static readonly string[] TestConditions = ["None", "Initiative", "Back attack", "Surround attack", "Pincer attack"];
+    private static readonly string[] TestFormations = LcfSchema.Choices("System_BattleFormation");
+    private static readonly string[] TestConditions = LcfSchema.Choices("System_BattleCondition");
     private static readonly string[] TestFields = ["battletest_terrain", "battletest_formation", "battletest_condition"];
     private readonly List<int>[] _testItems = [[], [], [], [], []];
     private Func<int, string>[]? _testItemLines;
@@ -42,7 +42,7 @@ internal sealed partial class DatabaseTab
     private readonly int[] _testStats = [-1, -1, -1, -1, -1, -1];
     private readonly string[] _testStatsText = ["", "", "", "", "", ""];
 
-    private static readonly string[] TroopConfigurations = ["Manual", "Automatic"];
+    private static readonly string[] TroopConfigurations = LcfSchema.Choices("Troop_Configuration");
 
     private void DrawTroop(Game game, Database db, ChunkList record, long path)
     {

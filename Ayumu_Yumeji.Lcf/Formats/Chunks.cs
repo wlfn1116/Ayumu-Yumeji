@@ -54,6 +54,12 @@ public sealed class ChunkList : List<Chunk>
 
     public ChunkList Except(int[] ids) => [.. this.Where(c => Array.IndexOf(ids, c.Id) < 0)];
 
+    internal void Replace(int[] except, ChunkList from)
+    {
+        RemoveAll(chunk => Array.IndexOf(except, chunk.Id) < 0);
+        foreach (var chunk in from.Except(except)) Set(chunk.Id, chunk.Data);
+    }
+
     public bool Same(ChunkList other)
     {
         if (Count != other.Count) return false;
@@ -193,6 +199,12 @@ public static class LcfIO
             items[index] = ReadStruct(data, ref pos);
         }
         return items;
+    }
+
+    internal static T? Readable<T>(Func<T?> read) where T : class
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or IndexOutOfRangeException or ArgumentException) { return null; }
     }
 
     public static SortedDictionary<int, ChunkList> ReadArray(ReadOnlyMemory<byte>? data)

@@ -7,7 +7,7 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed partial class MapCompare
+internal sealed partial class ItemCompare
 {
     private enum Version { Result, Here, There, Original }
 
@@ -32,7 +32,7 @@ internal sealed partial class MapCompare
 
     private readonly record struct Spot(int X, int Y, MapEvent? Event, bool Old);
 
-    private sealed record Mark(MapChange Change, Spot[] Spots, (Spot From, Spot To)[] Lines, IReadOnlySet<(int X, int Y)> Squares, MapCanvas.RimSquare[] Rim)
+    private sealed record Mark(MergeChange Change, Spot[] Spots, (Spot From, Spot To)[] Lines, IReadOnlySet<(int X, int Y)> Squares, MapCanvas.RimSquare[] Rim)
     {
         public (Vector2 Min, Vector2 Max)? Bounds { get; } = BoundsOf([.. Spots.Select(spot => (spot.X, spot.Y)), .. Squares]);
     }
@@ -48,7 +48,7 @@ internal sealed partial class MapCompare
     private (int X, int Y)? _spot;
     private Map? _result;
 
-    private Version[] Versions => _of!.Chooses && _map!.Whole == null ? [Version.Result, Version.Here, Version.There, Version.Original]
+    private Version[] Versions => _of!.Chooses && _merge!.Whole == null ? [Version.Result, Version.Here, Version.There, Version.Original]
         : _of.Chooses ? [Version.Here, Version.There, Version.Original] : [Version.Here, Version.There];
 
     private bool Has(Version version) => version != Version.Original || _map!.Original != null;
@@ -56,7 +56,7 @@ internal sealed partial class MapCompare
     private string NameOf(Version version) => version switch
     {
         Version.Result => "Result",
-        Version.Here => "This game's",
+        Version.Here => Ours,
         Version.There => Theirs,
         _ => _map!.Again ? "Last merge" : "Original",
     };
@@ -64,7 +64,7 @@ internal sealed partial class MapCompare
     private string HelpOf(Version version) => version switch
     {
         Version.Result => "The map as it will be with the choices made so far.",
-        Version.Here => "The map as this game has it.",
+        Version.Here => $"The map as {_map!.Ours} has it.",
         Version.There => $"The map as {_map!.Theirs} has it.",
         _ when _map!.Again => $"The {Words.Delta}'s map as it was when you last merged it.",
         _ when _map!.Original != null => "The map as it was before either side changed it.",
@@ -124,7 +124,7 @@ internal sealed partial class MapCompare
         _result = null;
     }
 
-    private static Mark MarkOf(MapChange change)
+    private static Mark MarkOf(MergeChange change)
     {
         if (change is MapTileChange tiles)
         {
@@ -143,8 +143,8 @@ internal sealed partial class MapCompare
                 spots.Add(was);
                 if (to is { } end) lines.Add((was, end));
             }
-            if (ev.Side == MapSide.Here) Move(At(ev.There, ev.ByHere != EventDeed.Removed), At(ev.Here));
-            else if (ev.Side != MapSide.Both) Move(At(ev.Here, ev.Deed != EventDeed.Removed), At(ev.There));
+            if (ev.Side == MergeSide.Here) Move(At(ev.There, ev.ByHere != EventDeed.Removed), At(ev.Here));
+            else if (ev.Side != MergeSide.Both) Move(At(ev.Here, ev.Deed != EventDeed.Removed), At(ev.There));
             else
             {
                 Spot? was = ev.Was is (int x, int y) ? new Spot(x, y, ev.Original, true) : null;
@@ -158,7 +158,7 @@ internal sealed partial class MapCompare
     private static (Vector2 Min, Vector2 Max)? BoundsOf((int X, int Y)[] all) =>
         all.Length == 0 ? null : (new Vector2(all.Min(at => at.X), all.Min(at => at.Y)) * 16f, new Vector2(all.Max(at => at.X) + 1, all.Max(at => at.Y) + 1) * 16f);
 
-    private Mark MarkFor(MapChange change) => Array.Find(_marks, mark => mark.Change == change)!;
+    private Mark MarkFor(MergeChange change) => Array.Find(_marks, mark => mark.Change == change)!;
 
     private void DrawCanvas(ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
     {
@@ -211,6 +211,13 @@ internal sealed partial class MapCompare
         if (under != null && ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) HoverTip(here);
     }
 
+    private static void ZoomKeys(MapLens lens, ref bool fit)
+    {
+        if (ImGui.IsKeyPressed(ImGuiKey.Equal) || ImGui.IsKeyPressed(ImGuiKey.KeypadAdd)) lens.Step(1);
+        else if (ImGui.IsKeyPressed(ImGuiKey.Minus) || ImGui.IsKeyPressed(ImGuiKey.KeypadSubtract)) lens.Step(-1);
+        else if (ImGui.IsKeyPressed(ImGuiKey.Key0, false) || ImGui.IsKeyPressed(ImGuiKey.Keypad0, false)) fit = true;
+    }
+
     private void LookAt(MapEvent ev) => (_version, _spot, _look) = (Version.Result, (ev.X, ev.Y), BoundsOf([(ev.X, ev.Y)]));
 
     private static (Vector2 Min, Vector2 Size) Uncovered(Vector2 min, Vector2 size, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
@@ -229,7 +236,7 @@ internal sealed partial class MapCompare
         return (min, size);
     }
 
-    private bool Shows(MapChange change) => _shown.ContainsKey(change);
+    private bool Shows(MergeChange change) => _shown.ContainsKey(change);
 
     private List<Mark> MarksAt((int X, int Y) square) =>
         [.. _marks.Where(mark => Shows(mark.Change) && (mark.Squares.Contains(square) || Array.Exists(mark.Spots, spot => (spot.X, spot.Y) == square))).OrderBy(mark => mark.Squares.Count)];
@@ -249,13 +256,13 @@ internal sealed partial class MapCompare
         ImGui.EndTooltip();
     }
 
-    private string Summary(MapChange change)
+    private string Summary(MergeChange change)
     {
         if (change.Conflict && change.Why.Length > 0) return change.Why;
-        if (change.Side == MapSide.Unknown)
-            return change is MapEventChange { There: null } ? "Only in this game" : change is MapEventChange { Here: null } ? $"Only in {_map!.Theirs}" : $"Different in {_map!.Theirs}";
-        var row = new Row(change, change.Side == MapSide.Here);
-        return $"{WhatOf(row)} in {(row.Here ? "this game" : _map!.Theirs)}" + (Taken(row) ? "" : ", left out");
+        if (change.Side == MergeSide.Unknown)
+            return change is MapEventChange { There: null } ? $"Only in {_map!.Ours}" : change is MapEventChange { Here: null } ? $"Only in {_map!.Theirs}" : $"Different in {_map!.Theirs}";
+        var row = new Row(change, change.Side == MergeSide.Here);
+        return $"{WhatOf(row)} in {(row.Here ? _map!.Ours : _map!.Theirs)}" + (Taken(row) ? "" : ", left out");
     }
 
     private void DrawMarks(ImDrawListPtr dl, Layer layer, Vector2 topLeft, (int X0, int X1, int Y0, int Y1) seen)
@@ -268,7 +275,7 @@ internal sealed partial class MapCompare
     private void DrawMark(ImDrawListPtr dl, Layer layer, Mark mark, Vector2 topLeft, (int X0, int X1, int Y0, int Y1) seen)
     {
         float z = _lens.Zoom, tile = 16f * z;
-        bool chosen = mark.Change == _selected, left = Chooses && !mark.Change.Conflict && !Taken(new Row(mark.Change, mark.Change.Side == MapSide.Here));
+        bool chosen = mark.Change == _selected, left = Chooses && !mark.Change.Conflict && !Taken(new Row(mark.Change, mark.Change.Side == MergeSide.Here));
         uint color = MapCanvas.Faded(ImGui.GetColorU32(ColorOf(mark.Change)), left ? 110 : 235);
         bool Seen(int x, int y) => x >= seen.X0 && x <= seen.X1 && y >= seen.Y0 && y <= seen.Y1;
         foreach (var spot in mark.Spots)

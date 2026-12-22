@@ -23,27 +23,41 @@ public static class LineDiff
 
     private static readonly SameLine Lines = new();
 
-    public static List<DiffRow> Commands(EventCommand[] left, EventCommand[] right) => Rows(left, right, Lines, c => (c.Code, c.Indent));
-
-    public static List<DiffRow> Pages(IReadOnlyList<EventPage> left, IReadOnlyList<EventPage> right) =>
-        Rows([.. left.Select(page => Convert.ToBase64String(page.Contents()))], [.. right.Select(page => Convert.ToBase64String(page.Contents()))], StringComparer.Ordinal, _ => 0);
-
-    public static bool[] Holds(EventCommand[] lines, EventCommand[] other) => [.. Pairs(lines, other, Lines).Select(pair => pair >= 0)];
-
-    private static List<DiffRow> Rows<T, TKind>(T[] left, T[] right, IEqualityComparer<T> same, Func<T, TKind> kind) where T : notnull where TKind : notnull
+    public static List<DiffRow> Commands(ReadOnlySpan<EventCommand> left, ReadOnlySpan<EventCommand> right)
     {
         var rows = new List<DiffRow>();
-        foreach (var (l, at, r, to, paired) in Stretches(left, right, same))
+        EventCommand[] mine = left.ToArray(), theirs = right.ToArray();
+        int[] pairs = Pairs(mine, theirs, Lines);
+        SettleOnCommands(mine, theirs, pairs);
+        foreach (var (l, at, r, to, paired) in Stretches(pairs, theirs.Length))
         {
-            Between(rows, l, r, [.. left[l..at].Select(kind)], [.. right[r..to].Select(kind)]);
+            Between(rows, l, r, [.. mine[l..at].Select(Kind)], [.. theirs[r..to].Select(Kind)]);
+            if (paired) rows.Add(new(at, to, DiffKind.Same));
+        }
+        return rows;
+
+        static (int, int) Kind(EventCommand c) => (c.Code, c.Indent);
+    }
+
+    internal static List<DiffRow> Rows(string[] left, string[] right)
+    {
+        var rows = new List<DiffRow>();
+        foreach (var (l, at, r, to, paired) in Stretches(Pairs(left, right), right.Length))
+        {
+            var kind = at - l == to - r ? DiffKind.Changed : DiffKind.Apart;
+            for (int k = 0; k < Math.Max(at - l, to - r); k++) rows.Add(new(l + k < at ? l + k : -1, r + k < to ? r + k : -1, kind));
             if (paired) rows.Add(new(at, to, DiffKind.Same));
         }
         return rows;
     }
 
-    private static void Between<TKind>(List<DiffRow> rows, int leftFrom, int rightFrom, TKind[] left, TKind[] right) where TKind : notnull
+    public static bool[] Holds(EventCommand[] lines, EventCommand[] other) => [.. Pairs(lines, other, Lines).Select(pair => pair >= 0)];
+
+    internal static int[] Pairs(string[] left, string[] right) => Pairs(left, right, StringComparer.Ordinal);
+
+    private static void Between(List<DiffRow> rows, int leftFrom, int rightFrom, (int, int)[] left, (int, int)[] right)
     {
-        foreach (var (l, at, r, to, paired) in Stretches(left, right, EqualityComparer<TKind>.Default))
+        foreach (var (l, at, r, to, paired) in Stretches(Pairs(left, right, EqualityComparer<(int, int)>.Default), right.Length))
         {
             for (int k = 0; k < Math.Max(at - l, to - r); k++)
                 rows.Add(new(l + k < at ? leftFrom + l + k : -1, r + k < to ? rightFrom + r + k : -1, DiffKind.Apart));
@@ -51,18 +65,77 @@ public static class LineDiff
         }
     }
 
-    private static IEnumerable<(int Left, int LeftEnd, int Right, int RightEnd, bool Paired)> Stretches<T>(T[] left, T[] right, IEqualityComparer<T> same) where T : notnull
+    private static IEnumerable<(int Left, int LeftEnd, int Right, int RightEnd, bool Paired)> Stretches(int[] pairs, int right)
     {
         int l = 0, r = 0;
-        int[] pairs = Pairs(left, right, same);
-        for (int at = 0; at <= left.Length; at++)
+        for (int at = 0; at <= pairs.Length; at++)
         {
-            bool paired = at < left.Length;
+            bool paired = at < pairs.Length;
             if (paired && pairs[at] < 0) continue;
-            int to = paired ? pairs[at] : right.Length;
+            int to = paired ? pairs[at] : right;
             yield return (l, at, r, to, paired);
             (l, r) = (at + 1, to + 1);
         }
+    }
+
+    private static void SettleOnCommands(EventCommand[] left, EventCommand[] right, int[] pairs)
+    {
+        var back = new int[right.Length];
+        Array.Fill(back, -1);
+        for (int at = 0; at < pairs.Length; at++)
+            if (pairs[at] >= 0) back[pairs[at]] = at;
+        SettleOnCommands(right, back, pairs);
+        SettleOnCommands(left, pairs, back);
+    }
+
+    private static void SettleOnCommands(EventCommand[] list, int[] pairs, int[] back)
+    {
+        for (int from = 0, end; from < list.Length; from = end + 1)
+        {
+            end = from;
+            while (end < list.Length && pairs[end] < 0) end++;
+            bool alone = end > from && (from == 0 ? 0 : pairs[from - 1] + 1) == (end == list.Length ? back.Length : pairs[end]);
+            if (!alone) continue;
+            int by = Slide(list, pairs, back.Length, from, end);
+            for (int step = 0; step < Math.Abs(by); step++)
+            {
+                var (give, take) = by > 0 ? (end + step, from + step) : (from - 1 - step, end - 1 - step);
+                (pairs[take], pairs[give]) = (pairs[give], -1);
+                back[pairs[take]] = take;
+            }
+            end += Math.Max(by, 0);
+        }
+    }
+
+    private static int Slide(EventCommand[] list, int[] pairs, int others, int from, int end)
+    {
+        int whole = IsWhole(list, from, end) ? 0 : int.MaxValue;
+        bool forth = true, back = true;
+        for (int by = 1; forth || back; by++)
+        {
+            forth = forth && end + by <= list.Length && pairs[end + by - 1] == pairs[end] + by - 1 && list[end + by - 1].Same(list[from + by - 1]);
+            back = back && from - by >= 0 && pairs[from - by] == pairs[from - 1] - by + 1 && list[from - by].Same(list[end - by]);
+            if (forth && IsWhole(list, from + by, end + by))
+            {
+                if (pairs[end + by - 1] + 1 != (end + by == list.Length ? others : pairs[end + by])) return by;
+                if (whole == int.MaxValue) whole = by;
+            }
+            if (back && IsWhole(list, from - by, end - by))
+            {
+                if (pairs[from - by] != (from == by ? 0 : pairs[from - by - 1] + 1)) return -by;
+                if (whole == int.MaxValue) whole = -by;
+            }
+        }
+        return whole == int.MaxValue ? 0 : whole;
+    }
+
+    internal static bool IsWhole(EventCommand[] list, int from, int to)
+    {
+        if (CommandEdit.Continues(list[from].Code)) return false;
+        int depth = list[from].Indent;
+        for (int at = from; at < to; at++)
+            if (list[at].Indent < depth) return false;
+        return to == list.Length || list[to].Indent < depth || list[to].Indent == depth && !CommandEdit.Continues(list[to].Code) || CommandEdit.Head(list, to) < from;
     }
 
     private static int[] Pairs<T>(T[] left, T[] right, IEqualityComparer<T> same) where T : notnull

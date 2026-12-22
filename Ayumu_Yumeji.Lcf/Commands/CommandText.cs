@@ -26,7 +26,7 @@ public sealed class CommandText(Database db, MapTree tree, Encoding encoding, Tr
     private static readonly string[] MapLayers = FormChoices(Cmd.ShowPicture, 27), BattleLayers = FormChoices(Cmd.ShowPicture, 28);
     private static readonly (int Bit, string Changed)[] PictureFlags =
         [(1, "Stays on map change"), (2, "Erased on battle end"), (16, "Tinted"), (32, "Not flashed"), (64, "Not shaken")];
-    private static readonly string[] Parameters = ["Maximum HP", "Maximum MP", "Attack", "Defense", "Mind", "Agility"];
+    public static readonly string[] Parameters = ["Maximum HP", "Maximum MP", "Attack", "Defense", "Mind", "Agility"];
     private static readonly string[] RemoveTypes = ["Weapon", "Shield", "Body", "Head", "Accessory", "All"];
     private static readonly string[] SystemBgms = ["Battle", "Battle end", "Inn", "Boat", "Ship", "Airship", "Game over"];
     private static readonly string[] SystemSes =
@@ -173,7 +173,7 @@ public sealed class CommandText(Database db, MapTree tree, Encoding encoding, Tr
 
     private static string File(string name) => name.Length == 0 ? "(none)" : name;
 
-    private static string Graphic(string name, int index) => name.Length == 0 ? "(none)" : $"{name} {index + 1}";
+    internal static string Graphic(string name, int index) => name.Length == 0 ? "(none)" : $"{name} {index + 1}";
 
     public string[] Describe(EventCommand[] commands, int map, bool battle = false)
     {
@@ -688,6 +688,32 @@ public sealed class CommandText(Database db, MapTree tree, Encoding encoding, Tr
         if ((c.Flags & Lcf.PageCondition.UsesActor) != 0) parts.Add($"Actor {Actor(c.Actor)} exists");
         if ((c.Flags & Lcf.PageCondition.UsesTimer) != 0) parts.Add($"{(db.Is2003 ? "Timer 1" : "Timer")} {Minutes(c.Timer)} or less");
         if ((c.Flags & Lcf.PageCondition.UsesTimer2) != 0) parts.Add($"Timer 2 {Minutes(c.Timer2)} or less");
+        return parts.Count == 0 ? "None" : string.Join(", ", parts);
+    }
+
+    private static readonly StructDef TroopConditions = LcfSchema.Struct("TroopPageCondition");
+    private static readonly FieldDef TroopFlags = TroopConditions.Field("flags")!, OfTroopPage = LcfSchema.Struct("TroopPage").Field("condition")!;
+
+    public string TroopCondition(ChunkList page)
+    {
+        var c = LcfIO.ReadStruct(page.Get(OfTroopPage.Id));
+        int Int(string key) => LcfValue.Int(c, TroopConditions.Field(key)!, db.Is2003);
+        string Health(string key) => $"HP {Int(key + "_min")}% ~ {Int(key + "_max")}%";
+        string Turns(string key) => $"{Int(key + "_a")}x+{Int(key + "_b")}";
+        byte[] flags = c.Get(TroopFlags.Id)?.ToArray() ?? [];
+        var parts = LcfSchema.Flags(TroopFlags.Of).Select((_, at) => at).Where(at => at / 8 < flags.Length && (flags[at / 8] >> at % 8 & 1) != 0).Select(at => at switch
+        {
+            0 => $"Switch {Switch(Int("switch_a_id"))} is ON",
+            1 => $"Switch {Switch(Int("switch_b_id"))} is ON",
+            2 => $"Variable {Variable(Int("variable_id"))} is {Int("variable_value")} or above",
+            3 => $"Turn No. {Turns("turn")}",
+            4 => $"Party {Health("fatigue")}",
+            5 => $"Enemy {Int("enemy_id") + 1} {Health("enemy_hp")}",
+            6 => $"Actor {Actor(Int("actor_id"))} {Health("actor_hp")}",
+            7 => $"Enemy {Int("turn_enemy_id") + 1} turn count {Turns("turn_enemy")}",
+            8 => $"Actor {Actor(Int("turn_actor_id"))} turn count {Turns("turn_actor")}",
+            _ => $"Actor {Actor(Int("command_actor_id"))} uses {BattleCommand(Int("command_id"))}",
+        }).ToList();
         return parts.Count == 0 ? "None" : string.Join(", ", parts);
     }
 }

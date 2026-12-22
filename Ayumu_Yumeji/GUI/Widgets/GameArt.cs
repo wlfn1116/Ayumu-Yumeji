@@ -22,42 +22,35 @@ internal static class GameArt
         return at;
     }
 
-    private static void Part(ImDrawListPtr dl, Texture sheet, Vector2 from, Vector2 part, Vector2 box, Vector2 size)
-    {
-        float scale = MathF.Min((size.X - 2f) / part.X, (size.Y - 2f) / part.Y);
-        if (scale >= 1f) scale = MathF.Min(MathF.Floor(scale), PixelZoom(6f));
-        Vector2 min = box + (size - part * scale) * 0.5f, whole = new(sheet.Width, sheet.Height);
-        min = Snap(min);
-        Sampling.Pixel(dl);
-        dl.AddImage(sheet.Ref, min, min + part * scale, from / whole, (from + part) / whole);
-        Sampling.Smooth(dl);
-    }
+    private static readonly int[] Walk = [1, 2, 1, 0], Turns = [2, 3, 0, 1], PoseSteps = [0, 1, 2, 1];
 
-    public static void Face(ImDrawListPtr dl, Texture sheet, int index, Vector2 box, Vector2 size)
+    public static Cut Frame(Texture sheet, GraphicKind kind, int index = 0, double time = 0.0, int speed = 0)
     {
-        index = Math.Clamp(index, 0, 15);
-        Vector2 cell = new(sheet.Width / 4f, sheet.Height / 4f);
-        Part(dl, sheet, new Vector2(index % 4, index / 4) * cell, cell, box, size);
-    }
-
-    private static readonly int[] Turns = [2, 3, 0, 1];
-
-    public static void Walking(ImDrawListPtr dl, Texture sheet, int index, Vector2 box, Vector2 size, double time)
-    {
-        index = Math.Clamp(index, 0, 7);
+        index = Math.Clamp(index, 0, kind == GraphicKind.Face ? 15 : 7);
         long tick = (long)(time * 6.0);
-        int step = (tick % 4) switch { 1 => 2, 3 => 0, _ => 1 }, direction = Turns[tick / 8 % 4];
-        Vector2 frame = new(sheet.Width / 12f, sheet.Height / 8f);
-        Part(dl, sheet, new Vector2((index % 4 * 3 + step) * frame.X, (index / 4 * 4 + direction) * frame.Y), frame, box, size);
+        var (across, down, x, y) = kind switch
+        {
+            GraphicKind.Face => (4f, 4f, index % 4, index / 4),
+            GraphicKind.Character => (12f, 8f, index % 4 * 3 + Walk[tick % 4], index / 4 * 4 + Turns[tick / 8 % 4]),
+            GraphicKind.Pose => (3f, 8f, PoseSteps[(long)(time * 60.0 / Math.Max(1, speed)) % PoseSteps.Length], index),
+            _ => (1f, 1f, 0, 0),
+        };
+        Vector2 cell = new(sheet.Width / across, sheet.Height / down);
+        return new Cut(sheet, new Vector2(x, y) * cell, cell);
     }
 
-    private static readonly int[] PoseSteps = [0, 1, 2, 1];
-
-    public static void Pose(ImDrawListPtr dl, Texture sheet, int index, Vector2 box, Vector2 size, double time, int speed)
+    public static void Draw(ImDrawListPtr dl, Cut cut, Vector2 at, float zoom)
     {
-        Vector2 frame = new(sheet.Width / 3f, sheet.Height / 8f);
-        int step = PoseSteps[(long)(time * 60.0 / Math.Max(1, speed)) % PoseSteps.Length];
-        Part(dl, sheet, new Vector2(step * frame.X, Math.Clamp(index, 0, 7) * frame.Y), frame, box, size);
+        Vector2 whole = new(cut.Sheet.Width, cut.Sheet.Height);
+        if (zoom >= 1f) Sampling.Pixel(dl);
+        dl.AddImage(cut.Sheet.Ref, at, at + cut.Size * zoom, cut.From / whole, (cut.From + cut.Size) / whole);
+        if (zoom >= 1f) Sampling.Smooth(dl);
+    }
+
+    public static void Fit(ImDrawListPtr dl, Cut cut, Vector2 box, Vector2 size, float most = 6f)
+    {
+        float zoom = PixelFit(size - new Vector2(2f), cut.Size, PixelZoom(most));
+        Draw(dl, cut, Snap(box + (size - cut.Size * zoom) * 0.5f), zoom);
     }
 
     public static void Whole(ImDrawListPtr dl, Texture picture, Vector2 box, Vector2 size)
@@ -97,6 +90,8 @@ internal static class GameArt
 }
 
 internal enum GraphicKind { Whole, Character, Face, Pose }
+
+internal readonly record struct Cut(Texture Sheet, Vector2 From, Vector2 Size);
 
 internal sealed class GraphicPicker
 {

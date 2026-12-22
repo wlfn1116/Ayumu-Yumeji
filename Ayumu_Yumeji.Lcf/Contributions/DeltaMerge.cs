@@ -12,20 +12,24 @@ public sealed record Placed(int To, string Hash,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? LeftOut = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? From = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Made = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Before = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Before = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Base = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BasePlain = null)
 {
     internal bool Untouched(string? now) => now == (Made ?? Hash);
+
+    internal bool SameBase(DeltaChange change) => Base != null ? Base == (change.Base ?? "") : To == change.Id || change.Kind != DeltaKind.Changed;
 }
 
-internal sealed record ItemChoice(DeltaAction Action, bool Picked, Dictionary<string, MapChoice>? Map)
+internal sealed record ItemChoice(DeltaAction Action, bool Picked, Dictionary<string, MergeChoice>? Merge, Dictionary<string, MergeChoice>? Combined)
 {
     internal ItemChoice Unlike(ItemChoice other) =>
-        this with { Map = Map?.Where(choice => other.Map?.TryGetValue(choice.Key, out var held) == true && !held.Same(choice.Value)).ToDictionary() };
+        other.Merge is not { } others ? this : this with { Merge = Merge?.Where(choice => others.TryGetValue(choice.Key, out var held) && !held.Same(choice.Value)).ToDictionary() };
 
-    internal bool Same(ItemChoice other) => (Action, Picked) == (other.Action, other.Picked) && Unlike(other).Map is not { Count: > 0 };
+    internal bool Same(ItemChoice other) => (Action, Picked) == (other.Action, other.Picked) && Unlike(other).Merge is not { Count: > 0 };
 }
 
-public sealed record MergeStep(string Name, DeltaChange? About = null, MapChange? Change = null)
+public sealed record MergeStep(string Name, DeltaChange? About = null, MergeChange? Change = null)
 {
     internal IReadOnlyList<(string Key, ItemChoice Before, ItemChoice After)> Choices { get; init; } = [];
 }
@@ -38,43 +42,77 @@ public sealed class DeltaItem(DeltaChange change, DeltaAction action, DeltaActio
     public int To { get; internal set; } = change.Id;
     public IReadOnlyList<DeltaAction> Options { get; internal set; } = options;
     public string Why { get; internal set; } = why;
-    public DeltaAction Theirs => Options.FirstOrDefault(option => option is DeltaAction.Take or DeltaAction.Update or DeltaAction.Remove, Options[0]);
+    public DeltaAction Theirs => Options.FirstOrDefault(option => option is DeltaAction.Take or DeltaAction.Update or DeltaAction.Remove, Options.Contains(DeltaAction.Merge) ? DeltaAction.Merge : Options[0]);
     public bool Choice => Options.Count > 1;
-    public bool Asks => Choice && !(Options[0] == DeltaAction.Merge && Map is { Conflicts: 0 }) && LeftOut == 0;
-    public bool Waits => Action == DeltaAction.Merge && Map != null ? Open > 0 : Asks && !_picked;
-    public IReadOnlyList<MapProblem> Warnings => Action == DeltaAction.Merge && Map is { Open: 0 } map ? map.Problems : [];
-    public int LeftOut => Map is { Again: true, News: false } map ? map.LeftBefore : 0;
-    public string Detail => Map is { Again: true, Whole: null, News: true } map ? map.Detail : Change.Detail;
-    public int Open => Action == DeltaAction.Merge && Map is { } map ? map.Open : 0;
-    public MapMerge? Map { get; internal set; }
+    public bool Asks => Choice && !(Options[0] == DeltaAction.Merge && Merge is { Conflicts: 0 }) && LeftOut == 0;
+    public bool Waits => Action == DeltaAction.Merge && Merge != null ? Open > 0 : Asks && !_picked;
+    public IReadOnlyList<MergeProblem> Warnings => Action == DeltaAction.Merge && Merge is { Open: 0 } merge ? merge.Problems : [];
+    public int LeftOut => Merge is { Again: true, News: false } merge ? merge.LeftBefore : 0;
+    public string Detail => Merge is { Again: true, Whole: null, News: true } merge ? merge.Detail : Change.Detail;
+    public int Open => Action == DeltaAction.Merge && Merge is { } merge ? merge.Open : 0;
+    public ItemMerge? Merge { get; internal set; }
     public bool Compares { get; internal init; }
     public int Match { get; internal init; }
     internal bool Known { get; init; }
-    internal bool Exact { get; init; }
+    internal bool Exact { get; set; }
     internal bool Unnamed { get; init; }
     internal bool Afresh { get; set; }
+    internal string? Clash { get; set; }
     internal bool Stale { get; set; }
 
     private bool _picked;
+    private Dictionary<string, MergeChoice>? _combined;
 
     public void Pick(DeltaAction action)
     {
-        if (Options.Contains(action)) (Action, _picked) = (action, true);
+        if (!Options.Contains(action)) return;
+        bool merged = Action == DeltaAction.Merge;
+        if (merged) _combined = Merge?.Choices;
+        (Action, _picked) = (action, true);
+        if (merged && action == DeltaAction.Merge) return;
+        AlignPicks();
+        if (action == DeltaAction.Merge && _combined != null) Merge?.Restore(_combined);
     }
 
-    internal ItemChoice Held => new(Action, _picked, Map?.Choices);
+    public void Pick(MergePick whole)
+    {
+        var action = whole switch { MergePick.Here => DeltaAction.Keep, MergePick.Delta => Theirs, _ => DeltaAction.Merge };
+        if (action != DeltaAction.Merge && Options.Contains(action))
+        {
+            Pick(action);
+            return;
+        }
+        Merge?.ChooseWhole(whole);
+        (Action, _picked) = (DeltaAction.Merge, true);
+    }
+
+    public void AlignAction() => (Action, _picked) = (!Choice && Merge is { AllDelta: true } ? Options[0] : DeltaAction.Merge, true);
+
+    internal void AlignPicks() => Merge?.ChooseWhole(
+        Action == DeltaAction.Merge ? MergePick.Parts : Waits ? MergePick.None : Action == DeltaAction.Keep ? MergePick.Here : Action == Theirs ? MergePick.Delta : MergePick.None);
+
+    internal ItemChoice Held => new(Action, _picked, Merge?.Choices, _combined);
 
     internal void Restore(ItemChoice choice)
     {
-        (Action, _picked) = (choice.Action, choice.Picked);
-        if (choice.Map != null) Map?.Restore(choice.Map);
+        (Action, _picked, _combined) = (choice.Action, choice.Picked, choice.Combined);
+        if (choice.Merge != null) Merge?.Restore(choice.Merge);
+        else AlignPicks();
     }
 
     internal bool Follow(DeltaItem shown)
     {
         if (!Options.SequenceEqual(shown.Options) && !(shown._picked && Options.Contains(shown.Action)) || (Action, _picked) == (shown.Action, shown._picked)) return false;
         (Action, _picked) = (shown.Action, shown._picked);
+        AlignPicks();
         return true;
+    }
+
+    internal void Offer(DeltaAction[] options, string why)
+    {
+        if (_picked && !options.Contains(Action)) return;
+        (Options, Why) = (options, why);
+        if (!_picked) Action = options[0];
     }
 
     internal bool Doubt(DeltaAction sure, string? why)
@@ -104,33 +142,32 @@ public sealed class DeltaMerge
     private readonly Game _game, _over;
     private readonly Game? _base;
     private readonly string _delta;
-    private readonly string? _mergedMaps;
+    private readonly MergedVersions? _merged;
     private readonly bool _renames;
-    private readonly IReadOnlyDictionary<int, MapFingerprint> _originals;
-    private readonly Dictionary<int, byte[]> _kept = [];
-    private readonly List<DeltaItem> _items = [], _settled = [];
+    private readonly Originals _originals;
+    private readonly List<DeltaItem> _items = [], _settled = [], _agreed = [];
     private readonly HashSet<int> _moved = [];
     private readonly List<string> _notes = [];
     private readonly Dictionary<string, HashSet<int>> _used = [];
-    private readonly IReadOnlyDictionary<string, Placed> _before;
+    private readonly Dictionary<string, Placed> _before;
     private readonly GameIndex? _index;
     private readonly Lazy<IReadOnlySet<int>> _reserved;
     private readonly Dictionary<DeltaItem, Renumbering.Unsure> _scans = [];
     private readonly Dictionary<(string Part, int Id), DeltaItem?> _unnamed = [];
     private List<(DeltaItem Item, DeltaAction Sure)> _sure = [];
-    private bool _older, _copy, _unmarked, _guessing;
+    private bool _older, _copy, _unmarked, _unstored, _guessing;
     private string _numbered = "", _standing = "";
 
     private const string Switches = "switches", Variables = "variables", Strings = "strings", ItemsGroup = "items", ActorsGroup = "actors", Commons = "common", Maps = "map";
 
     private DeltaMerge(Game game, Game? under, Game over, string delta, string identity, DeltaMetadata? meta, GameIndex? index, IReadOnlyDictionary<string, Placed>? before,
-                       string? mergedMaps, bool renames)
+                       string? merged, bool renames)
     {
-        (_game, _base, _over, _delta, Identity, MadeFrom, _before, _index) = (game, under, over, delta, identity, meta?.Game ?? "", before ?? new Dictionary<string, Placed>(), index);
-        (_mergedMaps, _renames) = (mergedMaps == null ? null : Path.Combine(mergedMaps, DeltaFolder.Hash(Encoding.UTF8.GetBytes(identity))), renames);
+        (_game, _base, _over, _delta, Identity, MadeFrom, _before, _index) = (game, under, over, delta, identity, meta?.Game ?? "", new(before ?? new Dictionary<string, Placed>()), index);
+        (_merged, _renames) = (merged == null ? null : new MergedVersions(Path.Combine(merged, DeltaFolder.Hash(Encoding.UTF8.GetBytes(identity)))), renames);
         _reserved = new(() => new[] { game, over }.SelectMany(of => of.Database.CommonEvents.Values)
                                                   .SelectMany(common => EventNumbers.Of(common.Commands, 0, game.Database.Is2003)).ToHashSet());
-        _originals = (meta?.Originals ?? []).DistinctBy(print => print.Map).ToDictionary(print => print.Map);
+        _originals = new Originals(game, under, over, meta?.Originals);
         if (index == null) return;
         _used[Switches] = NumberAllocator.Used(index, switches: true, game.Database.SwitchCount);
         _used[Variables] = NumberAllocator.Used(index, switches: false, game.Database.VariableCount);
@@ -141,7 +178,7 @@ public sealed class DeltaMerge
 
     public static DeltaMerge Plan(Game game, string delta, string? baseFolder = null, GameIndex? index = null,
                                   IReadOnlyDictionary<string, Dictionary<string, Placed>>? history = null, IReadOnlyList<NumberRange>? ranges = null,
-                                  string? mergedMaps = null, bool renames = false, DeltaFiles? files = null, int codePage = 0)
+                                  string? merged = null, bool renames = false, DeltaFiles? files = null, int codePage = 0)
     {
         files ??= DeltaFiles.Read(game, delta, baseFolder);
         var under = baseFolder == null ? game : Game.OpenCopy(baseFolder, game, codePage);
@@ -152,8 +189,8 @@ public sealed class DeltaMerge
         else if (copy && Game.OpenCopy(delta, game, codePage).CodePage is var page && page != game.CodePage) over = Over(page);
         string identity = meta?.Id ?? Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(delta)));
         var before = copy ? null : history?.GetValueOrDefault(identity);
-        var merge = new DeltaMerge(game, baseFolder == null ? null : under, over, delta, identity, meta, index, before, meta == null ? null : mergedMaps, renames)
-            { _copy = copy, _unmarked = meta == null };
+        var merge = new DeltaMerge(game, baseFolder == null ? null : under, over, delta, identity, meta, index, before, meta == null ? null : merged, renames)
+            { _copy = copy, _unmarked = meta == null, _unstored = baseFolder == null && meta?.Changes.TrueForAll(change => change.Original == null) == true };
         var found = DeltaFolder.Compare(under, over, files, uses: baseFolder != null);
         if (over.Converted) found.RemoveAll(change => DeltaFolder.Is(change.File, "RPG_RT.ini"));
         var described = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -171,8 +208,19 @@ public sealed class DeltaMerge
         if (lost.Count > 0) merge._notes.Add(Transcode.LostNote(lost, game.Encoding));
         merge.Same = files.Same;
         if (found.Exists(change => !Exact(change))) merge.Older(found.Where(change => !Exact(change)));
+        bool rebased = false;
+        foreach (var change in found.Where(Exact))
+            if (merge._before.GetValueOrDefault(Key(change))?.SameBase(change) == false) rebased = merge._before.Remove(Key(change));
+        merge._originals.Find(found.Where(change => Exact(change) && change.Section != null && change.Kind != DeltaKind.Added && change.Mergeable && merge.IsChanged(change)));
         foreach (var change in found)
-            if (merge.Decide(change, Exact(change)) is { } item) merge._items.Add(item);
+        {
+            bool exact = Exact(change);
+            var item = merge.Decide(change, exact);
+            if (item != null) merge._items.Add(item);
+            else if (exact && change.Kind != DeltaKind.Removed && change.Mergeable && HashOf(game, change, change.Id) != null) merge._agreed.Add(item = Auto(change, DeltaAction.Take));
+            item?.Exact = exact;
+        }
+        if (meta != null) merge._items.AddRange(merge.TakenBack([.. found.Select(Key)], rebased));
         foreach (var item in merge._items.Where(i => i.Change.Part == DeltaChange.MapPart))
             if (item.Action is DeltaAction.Renumber or DeltaAction.Update || item.Match > 0 && item.Match != item.Change.Id) merge._moved.Add(item.Change.Id);
         merge._items.RemoveAll(i => i.Change.Part == DeltaChange.TreePart && merge._moved.Contains(i.Change.Id));
@@ -185,10 +233,12 @@ public sealed class DeltaMerge
         merge.Scan(guessing: found.Exists(change => !Exact(change)));
         merge.Question();
         merge.Assign();
+        merge.Reopen();
         merge.Settle();
         merge.Number();
-        merge.RefreshAll();
+        merge.Refresh(merge._items);
         merge.Judge();
+        merge._items.ForEach(item => item.AlignPicks());
         Parallel.ForEach(merge._items, Workers.Options(), item => _ = item.Warnings);
         return merge;
 
@@ -202,28 +252,115 @@ public sealed class DeltaMerge
 
     private void Judge()
     {
-        foreach (var item in _items.Where(i => i.Map is { Known: true, Whole: null, News: false }).ToList())
+        foreach (var item in _items.Where(i => i.Merge is { Known: true, Whole: null, News: false }).ToList())
+        {
+            item.Clash = null;
             if (Missing(item) is { } missing)
             {
-                (item.Action, item.Options, item.Map, item.Afresh) = (DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Merge], missing, true);
-                item.Why = $"It was merged from {Theirs} before, but this map doesn't have its changes now.";
+                (item.Action, item.Options, item.Merge, item.Afresh) = (DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Merge], missing, true);
+                item.Why = $"It was merged from {Theirs} before, but this game doesn't have its changes now.";
             }
-            else if (item.Map!.LeftBefore > 0)
+            else if (item.Merge!.LeftBefore > 0)
                 (item.Action, item.Options, item.Why) = (DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Merge], "You left these changes out when you merged it before.");
             else
             {
-                _items.Remove(item);
-                if (item.To != item.Change.Id) _settled.Add(item);
+                item.Action = DeltaAction.Merge;
+                Leave(item);
             }
+        }
     }
 
-    private MapMerge? Missing(DeltaItem item)
+    private void Reopen()
     {
-        if (!item.Map!.Again || _before.GetValueOrDefault(Key(item.Change)) is not { } was || HashOf(_game, item.Change, was.To) is not { } now || was.Untouched(now)) return null;
-        return Combine(item.Change, was.To, was, item.Exact, afresh: true) is { Whole: null } map && map.News && (now == was.Before || item.Map.LeftBefore == 0 && map.Untaken()) ? map : null;
+        if (!_items.Exists(Moved)) return;
+        var renumber = Renumbering();
+        foreach (var same in _agreed.FindAll(item => Incoming(item, renumber) is { } now && DeltaFolder.Bytes(_game, item.Change, item.To) is { } here && !SameContents(item.Change, here, now)))
+        {
+            _agreed.Remove(same);
+            var item = Combined(same.Change, null, DeltaAction.Take, Both);
+            item.Exact = true;
+            _items.Add(item);
+        }
     }
 
-    private static string? HashOf(Game game, DeltaChange change, int id) => Bytes(game, change, id) is { } now ? DeltaFolder.Hash(now) : null;
+    private void Leave(DeltaItem item)
+    {
+        _items.Remove(item);
+        if (item.To != item.Change.Id) _settled.Add(item);
+        else if (item.Exact && Doing(item) && item.Change.Mergeable) _agreed.Add(item);
+    }
+
+    private List<DeltaItem> TakenBack(HashSet<string> listed, bool rebased)
+    {
+        var (items, missing) = (new List<DeltaItem>(), new List<string>());
+        foreach (var (key, was) in _before)
+        {
+            if (was.Base == null || listed.Contains(key) || key.Split(':') is not [not DeltaChange.FilePart and var part, var number] || !int.TryParse(number, out int id)) continue;
+            bool added = was.Base.Length == 0;
+            var change = new DeltaChange("", added && part == DeltaChange.MapPart ? DeltaChange.TreePart : part, id, added ? DeltaKind.Removed : DeltaKind.Changed, "", "", added ? null : was.Base);
+            string original = was.BasePlain ?? was.Base;
+            if (Now(_game, was.To) is not { } here || here == original) continue;
+            string file = change.Section != null ? _over.Database.Path : change.Part == DeltaChange.MapPart ? _over.FileNameOf(id) : _over.Tree.Path;
+            if (_base == null && !File.Exists(OnDisk.Place(_delta, Path.GetFileName(file)))) missing.Add((change with { Part = part, Id = was.To, Name = Name(_game, change, was.To) }).What);
+            else if ((Now(_over, id) ?? "") == original && (added ? Withdrawn(change, was) : Restored(change, was)) is { } item) items.Add(item);
+
+            string? Now(Game game, int at) => was.BasePlain != null ? Plain(game, change, at) : HashOf(game, change, at);
+        }
+        if (missing.Count > 0 && !rebased)
+        {
+            bool one = missing.Count == 1;
+            _notes.Add($"{Words.Listed(missing, 3)} {(one ? "was" : "were")} merged from {Theirs} before and {(one ? "isn't" : "aren't")} in it any more. " +
+                       $"If {(one ? "that change was" : "those changes were")} taken back, pick the base game to compare {(one ? "it" : "them")}.");
+        }
+        return items;
+    }
+
+    private DeltaItem? Restored(DeltaChange change, Placed was)
+    {
+        if (!Earlier(change with { Name = Name(_over, change, change.Id), Detail = Since(change, was) }, exact: true, out var item) || item == null) return null;
+        (item.Action, item.Options, item.Exact, item.Clash) = (DeltaAction.Keep, [DeltaAction.Keep, .. item.Options.Where(option => option != DeltaAction.Keep)], true, null);
+        item.Why = $"{Words.Capital(Theirs)} changed it before and has changed it back since.";
+        return item;
+    }
+
+    private DeltaItem Withdrawn(DeltaChange change, Placed was) =>
+        new(change with { Name = Name(_game, change, was.To) }, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Remove], $"{Words.Capital(Theirs)} added it before, but doesn't have it any more.")
+            { Match = was.To, Known = true };
+
+    private string Plain(DbSection section, ChunkList record) => DeltaFolder.Hash(LcfIO.StructBytes(RecordFields.Plain(section, record, _game.Database.Is2003)));
+
+    private string? Plain(Game game, DeltaChange change, int id) =>
+        change.Section is { } section ? DeltaFolder.Record(game, section, id) is { } record ? Plain(section, record) : null
+        : LcfIO.Readable(() => Load(game, id) is { } map ? MapOriginal.Of(map).Plain : null);
+
+    private string? BasePlain(DeltaItem item)
+    {
+        if (item is not { Exact: true, Change: { Kind: not DeltaKind.Added } change }) return null;
+        if (change.Section is { } section) return DeltaFolder.Record(_game, section, item.To) is { } here && _originals.Record(change, here) is { } original ? Plain(section, original) : null;
+        return change.Part == DeltaChange.MapPart ? LcfIO.Readable(() => Load(_over, change.Id) is { } made ? _originals.Map(change, made)?.Plain : null) : null;
+    }
+
+    private string Since(DeltaChange change, Placed was)
+    {
+        if (change.Section is { } section)
+            return _merged?.Record(section, change.Id, was.Hash) is { } record && DeltaFolder.Record(_over, section, change.Id) is { } now ? RecordMerge.Told(section, record, Renumbered(section, now), Context) : "";
+        return LcfIO.Readable(() => _merged?.Map(change.Id, was.Hash) is { } lcf && Load(_over, change.Id) is { } there
+            ? string.Join(", ", GameCompare.MapChanges(Map.FromBytes(lcf, "", change.Id, _game.Encoding, _game.Database.Is2003), there, _over.Database.ChipsetName, _over.Database.ChipsetName)) : null) ?? "";
+    }
+
+    private ItemMerge? Missing(DeltaItem item)
+    {
+        if (!item.Merge!.Again || _before.GetValueOrDefault(Key(item.Change)) is not { } was || HashOf(_game, item.Change, was.To) is not { } now || was.Untouched(now)) return null;
+        return Combine(item.Change, was.To, was, item.Exact, afresh: true) is { Whole: null } merge && merge.News && (now == was.Before || item.Merge.LeftBefore == 0 && merge.Untaken())
+            ? merge : null;
+    }
+
+    private static string? HashOf(Game game, DeltaChange change, int id) => DeltaFolder.Bytes(game, change, id) is { } now ? DeltaFolder.Hash(now) : null;
+
+    private bool IsChanged(DeltaChange change) => HashOf(_game, change, _before.GetValueOrDefault(Key(change))?.To ?? change.Id) is { } now && now != change.Base;
+
+    private bool SameContents(DeltaChange change, byte[] a, byte[] b) =>
+        a.AsSpan().SequenceEqual(b) || change.Section is { } section && RecordFields.Same(section, LcfIO.ReadStruct(a), LcfIO.ReadStruct(b), _game.Database.Is2003);
 
     private static bool IsWhole(Game over, DeltaFiles files) =>
         new[] { over.Database.Path, over.Tree.Path }.All(path => files.All.Contains(Path.GetFileName(path))) &&
@@ -233,12 +370,11 @@ public sealed class DeltaMerge
     {
         string database = Path.GetFileName(_over.Database.Path), tree = Path.GetFileName(_over.Tree.Path);
         bool ahead = (File.Exists(OnDisk.Place(_delta, database)) && DbSections.All.Any(section => section.IsTable &&
-                         _game.Database.Table(section).Keys.Any(id => DeltaFolder.Record(section, _game.Database.Table(section), id) != null &&
-                                                                      DeltaFolder.Record(section, _over.Database.Table(section), id) == null))) ||
+                         _game.Database.Table(section).Keys.Any(id => DeltaFolder.Record(section, _game.Database, id) != null && DeltaFolder.Record(section, _over.Database, id) == null))) ||
                      (File.Exists(OnDisk.Place(_delta, tree)) && _game.Tree.Maps.Keys.Any(id => !_over.Tree.Maps.ContainsKey(id)));
         int same = 0, other = 0;
         foreach (var change in guessed)
-            if (Bytes(_game, change, change.Id) != null && Bytes(_over, change, change.Id) != null)
+            if (DeltaFolder.Bytes(_game, change, change.Id) != null && DeltaFolder.Bytes(_over, change, change.Id) != null)
             {
                 if (Name(_game, change, change.Id) == Name(_over, change, change.Id)) same++;
                 else other++;
@@ -263,33 +399,32 @@ public sealed class DeltaMerge
     {
         if (Earlier(change, exact, out var earlier)) return earlier;
         if (change.Detail == DeltaFolder.UsedWithoutName)
-            return Bytes(_game, change, change.Id) == null && Free(change) ? null : Conflict(change, sure: true);
-        byte[]? here = Bytes(_game, change, change.Id), there = Bytes(_over, change, change.Id);
-        if (here != null && there != null && here.AsSpan().SequenceEqual(there)) return null;
+            return DeltaFolder.Bytes(_game, change, change.Id) == null && Free(change) ? null : Conflict(change, sure: true);
+        byte[]? here = DeltaFolder.Bytes(_game, change, change.Id), there = DeltaFolder.Bytes(_over, change, change.Id);
+        if (here != null && there != null && SameContents(change, here, there)) return null;
         string? hash = here == null ? null : DeltaFolder.Hash(here);
         if (exact)
             switch (change.Kind)
             {
                 case DeltaKind.Added:
-                    if (here == null && (Free(change) || change.Detail == DeltaFolder.Named)) return Auto(change, DeltaAction.Take);
+                    if (there == null && change.Section != null) return null;
+                    if ((here == null || LeftOver(change)) && (Free(change) || change.Detail == DeltaFolder.Named)) return Auto(change, DeltaAction.Take);
                     if (change.Detail == DeltaFolder.Named)
                         return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Take], "This game gave the same one another name.");
                     if (Meaningful(change, Name(_over, change, change.Id)) is { } name && name == Name(_game, change, change.Id))
                         return new DeltaItem(change, DeltaAction.Take,
-                                             change.Part == DeltaChange.MapPart ? [DeltaAction.Take, DeltaAction.Renumber, DeltaAction.Keep, .. Merges(change, change.Id)]
-                                             : Group(change) != null ? [DeltaAction.Take, DeltaAction.Renumber, DeltaAction.Keep] : [DeltaAction.Take, DeltaAction.Keep],
+                                             [DeltaAction.Take, .. Group(change) != null ? [DeltaAction.Renumber] : (DeltaAction[])[], DeltaAction.Keep, .. Merges(change, change.Id)],
                                              $"This game already has {name} under this number, maybe from an earlier version of {Theirs}.")
-                            { Exact = true, Compares = change.Part == DeltaChange.MapPart };
+                            { Compares = change.Mergeable };
                     return Conflict(change, sure: true);
                 case DeltaKind.Changed:
-                    if (hash == change.Base) return Retold(change) is { } told ? Auto(told, DeltaAction.Take) : null;
+                    if (hash == change.Base || here == null && IsBlankOriginal(change)) return Retold(change) is { } told ? Auto(told, DeltaAction.Take) : null;
                     if (here == null) return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Take], $"It was deleted here, but {Theirs} changes it.");
-                    string both = $"It was changed both here and in {Theirs}.";
-                    return change.Part == DeltaChange.MapPart
-                        ? Combined(change, null, DeltaAction.Take, both)
-                        : new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Take], both);
+                    return change.Mergeable ? Combined(change, null, DeltaAction.Take, Both) : new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Take], Both);
                 default:
                     if (here == null) return null;
+                    if (change.Section != null && change.Mergeable && LcfIO.ReadStruct(here) is var record && _originals.Record(change, record) is { } original &&
+                        SameContents(change, here, LcfIO.StructBytes(original))) return Auto(change, DeltaAction.Remove);
                     string? mine = change.Part == DeltaChange.TreePart ? DeltaFolder.ContentHash(_game, change.Id) : null;
                     if (hash == change.Base && mine == change.Content) return Auto(change, DeltaAction.Remove);
                     return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Remove],
@@ -307,50 +442,46 @@ public sealed class DeltaMerge
                              (Name(_game, change, change.Id) == Name(_over, change, change.Id) && (Meaningful(change, Name(_over, change, change.Id)) != null || Group(change) == null)) ||
                              (change.Part == DeltaChange.MapPart && Alike(change.Id))))
         {
-            List<DeltaAction> options = keeps ? [DeltaAction.Keep, DeltaAction.Take] : [DeltaAction.Take, DeltaAction.Keep];
-            if (change.Part == DeltaChange.MapPart) options.AddRange(Merges(change, change.Id));
-            return new DeltaItem(change, options[0], [.. options], edited ? Edited : "This game has another version of it, and without the base game it can't be told which one is newer.")
-                { Compares = change.Part == DeltaChange.MapPart };
+            DeltaAction[] options = [.. keeps ? [DeltaAction.Keep, DeltaAction.Take] : (DeltaAction[])[DeltaAction.Take, DeltaAction.Keep], .. Merges(change, change.Id)];
+            return new DeltaItem(change, options[0], options, edited ? Edited : "This game has another version of it, and without the base game it can't be told which one is newer.")
+                { Compares = change.Mergeable };
         }
         var conflict = Conflict(change, sure: false);
         if (keeps) conflict.Action = DeltaAction.Keep;
         return conflict;
     }
 
+    private bool LeftOver(DeltaChange change) =>
+        _unstored && change.Section is { IsTable: true } section && DeltaFolder.Record(_game, section, change.Id) is { } record && RecordFields.IsUnused(section, record);
+
+    private bool IsBlankOriginal(DeltaChange change) =>
+        change.Section is { IsTable: true } section && DeltaFolder.Record(_game, section, change.Id) is { } record && DeltaFolder.Hash(LcfIO.StructBytes(record)) == change.Base;
+
     private DeltaChange? Retold(DeltaChange change)
     {
-        if (change is not { Part: DeltaChange.MapPart, Detail: DeltaFolder.SavedDifferently }) return change;
-        try
-        {
-            return Load(_game, change.Id) is not { } here || Load(_over, change.Id) is not { } there ? change
-                : GameCompare.MapChanges(here, there, "") is { Count: > 0 } said ? change with { Detail = string.Join(", ", said) } : null;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or IndexOutOfRangeException or ArgumentException) { return change; }
+        bool telling = change.Part == DeltaChange.MapPart ? change.Detail != DeltaFolder.SavedDifferently : _base != null || change.Original != null;
+        if (telling || DeltaFolder.Told(_game, _over, change) is not { } told) return change;
+        return told.Length > 0 ? change with { Detail = told } : null;
     }
+
+    private string Both => $"It was changed both here and in {Theirs}.";
 
     private string Edited => $"It was merged from {Theirs} before and has been changed here since.";
 
     private DeltaAction[] Merges(DeltaChange change, int here)
     {
-        try
-        {
-            return Load(_game, here) is { } mine && Load(_over, change.Id) is { } theirs && (mine.Width, mine.Height, mine.ChipsetId) == (theirs.Width, theirs.Height, theirs.ChipsetId)
-                ? [DeltaAction.Merge] : [];
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or IndexOutOfRangeException or ArgumentException) { return []; }
+        if (change.Part != DeltaChange.MapPart) return change.Mergeable ? [DeltaAction.Merge] : [];
+        return MapOf(_game, here) is { } mine && MapOf(_over, change.Id) is { } theirs && (mine.Width, mine.Height, mine.ChipsetId) == (theirs.Width, theirs.Height, theirs.ChipsetId)
+            ? [DeltaAction.Merge] : [];
     }
 
     private bool Alike(int map)
     {
-        try
-        {
-            if (Load(_game, map) is not { } here || Load(_over, map) is not { } there) return false;
-            int shared = here.Events.Values.Count(ev => there.Events.TryGetValue(ev.Id, out var other) && ev.Same(other));
-            if (shared > 0) return shared * 2 >= Math.Min(here.Events.Count, there.Events.Count);
-            if ((here.Width, here.Height) != (there.Width, there.Height)) return false;
-            return here.Lower.Distinct().Skip(1).Any() && here.Lower.Zip(there.Lower).Count(pair => pair.First == pair.Second) * 2 >= here.Lower.Length;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or IndexOutOfRangeException or ArgumentException) { return false; }
+        if (MapOf(_game, map) is not { } here || MapOf(_over, map) is not { } there) return false;
+        int shared = here.Events.Values.Count(ev => there.Events.TryGetValue(ev.Id, out var other) && ev.Same(other));
+        if (shared > 0) return shared * 2 >= Math.Min(here.Events.Count, there.Events.Count);
+        if ((here.Width, here.Height) != (there.Width, there.Height)) return false;
+        return here.Lower.Distinct().Skip(1).Any() && here.Lower.Zip(there.Lower).Count(pair => pair.First == pair.Second) * 2 >= here.Lower.Length;
     }
 
     private bool Earlier(DeltaChange change, bool exact, out DeltaItem? item)
@@ -359,15 +490,14 @@ public sealed class DeltaMerge
         if (!_before.TryGetValue(Key(change), out var was) || _unmarked && !StillThere(change, was)) return false;
         var act = change.Kind == DeltaKind.Removed ? DeltaAction.Remove : was.To == change.Id ? DeltaAction.Take : DeltaAction.Update;
         if (act == DeltaAction.Update && Group(change) == null) return false;
-        byte[]? now = Bytes(_game, change, was.To);
-        if (act == DeltaAction.Remove && now == null) return false;
-        bool map = change.Part == DeltaChange.MapPart;
-        string? hash = now == null ? null : DeltaFolder.Hash(now);
-        if (change.Detail == DeltaFolder.UsedWithoutName || (hash == was.Hash && !(map && was.Events != null)))
-            item = new DeltaItem(change, act, [act], "") { Match = was.To, Known = true, Exact = exact, Compares = map };
-        else if (map && now != null) item = Combined(change, was, act, was.Untouched(hash) ? $"It was merged from {Theirs} before." : Edited, exact);
+        string? hash = HashOf(_game, change, was.To);
+        if (act == DeltaAction.Remove && hash == null) return false;
+        bool merges = act != DeltaAction.Remove && change.Mergeable;
+        if (change.Detail == DeltaFolder.UsedWithoutName || hash == was.Hash && was.Events == null)
+            item = new DeltaItem(change, act, [act], "") { Match = was.To, Known = true, Compares = merges };
+        else if (merges && hash != null) item = Combined(change, was, act, was.Untouched(hash) ? $"It was merged from {Theirs} before." : Edited, exact);
         else
-            item = new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, act], now == null ? $"It was merged from {Theirs} before and has been deleted here since." : Edited)
+            item = new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, act], hash == null ? $"It was merged from {Theirs} before and has been deleted here since." : Edited)
                 { Match = was.To, Known = true };
         return true;
     }
@@ -376,57 +506,76 @@ public sealed class DeltaMerge
         (change.Detail == DeltaFolder.UsedWithoutName || Meaningful(change, Name(_over, change, change.Id)) is { } name && name == Name(_game, change, was.To));
 
     private static DeltaItem Auto(DeltaChange change, DeltaAction action) =>
-        new(change, action, [action], "") { Exact = true, Compares = change is { Part: DeltaChange.MapPart, Kind: DeltaKind.Changed } };
+        new(change, action, [action], "") { Compares = change.Compares };
 
     private DeltaItem Combined(DeltaChange change, Placed? was, DeltaAction act, string why, bool exact = true)
     {
-        var map = Combine(change, was?.To ?? change.Id, was, exact);
-        if (map is not { Whole: null }) return Item(DeltaAction.Keep, [DeltaAction.Keep, act], map?.Whole ?? why);
-        return map.Known ? Item(DeltaAction.Merge, [DeltaAction.Merge, DeltaAction.Keep, act], why) : Item(DeltaAction.Keep, [DeltaAction.Keep, act, DeltaAction.Merge], why);
-
-        DeltaItem Item(DeltaAction action, DeltaAction[] options, string because) =>
-            new(change, action, options, because) { Match = was?.To ?? 0, Known = was != null, Exact = exact, Compares = map != null, Map = map };
+        var merge = Combine(change, was?.To ?? change.Id, was, exact);
+        var (options, because) = Offered(merge, act, why);
+        return new(change, options[0], options, because) { Match = was?.To ?? 0, Known = was != null, Compares = merge != null, Merge = merge, Clash = why };
     }
 
-    private MapMerge? Combine(DeltaChange change, int here, Placed? was, bool exact, bool afresh = false)
+    private (DeltaAction[] Options, string Why) Offered(ItemMerge? merge, DeltaAction act, string clash) => merge switch
     {
-        try
-        {
-            if (DeltaFolder.MapBytes(_game, here) is not { } mine || DeltaFolder.MapBytes(_over, change.Id) is not { } made) return null;
-            var (encoding, is2003, renumber) = (_game.Encoding, _game.Database.Is2003, Renumbering());
-            Map Read(byte[] lcf) => Map.FromBytes(lcf, "", change.Id, encoding, is2003);
-            string? merged = was == null || _mergedMaps == null ? null : Path.Combine(_mergedMaps, MergedMap(change.Id));
-            bool again = !afresh && File.Exists(merged);
-            byte[]? before = again ? File.ReadAllBytes(merged!) : _base != null ? DeltaFolder.MapBytes(_base, change.Id) : exact ? Unchanged(change) : null;
-            var original = before != null ? MapOriginal.Of(Read(before))
-                : exact && _originals.TryGetValue(change.Id, out var print) ? MapOriginal.Of(print, Read(made), encoding, is2003) : null;
-            return new MapMerge(here, mine, made, lcf => renumber.MapBytes(lcf, here), original, was, again, encoding, is2003, _renames, _reserved.Value, Theirs)
-            {
-                Commons = [.. _items.Where(item => Doing(item) && item.Change.Part == Commons)
-                                    .Select(item => _over.Database.CommonEvents.GetValueOrDefault(item.Change.Id)).OfType<CommonEvent>()],
-            };
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or IndexOutOfRangeException or ArgumentException) { return null; }
-    }
+        not { Whole: null } => ([DeltaAction.Keep, act], merge?.Whole ?? clash),
+        MapMerge { Known: true } => ([DeltaAction.Merge, DeltaAction.Keep, act], clash),
+        { Known: true } when merge.Changes.All(change => change.Side == MergeSide.Delta && !change.LeftBefore) => ([act], ""),
+        { Known: true, Again: false } when !merge.Changes.Any(change => change.Clashes) => ([DeltaAction.Keep, act, DeltaAction.Merge], $"{Both.TrimEnd('.')}, in different places."),
+        _ => ([DeltaAction.Keep, act, DeltaAction.Merge], clash),
+    };
 
-    private byte[]? Unchanged(DeltaChange change)
+    private ItemMerge? Combine(DeltaChange change, int here, Placed? was, bool exact, bool afresh = false) => LcfIO.Readable<ItemMerge>(() =>
+        change.Section is { } section ? CombineRecord(section, change, here, was, exact, afresh) : CombineMap(change, here, was, exact, afresh));
+
+    private MapMerge? CombineMap(DeltaChange change, int here, Placed? was, bool exact, bool afresh)
     {
-        foreach (string layer in _game.Layers)
-            if (OnDisk.Place(layer, _game.FileNameOf(change.Id)) is var path && File.Exists(path) &&
-                ProjectFiles.Read(path, LcfPart.Map, _game.Encoding, _game.Database.Is2003) is var lcf && DeltaFolder.Hash(lcf) == change.Base) return lcf;
-        return null;
+        if (DeltaFolder.MapBytes(_game, here) is not { } mine || DeltaFolder.MapBytes(_over, change.Id) is not { } made) return null;
+        var renumber = Renumbering();
+        Map Read(byte[] lcf) => Map.FromBytes(lcf, "", change.Id, _game.Encoding, _game.Database.Is2003);
+        byte[]? merged = was == null || afresh ? null : _merged?.Map(change.Id, was.Hash);
+        var original = merged != null ? MapOriginal.Of(Read(merged)) : exact ? _originals.Map(change, Read(made)) : null;
+        return new MapMerge(here, mine, made, lcf => renumber.MapBytes(lcf, here), original, was, merged != null, _renames, _reserved.Value, Context);
     }
 
-    private static string MergedMap(int id) => $"Map{id:0000}.lmu";
+    private MergeContext? _context;
 
-    public MapMerge? Compare(DeltaItem item)
+    private MergeContext Context => _context ??= new(Theirs, _game.Encoding, _game.Database.Is2003)
+    {
+        ManiacLoops = _game.Runtime.ManiacLoops, NameOf = NameOf,
+        Commons = () => _items.Where(item => Doing(item) && item.Change.Part == Commons).Select(item => _over.Database.CommonEvents.GetValueOrDefault(item.Change.Id)).OfType<CommonEvent>(),
+    };
+
+    private string NameOf(string table, int id) => _game.Database.NameOf(table, id) is { Length: > 0 } name ? name
+        : _items.Concat(_settled).FirstOrDefault(item => item.Change.Section?.Struct == table && Doing(item) && item.To == id) is { } item ? _over.Database.NameOf(table, item.Change.Id) : "";
+
+    private RecordMerge? CombineRecord(DbSection section, DeltaChange change, int here, Placed? was, bool exact, bool afresh)
+    {
+        if (DeltaFolder.Record(_game, section, here) is not { } mine || DeltaFolder.Record(_over, section, change.Id) is not { } made) return null;
+        var there = Renumbered(section, made);
+        var merged = was == null || afresh ? null : _merged?.Record(section, change.Id, was.Hash);
+        var original = merged ?? (exact && change.Kind == DeltaKind.Changed ? _originals.Record(change, mine) : null);
+        return new RecordMerge(section, original, mine, there, made, was?.LeftOut, merged != null, Context);
+    }
+
+    private ChunkList Renumbered(DbSection section, ChunkList record)
+    {
+        var renumbered = new ChunkList(record);
+        Renumbering().Record(renumbered, LcfSchema.Struct(section.Struct));
+        return renumbered;
+    }
+
+    public ItemMerge? Compare(DeltaItem item)
     {
         item.Stale = false;
         if (!item.Compares) return null;
         int here = item.Match > 0 ? item.Match : item.Change.Id;
-        var map = Combine(item.Change, here, item.Known ? _before.GetValueOrDefault(Key(item.Change)) : null, item.Exact, item.Afresh);
-        if (map != null && item.Map is { } shown) map.Follow(shown);
-        return item.Map = map;
+        var merge = Combine(item.Change, here, item.Known ? _before.GetValueOrDefault(Key(item.Change)) : null, item.Exact, item.Afresh);
+        if (merge != null && item.Merge is { } shown) merge.Follow(shown);
+        item.Merge = merge;
+        bool merged = item.Action == DeltaAction.Merge;
+        if (item.Clash is { } clash && Offered(merge, item.Theirs, clash) is var (options, why)) item.Offer(options, why);
+        if (!merged || item.Action != DeltaAction.Merge) item.AlignPicks();
+        return merge;
     }
 
     public bool Refresh(DeltaItem item)
@@ -436,15 +585,7 @@ public sealed class DeltaMerge
         return true;
     }
 
-    private void RefreshAll() => Parallel.ForEach(_items.Where(item => item.Stale).ToList(), Workers.Options(), item => Refresh(item));
-
-    public MapMerge? Chosen(DeltaItem item)
-    {
-        if (item.Map is { } map) item.Action = !item.Choice && map.AllDelta ? item.Options[0] : DeltaAction.Merge;
-        Number();
-        Refresh(item);
-        return item.Map;
-    }
+    private void Refresh(IEnumerable<DeltaItem> items) => Parallel.ForEach(items.Where(item => item.Stale).ToList(), Workers.Options(), item => Refresh(item));
 
     private UndoList<MergeStep> _steps = new();
 
@@ -470,7 +611,12 @@ public sealed class DeltaMerge
         if (_steps.Next(again) is not { } step) return null;
         var items = Known();
         foreach (var (key, before, after) in step.Choices)
-            if (items.TryGetValue(key, out var item)) item.Restore(again ? after : before);
+        {
+            if (!items.TryGetValue(key, out var item)) continue;
+            var choice = again ? after : before;
+            if (choice.Merge is { Count: > 0 }) Refresh(item);
+            item.Restore(choice);
+        }
         _steps.Move(again);
         Number();
         return step;
@@ -490,11 +636,12 @@ public sealed class DeltaMerge
         }
         foreach (var item in _items.ToList())
         {
-            if (!before.TryGetValue(Key(item.Change), out var chosen) || chosen.Map is not { } map) continue;
-            same &= Compare(item)?.Follow(map) == true;
-            if (chosen.Action == DeltaAction.Merge && item.Map is { Whole: null }) Chosen(item);
+            if (!before.TryGetValue(Key(item.Change), out var chosen) || chosen.Merge is not { } merge) continue;
+            same &= Compare(item)?.Follow(merge) == true;
+            if (chosen.Action == DeltaAction.Merge && item.Merge is { Whole: null }) item.AlignAction();
         }
-        RefreshAll();
+        Number();
+        Refresh(_items);
         return same && _items.Count == shown._items.Count &&
                _items.Zip(shown._items).All(pair => pair.First.Change == pair.Second.Change && pair.First.Options.SequenceEqual(pair.Second.Options));
     }
@@ -502,24 +649,24 @@ public sealed class DeltaMerge
     private DeltaItem Conflict(DeltaChange change, bool sure)
     {
         string here = Name(_game, change, change.Id) is { Length: > 0 } name ? $" ({name})" : "";
+        bool Compares(int id) => change.Part == DeltaChange.MapPart ? _game.MapFiles.ContainsKey(id) : change.Mergeable && DeltaFolder.Bytes(_game, change, id) != null;
         if (Group(change) == null)
-            return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Take],
-                                 $"This game uses the number for something else{here}, and what refers to it can't be followed.");
-        bool Map(int id) => change.Part == DeltaChange.MapPart && _game.MapFiles.ContainsKey(id);
+            return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Take, .. sure || !Compares(change.Id) ? [] : Merges(change, change.Id)],
+                                 $"This game uses the number for something else{here}, and what refers to it can't be followed.") { Compares = !sure && Compares(change.Id) };
         if (Match(change) is int at)
-            return new DeltaItem(change, DeltaAction.Renumber, [DeltaAction.Renumber, DeltaAction.Update, DeltaAction.Take, DeltaAction.Keep, .. Map(at) ? Merges(change, at) : []],
+            return new DeltaItem(change, DeltaAction.Renumber, [DeltaAction.Renumber, DeltaAction.Update, DeltaAction.Take, DeltaAction.Keep, .. Compares(at) ? Merges(change, at) : []],
                                  $"This game uses the number for something else{here}. It has {Name(_over, change, change.Id)} as {at:0000}, " +
-                                 $"which may be the same one from an earlier version of {Theirs}.") { Match = at, Compares = Map(at) };
+                                 $"which may be the same one from an earlier version of {Theirs}.") { Match = at, Compares = Compares(at) };
         if (sure) return new DeltaItem(change, DeltaAction.Renumber, [DeltaAction.Renumber], "");
-        return new DeltaItem(change, DeltaAction.Renumber, [DeltaAction.Renumber, DeltaAction.Take, DeltaAction.Keep, .. Map(change.Id) ? Merges(change, change.Id) : []],
+        return new DeltaItem(change, DeltaAction.Renumber, [DeltaAction.Renumber, DeltaAction.Take, DeltaAction.Keep, .. Compares(change.Id) ? Merges(change, change.Id) : []],
                              $"This game uses the number for something else{here}. Without the base game it can't be told whether {Theirs} added it or changed it.")
-            { Compares = Map(change.Id) };
+            { Compares = Compares(change.Id) };
     }
 
     private int? Match(DeltaChange change)
     {
         if (Meaningful(change, Name(_over, change, change.Id)) is not { } name || Group(change) is not { } group) return null;
-        var same = (Section(change) is { IsTable: true } section
+        var same = (change.Section is { IsTable: true } section
                 ? _game.Database.Table(section).Keys.Where(id => _game.Database.Name(section, id) == name)
                 : _game.Tree.Maps.Values.Where(node => node.Name == name && node.Type == _over.Tree.Maps[change.Id].Type).Select(node => node.Id))
             .Where(id => id != change.Id).Take(2).ToList();
@@ -561,13 +708,12 @@ public sealed class DeltaMerge
             {
                 var section = at.InCommonEvent ? DbSections.CommonEvents : DbSections.Troops;
                 known = File.Exists(OnDisk.Place(_delta, Path.GetFileName(_over.Database.Path)));
-                same = DeltaFolder.Record(section, _game.Database.Table(section), at.Event) is { } here &&
-                       DeltaFolder.Record(section, _over.Database.Table(section), at.Event) is { } there && here.AsSpan().SequenceEqual(there);
+                same = DeltaFolder.Record(section, _game.Database, at.Event) is { } here && DeltaFolder.Record(section, _over.Database, at.Event) is { } there && here.AsSpan().SequenceEqual(there);
             }
             else
             {
                 known = File.Exists(OnDisk.Place(_delta, _game.FileNameOf(at.Map)));
-                if (!_maps.TryGetValue(at.Map, out var pair)) _maps[at.Map] = pair = (Load(_game, at.Map), Load(_over, at.Map));
+                if (!_maps.TryGetValue(at.Map, out var pair)) _maps[at.Map] = pair = (MapOf(_game, at.Map), MapOf(_over, at.Map));
                 same = pair.Here?.Events.GetValueOrDefault(at.Event) is { } mine && pair.There?.Events.GetValueOrDefault(at.Event) is { } theirs && mine.Same(theirs);
             }
             if (known && same) return Place.Shared;
@@ -576,34 +722,23 @@ public sealed class DeltaMerge
         return found;
     }
 
-    private static DbSection? Section(DeltaChange change) => DbSections.All.FirstOrDefault(s => s.Key == change.Part);
-
-    private static byte[]? Bytes(Game game, DeltaChange change, int id)
-    {
-        if (Section(change) is { } section)
-            return section.IsTable ? DeltaFolder.Record(section, game.Database.Table(section), id) : DeltaFolder.Single(game.Database, section);
-        return change.Part switch
-        {
-            DeltaChange.TreePart => DeltaFolder.Node(game.Tree, id),
-            DeltaChange.StartPart => Encoding.ASCII.GetBytes(DeltaFolder.Starts(game.Tree)),
-            DeltaChange.MapPart => DeltaFolder.MapBytes(game, id),
-            _ => game.FileOf(change.File) is { } path ? File.ReadAllBytes(path) : null,
-        };
-    }
-
     private static string Name(Game game, DeltaChange change, int id) =>
-        Section(change) is { IsTable: true } section ? game.Database.Name(section, id)
+        change.Section is { IsTable: true } section ? game.Database.Name(section, id)
         : change.Part is DeltaChange.MapPart or DeltaChange.TreePart ? game.Tree.Name(id) : "";
 
     public void Number()
     {
-        Question();
-        Assign();
-        string now = string.Join(' ', _items.Concat(_settled).Where(item => Moved(item) || Doing(item) && item.Change.Part == Commons)
-                                            .Select(item => $"{Key(item.Change)}>{item.To}"));
-        if (now == _numbered) return;
-        _numbered = now;
-        foreach (var item in _items.Where(i => i.Map != null)) item.Stale = true;
+        for (int round = 0; round < 4; round++)
+        {
+            Question();
+            Assign();
+            string now = string.Join(' ', _items.Concat(_settled).Where(item => Moved(item) || Doing(item) && item.Change.Part == Commons)
+                                                .Select(item => $"{Key(item.Change)}>{item.To}"));
+            if (now == _numbered) return;
+            _numbered = now;
+            foreach (var item in _items.Where(i => i.Merge != null)) item.Stale = true;
+            Refresh(_items.Where(item => item.Merge is RecordMerge));
+        }
     }
 
     private void Assign()
@@ -632,6 +767,7 @@ public sealed class DeltaMerge
         }
         foreach (var item in _items)
             if (item.Action == DeltaAction.Renumber && Group(item.Change) is { } group) item.To = Fresh(group, next);
+        _renumbering = null;
     }
 
     private int Fresh(string group, Dictionary<string, int> next)
@@ -658,7 +794,9 @@ public sealed class DeltaMerge
 
     private bool Moved(DeltaItem item) => item.Action != DeltaAction.Remove && item.To != item.Change.Id && Group(item.Change) != null;
 
-    private Renumbering Renumbering() => new(
+    private Renumbering? _renumbering;
+
+    private Renumbering Renumbering() => _renumbering ??= new(
         _items.Concat(_settled).Where(Moved)
               .GroupBy(i => Group(i.Change)!)
               .ToDictionary(g => g.Key, g => g.GroupBy(i => i.Change.Id).ToDictionary(x => x.Key, x => x.First().To)),
@@ -666,22 +804,17 @@ public sealed class DeltaMerge
 
     private void Scan(bool guessing)
     {
-        var maps = _items.Where(item => item.Change.Part == DeltaChange.MapPart).ToList();
-        var scans = new Renumbering.Unsure?[maps.Count];
-        Parallel.For(0, maps.Count, Workers.Options(), at =>
-        {
-            try { scans[at] = Scanned(maps[at].Change); }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or IndexOutOfRangeException or ArgumentException) { }
-        });
-        foreach (var (item, scan) in maps.Zip(scans))
+        var scanned = _items.Where(item => item.Change.Part == DeltaChange.MapPart || item.Change.Section != null).ToList();
+        var scans = new Renumbering.Unsure?[scanned.Count];
+        Parallel.For(0, scanned.Count, Workers.Options(), at => scans[at] = LcfIO.Readable(() => Scanned(scanned[at].Change)));
+        foreach (var (item, scan) in scanned.Zip(scans))
             if (scan != null) _scans[item] = scan;
-        var broken = maps.FindAll(item => !_scans.ContainsKey(item));
+        var broken = scanned.FindAll(item => !_scans.ContainsKey(item));
         if (broken.Count > 0)
         {
             _items.RemoveAll(broken.Contains);
-            _notes.Add($"{Words.Listed(broken.Select(item => item.Change.File))} can't be read, so {(broken.Count == 1 ? "it was" : "they were")} left out.");
+            _notes.Add($"{Words.Listed(broken.Select(item => item.Change.Section == null ? item.Change.File : item.Change.What))} can't be read, so {(broken.Count == 1 ? "it was" : "they were")} left out.");
         }
-        foreach (var item in _items.Where(item => Section(item.Change) != null)) _scans[item] = Scanned(item.Change);
         _guessing = guessing && _index != null;
         _sure = [.. _items.Where(i => i.Action is DeltaAction.Renumber or DeltaAction.Update && !i.Choice && !i.Known).Select(i => (i, i.Action))];
         if (!_guessing) return;
@@ -743,7 +876,7 @@ public sealed class DeltaMerge
 
     private DeltaItem? Unnamed(DbSection section, int id)
     {
-        if (!Taken(section.Key, id) || DeltaFolder.Record(section, _over.Database.Table(section), id) != null ||
+        if (!Taken(section.Key, id) || DeltaFolder.Record(section, _over.Database, id) != null ||
             _items.Exists(i => i.Change.Part == section.Key && i.Change.Id == id) || Uses(section.Key, id) is var place && place == Place.Shared) return null;
         var change = new DeltaChange("", section.Key, id, DeltaKind.Added, "", DeltaFolder.UsedWithoutName, null);
         if (Earlier(change, exact: false, out var earlier))
@@ -763,10 +896,11 @@ public sealed class DeltaMerge
     private static Map? Load(Game game, int id) =>
         DeltaFolder.MapBytes(game, id) is { } lcf ? Map.FromBytes(lcf, "", id, game.Encoding, game.Database.Is2003) : null;
 
+    private static Map? MapOf(Game game, int id) => LcfIO.Readable(() => Load(game, id));
+
     private IEnumerable<EventCommand[]> Content(DeltaChange change)
     {
-        if (Section(change) is { IsTable: true } section && _over.Database.Table(section).TryGetValue(change.Id, out var record))
-            return Lcf.Renumbering.Lists(record, LcfSchema.Struct(section.Struct));
+        if (change.Section is { } section && DeltaFolder.Record(_over, section, change.Id) is { } record) return Lcf.Renumbering.Lists(record, LcfSchema.Struct(section.Struct));
         if (change.Part == DeltaChange.MapPart && Load(_over, change.Id) is { } map)
             return [.. map.Events.Values.SelectMany(ev => ev.Pages).Select(page => page.Commands)];
         return [];
@@ -778,27 +912,18 @@ public sealed class DeltaMerge
         var done = _items.Where(item => item.Change.Detail == DeltaFolder.UsedWithoutName
             ? item.Known && item.Action == DeltaAction.Update
             : item.Action is not (DeltaAction.Remove or DeltaAction.Renumber or DeltaAction.Merge) && Incoming(item, renumber) is { } now &&
-              Bytes(_game, item.Change, item.To) is { } here && here.AsSpan().SequenceEqual(now)).ToList();
-        foreach (var item in done)
-        {
-            _items.Remove(item);
-            if (item.To != item.Change.Id) _settled.Add(item);
-        }
+              DeltaFolder.Bytes(_game, item.Change, item.To) is { } here && SameContents(item.Change, here, now)).ToList();
+        done.ForEach(Leave);
     }
 
-    private byte[]? Incoming(DeltaItem item, Renumbering renumber)
+    private byte[]? Incoming(DeltaItem item, Renumbering renumber) => LcfIO.Readable(() =>
     {
         var change = item.Change;
-        if (Section(change) is { IsTable: true } section)
-        {
-            if (!_over.Database.Table(section).TryGetValue(change.Id, out var found)) return null;
-            var record = new ChunkList(found);
-            renumber.Record(record, LcfSchema.Struct(section.Struct));
-            return DeltaFolder.Record(section, new SortedDictionary<int, ChunkList> { [item.To] = record }, item.To);
-        }
+        if (change.Section is { IsTable: true } section)
+            return DeltaFolder.Record(_over, section, change.Id) is { } record ? DeltaFolder.Record(section, Renumbered(section, record), _game.Database.Is2003) : null;
         if (change.Part == DeltaChange.MapPart && DeltaFolder.MapBytes(_over, change.Id) is { } lcf) return renumber.MapBytes(lcf, item.To);
-        return Bytes(_over, change, change.Id);
-    }
+        return DeltaFolder.Bytes(_over, change, change.Id);
+    });
 
     private static bool Doing(DeltaItem item) => item.Action is DeltaAction.Take or DeltaAction.Renumber or DeltaAction.Update or DeltaAction.Merge;
 
@@ -823,27 +948,23 @@ public sealed class DeltaMerge
         var renumber = Renumbering();
         var maps = new Dictionary<int, byte[]>();
         foreach (var item in _items.Where(i => Doing(i) && i.Change.Part == DeltaChange.MapPart))
-            if (item.Action == DeltaAction.Merge) maps[item.To] = item.Map!.ToBytes();
+            if (item.Action == DeltaAction.Merge) maps[item.To] = item.Merge!.ToBytes();
             else if (DeltaFolder.MapBytes(_over, item.Change.Id) is { } lcf) maps[item.To] = renumber.MapBytes(lcf, item.To);
         var records = new List<(DbSection Section, int To, ChunkList? Record)>();
         foreach (var item in _items.Where(i => Doing(i) || i.Action == DeltaAction.Remove))
         {
-            if (Section(item.Change) is not { } section) continue;
-            ChunkList? record = null;
-            if (item.Action != DeltaAction.Remove)
-            {
-                record = !section.IsTable ? new ChunkList(_over.Database.Single(section))
-                    : _over.Database.Table(section).TryGetValue(item.Change.Id, out var found) ? new ChunkList(found) : [];
-                renumber.Record(record, LcfSchema.Struct(section.Struct));
-            }
-            records.Add((section, item.To, record));
+            if (item.Change.Section is not { } section) continue;
+            records.Add((section, item.To, item.Action == DeltaAction.Remove ? null
+                : item is { Action: DeltaAction.Merge, Merge: RecordMerge merge } ? merge.Result()
+                : Renumbered(section, DeltaFolder.Record(_over, section, item.Change.Id) ?? [])));
         }
         var nodes = _items.Where(i => Doing(i) && i.Change.Part is DeltaChange.MapPart or DeltaChange.TreePart && _over.Tree.Maps.ContainsKey(i.Change.Id)).ToList();
         var removed = _items.Where(i => i.Action == DeltaAction.Remove && i.Change.Part == DeltaChange.TreePart).ToList();
         bool start = _items.Exists(i => Doing(i) && i.Change.Part == DeltaChange.StartPart);
         var files = _items.Where(i => Doing(i) && i.Change.Part == DeltaChange.FilePart).Select(i => i.Change.File).ToList();
         var undo = new Rollback([_game.Tree.Path, _game.Database.Path, .. maps.Keys.Concat(removed.Select(i => i.To)).Select(_game.MapTarget), .. files.Select(file => OnDisk.Place(_game.WriteFolder, file))]);
-        var before = _items.Where(i => Doing(i) && i.Change.Part == DeltaChange.MapPart).ToDictionary(i => i, i => HashOf(_game, i.Change, i.To));
+        var before = _items.Where(i => Doing(i) && i.Change.Mergeable).ToDictionary(i => i, i => HashOf(_game, i.Change, i.To));
+        var placing = _items.Where(Doing).Concat(_settled).Concat(_agreed).Select(i => (Item: i, Plain: BasePlain(i))).ToList();
         try { Write(); }
         catch
         {
@@ -852,20 +973,32 @@ public sealed class DeltaMerge
         }
         _game.RefreshFiles();
         if (_copy) return;
-        foreach (var item in _items.Where(Doing).Concat(_settled))
+        foreach (var (item, plain) in placing)
         {
-            var placed = new Placed(item.To, HashOf(_game, item.Change, item.To) ?? "");
+            string made = HashOf(_game, item.Change, item.To) ?? "";
+            var placed = new Placed(item.To, made, Base: item.Exact ? item.Change.Base ?? "" : null, BasePlain: plain);
+            if (item.Change.Mergeable)
+                placed = placed with { From = HashOf(_over, item.Change, item.Change.Id), Before = before.GetValueOrDefault(item) ?? _before.GetValueOrDefault(Key(item.Change))?.Before };
             if (item.Change.Part == DeltaChange.MapPart)
             {
-                string made = placed.Hash;
-                placed = placed with { Node = MapNode(item.To) is { } node ? DeltaFolder.Hash(node) : null, From = HashOf(_over, item.Change, item.Change.Id), Before = before.GetValueOrDefault(item) };
-                if (item is { Action: DeltaAction.Merge, Map: { } map })
+                placed = placed with { Node = MapNode(item.To) is { } node ? DeltaFolder.Hash(node) : null };
+                if (item is { Action: DeltaAction.Merge, Merge: MapMerge map })
                 {
                     var (lcf, events, left) = map.Settled();
                     placed = placed with { Hash = DeltaFolder.Hash(lcf), Events = events, LeftOut = left, Made = made };
-                    _kept[item.Change.Id] = lcf;
+                    _merged?.Keep(item.Change.Id, lcf);
                 }
-                else if (DeltaFolder.MapBytes(_game, item.To) is { } whole) _kept[item.Change.Id] = whole;
+                else if (DeltaFolder.MapBytes(_game, item.To) is { } whole) _merged?.Keep(item.Change.Id, whole);
+            }
+            else if (item.Change.Section is { } section && item.Change.Mergeable)
+            {
+                if (item is { Action: DeltaAction.Merge, Merge: RecordMerge record })
+                {
+                    var (there, left) = record.Settled();
+                    placed = placed with { Hash = DeltaFolder.Hash(DeltaFolder.Bytes(section, there)), LeftOut = left, Made = made };
+                    _merged?.Keep(section, item.Change.Id, there);
+                }
+                else if (DeltaFolder.Record(_game, section, item.To) is { } whole) _merged?.Keep(section, item.Change.Id, new ChunkList(whole));
             }
             Placements[Key(item.Change)] = placed;
         }
@@ -945,18 +1078,13 @@ public sealed class DeltaMerge
                 try
                 {
                     if (was == null) File.Delete(path);
-                    else if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(was)) SafeWrite.Write(path, was, keep: 0);
+                    else SafeWrite.Update(path, was);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 
-    public void KeepMaps()
-    {
-        if (_mergedMaps == null || _kept.Count == 0) return;
-        Directory.CreateDirectory(_mergedMaps);
-        foreach (var (id, lcf) in _kept) SafeWrite.Write(Path.Combine(_mergedMaps, MergedMap(id)), lcf, keep: 0);
-    }
+    public void KeepMerged() => _merged?.Write();
 }
 
 internal sealed partial class Renumbering(Dictionary<string, Dictionary<int, int>> numbers, Encoding encoding, bool is2003)
@@ -994,6 +1122,16 @@ internal sealed partial class Renumbering(Dictionary<string, Dictionary<int, int
         foreach (var move in moves) now[move.Value - 1] = Held(move.Key);
         while (now.Count > was.Length && now[^1] == 1) now.RemoveAt(now.Count - 1);
         return now.SequenceEqual(was) ? null : [.. now];
+    }
+
+    private static bool Moved(SortedDictionary<int, ChunkList> rows, Dictionary<int, int> actors)
+    {
+        var moves = actors.Where(move => move.Key != move.Value && rows.ContainsKey(move.Key)).Select(move => (move.Value, Row: rows[move.Key])).ToList();
+        if (moves.Count == 0) return false;
+        foreach (int actor in actors.Keys) rows.Remove(actor);
+        foreach (var (to, row) in moves) rows[to] = row;
+        for (int gap = rows.Keys.Max(); gap > 0; gap--) rows.TryAdd(gap, []);
+        return true;
     }
 
     private static bool Says(int code) => code is Cmd.ShowMessage or Cmd.MessageLine or Cmd.ShowChoice or Cmd.ChoiceCase;
@@ -1090,45 +1228,51 @@ internal sealed partial class Renumbering(Dictionary<string, Dictionary<int, int
         bool any = false;
         for (int i = 0; i < record.Count; i++)
         {
-            var (id, data) = record[i];
-            if (def.Field(id) is not { } field) continue;
-            switch (field.Kind)
-            {
-                case FieldKind.Reference when data.Length > 0 && Group(field.Of) is { } group:
-                    int was = Ber.ReadInt(data.Span), now = Get(group, was);
-                    if (now != was) (record[i], any) = (new Chunk(id, Ber.Bytes(now)), true);
-                    break;
-                case FieldKind.Equipment or FieldKind.Numbers when Listed(field) is { } listed && numbers.ContainsKey(listed):
-                    short[] held = LcfIO.Numbers<short>(data);
-                    bool moved = false;
-                    for (int at = 0; at < held.Length; at++)
-                        if (Get(listed, held[at]) is var to && to != held[at]) (held[at], moved) = ((short)to, true);
-                    if (moved) (record[i], any) = (new Chunk(id, LcfIO.NumberBytes<short>(held)), true);
-                    break;
-                case FieldKind.Bits when field.Index == "Actor" && numbers.ContainsKey("actors"):
-                    if (Allowed(data) is not { } allowed) break;
-                    LcfValue.SetNumbers(record, field, allowed);
-                    any = true;
-                    break;
-                case FieldKind.Commands:
-                    var commands = Commands(EventCommand.ReadList(data), out bool changed);
-                    if (!changed) break;
-                    LcfValue.SetCommands(record, field, commands);
-                    any = true;
-                    break;
-                case FieldKind.Struct:
-                    var inner = LcfIO.ReadStruct(data);
-                    if (Record(inner, LcfSchema.Struct(field.Of))) (record[i], any) = (new Chunk(id, LcfIO.StructBytes(inner)), true);
-                    break;
-                case FieldKind.Records:
-                    var rows = LcfIO.ReadArray(data);
-                    bool row = false;
-                    foreach (var r in rows.Values) row |= Record(r, LcfSchema.Struct(field.Of));
-                    if (row) (record[i], any) = (new Chunk(id, LcfIO.ArrayBytes(rows)), true);
-                    break;
-            }
+            if (def.Field(record[i].Id) is not { } field) continue;
+            try { any |= Moved(record, i, field); }
+            catch (Exception ex) when (ex is InvalidDataException or IndexOutOfRangeException or ArgumentException) { }
         }
         return any;
+    }
+
+    private bool Moved(ChunkList record, int i, FieldDef field)
+    {
+        var (id, data) = record[i];
+        switch (field.Kind)
+        {
+            case FieldKind.Reference when data.Length > 0 && Group(field.Of) is { } group:
+                int was = Ber.ReadInt(data.Span), now = Get(group, was);
+                if (now == was) return false;
+                record[i] = new Chunk(id, Ber.Bytes(now));
+                return true;
+            case FieldKind.Equipment or FieldKind.Numbers when Listed(field) is { } listed && numbers.ContainsKey(listed):
+                short[] held = LcfIO.Numbers<short>(data);
+                bool moved = false;
+                for (int at = 0; at < held.Length; at++)
+                    if (Get(listed, held[at]) is var to && to != held[at]) (held[at], moved) = ((short)to, true);
+                if (moved) record[i] = new Chunk(id, LcfIO.NumberBytes<short>(held));
+                return moved;
+            case FieldKind.Bits when field.Index == "Actor" && numbers.ContainsKey("actors"):
+                if (Allowed(data) is not { } allowed) return false;
+                LcfValue.SetNumbers(record, field, allowed);
+                return true;
+            case FieldKind.Commands:
+                var commands = Commands(EventCommand.ReadList(data), out bool changed);
+                if (changed) LcfValue.SetCommands(record, field, commands);
+                return changed;
+            case FieldKind.Struct:
+                var inner = LcfIO.ReadStruct(data);
+                if (!Record(inner, LcfSchema.Struct(field.Of))) return false;
+                record[i] = new Chunk(id, LcfIO.StructBytes(inner));
+                return true;
+            case FieldKind.Records:
+                var rows = LcfIO.ReadArray(data);
+                bool row = field.Index == "Actor" && numbers.TryGetValue("actors", out var actors) && Moved(rows, actors);
+                foreach (var r in rows.Values) row |= Record(r, LcfSchema.Struct(field.Of));
+                if (row) record[i] = new Chunk(id, LcfIO.ArrayBytes(rows));
+                return row;
+            default: return false;
+        }
     }
 
     public static IEnumerable<EventCommand[]> Lists(ChunkList record, StructDef def)

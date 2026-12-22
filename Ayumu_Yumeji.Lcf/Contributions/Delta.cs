@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -8,7 +9,8 @@ namespace Ayumu_Yumeji.Lcf;
 public enum DeltaKind { Added, Changed, Removed }
 
 public sealed record DeltaChange(string File, string Part, int Id, DeltaKind Kind, string Name, string Detail, string? Base,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Content = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Content = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Original = null)
 {
     public const string MapPart = "map", TreePart = "tree", StartPart = "start", FilePart = "file";
 
@@ -33,6 +35,12 @@ public sealed record DeltaChange(string File, string Part, int Id, DeltaKind Kin
     };
 
     public string What => $"{Type} {Label}".TrimEnd();
+
+    internal DbSection? Section => DbSections.All.FirstOrDefault(section => section.Key == Part);
+
+    internal bool Mergeable => Part == MapPart || Section is { } section && !DbSections.Grows(section);
+
+    public bool Compares => Kind == DeltaKind.Changed && Detail != DeltaFolder.SavedDifferently && Mergeable;
 }
 
 public sealed record DeltaFile(string Path, string Hash);
@@ -97,8 +105,8 @@ public static partial class DeltaFolder
         {
             cancel.ThrowIfCancellationRequested();
             string? mine = under.FileOf(file);
-            if (Is(file, over.Database.Path)) changes.AddRange(Database(file, under.Database, over.Database));
-            else if (Is(file, over.Tree.Path)) changes.AddRange(Tree(file, under, over.Tree));
+            if (Is(file, over.Database.Path)) changes.AddRange(Database(file, under, over));
+            else if (Is(file, over.Tree.Path)) changes.AddRange(Tree(file, under, over));
             else if (MapFileName().Match(file) is { Success: true } m)
             {
                 if (MapChange(file, int.Parse(m.Groups[1].Value), under, over, originals) is { } change) changes.Add(change);
@@ -116,7 +124,8 @@ public static partial class DeltaFolder
 
     internal static GameIndex BaseIndex(Game under, CancellationToken cancel)
     {
-        string key = $"{Path.GetFullPath(under.Folder)}|{under.Database.Stamp}|{under.Tree.Stamp}|{under.MapFiles.Count}";
+        string maps = string.Join('|', under.MapFiles.OrderBy(map => map.Key).Select(map => $"{map.Key} {FileStamp.Of(map.Value)}"));
+        string key = $"{Path.GetFullPath(under.Folder)}|{under.Database.Stamp}|{under.Tree.Stamp}|{Hash(Encoding.UTF8.GetBytes(maps))}";
         lock (Cached)
             if (_base is { } kept && kept.Key == key) return kept.Index;
         var index = GameIndex.Build(GameSnapshot.Take(under), cancel: cancel);
@@ -141,7 +150,7 @@ public static partial class DeltaFolder
             for (int i = 0; i < changes.Count; i++)
                 if (changes[i] is { Kind: DeltaKind.Added } change && change.Part == section.Key && was.ContainsKey(change.Id)) changes[i] = change with { Detail = Named };
             foreach (int id in used.Keys.Where(id => id > 0 && !was.ContainsKey(id)).Order())
-                if (Record(section, over.Database.Table(section), id) == null && !changes.Exists(c => c.Part == section.Key && c.Id == id))
+                if (Record(section, over.Database, id) == null && !changes.Exists(c => c.Part == section.Key && c.Id == id))
                     changes.Add(new DeltaChange("", section.Key, id, DeltaKind.Added, "", UsedWithoutName, null));
         }
     }
@@ -157,7 +166,7 @@ public static partial class DeltaFolder
         try
         {
             var (before, after) = (under.LoadMap(id), over.LoadMap(id));
-            detail = string.Join(", ", GameCompare.MapChanges(before, after, ""));
+            detail = string.Join(", ", GameCompare.MapChanges(before, after, under.Database.ChipsetName, over.Database.ChipsetName));
             if (detail.Length == 0) return null;
             originals?.Add(MapFingerprint.Of(before, after));
         }
@@ -165,35 +174,52 @@ public static partial class DeltaFolder
         return new DeltaChange(file, DeltaChange.MapPart, id, DeltaKind.Changed, name, detail, Hash(was));
     }
 
-    internal static byte[]? Record(DbSection section, SortedDictionary<int, ChunkList> table, int id) =>
-        table.TryGetValue(id, out var record) && !Blank(section, record) ? LcfIO.StructBytes(record) : null;
+    internal static ChunkList? Record(Game game, DbSection section, int id) =>
+        section.IsTable ? game.Database.Table(section).GetValueOrDefault(id) : game.Database.Single(section);
 
-    private static bool Blank(DbSection section, ChunkList record)
-    {
-        if (record.Get(1) is { Length: > 0 }) return false;
-        var def = LcfSchema.Struct(section.Struct);
-        return !record.Exists(chunk => chunk.Data.Length > 1 && def.Field(chunk.Id) is { Kind: FieldKind.Commands });
-    }
+    internal static byte[]? Record(DbSection section, Database database, int id) =>
+        database.Table(section).TryGetValue(id, out var record) ? Record(section, record, database.Is2003) : null;
 
-    private static IEnumerable<DeltaChange> Database(string file, Database under, Database over)
+    internal static byte[]? Record(DbSection section, ChunkList record, bool is2003) => RecordFields.IsBlank(section, record, is2003) ? null : LcfIO.StructBytes(record);
+
+    private static MergeContext BaseContext(Game under, Game over) => new(Words.TheDelta, over.Encoding, over.Database.Is2003)
     {
+        Ours = "the base game", NameOf = (table, id) => over.Database.NameOf(table, id) is { Length: > 0 } name ? name : under.Database.NameOf(table, id),
+    };
+
+    public static ItemMerge? Between(Game under, Game over, DeltaChange change) =>
+        change.Section is not { } section ? MapMerge.Between(under, over, change.Id, _ => BaseContext(under, over))
+        : Record(under, section, change.Id) is { } was && Record(over, section, change.Id) is { } now ? RecordMerge.Between(section, was, now, BaseContext(under, over)) : null;
+
+    internal static string? Told(Game under, Game over, DeltaChange change) => change switch
+    {
+        { Part: DeltaChange.MapPart } => LcfIO.Readable(() => string.Join(", ", GameCompare.MapChanges(under.LoadMap(change.Id), over.LoadMap(change.Id), under.Database.ChipsetName, over.Database.ChipsetName))),
+        { Part: DeltaChange.StartPart } => StartFields(under.Tree, over.Tree),
+        { Part: DeltaChange.TreePart } when under.Tree.Maps.ContainsKey(change.Id) && over.Tree.Maps.ContainsKey(change.Id) => NodeFields(under, over, change.Id),
+        { Section: { } section } when Record(under, section, change.Id) is { } was && Record(over, section, change.Id) is { } now => RecordMerge.Told(section, was, now, BaseContext(under, over)),
+        _ => null,
+    };
+
+    private static IEnumerable<DeltaChange> Database(string file, Game before, Game after)
+    {
+        var (under, over, context) = (before.Database, after.Database, BaseContext(before, after));
         foreach (var section in DbSections.All)
         {
             if (section.Only2003 && !over.Is2003) continue;
             if (!section.IsTable)
             {
-                byte[] was = Single(under, section), now = Single(over, section);
-                if (!was.AsSpan().SequenceEqual(now))
-                    yield return new DeltaChange(file, section.Key, 0, DeltaKind.Changed, "", Fields(section, under.Single(section), over.Single(section)), Hash(was));
+                var (was, now) = (under.Single(section), over.Single(section));
+                if (!RecordFields.Same(section, was, now, over.Is2003))
+                    yield return new DeltaChange(file, section.Key, 0, DeltaKind.Changed, "", RecordMerge.Told(section, was, now, context), Hash(Bytes(section, was)));
                 continue;
             }
-            var (before, after) = (under.Table(section), over.Table(section));
-            foreach (int id in before.Keys.Union(after.Keys).Order())
+            var (old, made) = (under.Table(section), over.Table(section));
+            foreach (int id in old.Keys.Union(made.Keys).Order())
             {
-                byte[]? b = Record(section, before, id), d = Record(section, after, id);
-                if (KindOf(b, d) is not { } kind) continue;
+                byte[]? b = Record(section, under, id), d = Record(section, over, id);
+                if (KindOf(b, d) is not { } kind || kind == DeltaKind.Changed && RecordFields.Same(section, old[id], made[id], over.Is2003)) continue;
                 string name = (d == null ? under : over).Name(section, id);
-                string detail = kind == DeltaKind.Changed ? Fields(section, before[id], after[id]) : "";
+                string detail = kind == DeltaKind.Changed ? RecordMerge.Told(section, old[id], made[id], context) : "";
                 yield return new DeltaChange(file, section.Key, id, kind, name, detail, b == null ? null : Hash(b));
             }
         }
@@ -202,28 +228,20 @@ public static partial class DeltaFolder
     private static DeltaKind? KindOf(byte[]? was, byte[]? now) =>
         was == null ? now == null ? null : DeltaKind.Added : now == null ? DeltaKind.Removed : was.AsSpan().SequenceEqual(now) ? null : DeltaKind.Changed;
 
-    private static string Fields(DbSection section, ChunkList was, ChunkList now)
+    internal static byte[] Bytes(DbSection section, ChunkList record) => LcfIO.StructBytes(section == DbSections.System ? record.Except([RecordFields.SaveCount]) : record);
+
+    internal static byte[]? Bytes(Game game, DeltaChange change, int id)
     {
-        var def = LcfSchema.Struct(section.Struct);
-        var labels = new List<string>();
-        foreach (int id in was.Select(c => c.Id).Union(now.Select(c => c.Id)).Distinct())
+        if (change.Section is { } section) return section.IsTable ? Record(section, game.Database, id) : Bytes(section, game.Database.Single(section));
+        return change.Part switch
         {
-            if (section == DbSections.System && id == SaveCount) continue;
-            var (a, b) = (was.Get(id), now.Get(id));
-            if (a is { } x && b is { } y && x.Span.SequenceEqual(y.Span)) continue;
-            if (def.Field(id) is { } field && field.Label.Length > 0 && !labels.Contains(field.Label)) labels.Add(field.Label);
-        }
-        return labels.Count <= 4 ? string.Join("; ", labels) : string.Join("; ", labels.Take(4)) + $" and {labels.Count - 4} more";
+            DeltaChange.TreePart => Node(game.Tree, id),
+            DeltaChange.StartPart => Encoding.ASCII.GetBytes(Starts(game.Tree)),
+            DeltaChange.MapPart => MapBytes(game, id),
+            _ => game.FileOf(change.File) is { } path ? File.ReadAllBytes(path) : null,
+        };
     }
 
-    internal static byte[] Single(Database database, DbSection section)
-    {
-        var single = new ChunkList(database.Single(section));
-        if (section == DbSections.System) single.Drop(SaveCount);
-        return LcfIO.StructBytes(single);
-    }
-
-    internal const int SaveCount = 91;
     private static readonly int[] EditorOnly = [3, 5, 6, 7];
 
     internal static byte[]? Node(MapTree tree, int id) => tree.Maps.TryGetValue(id, out var info) ? Node(info.Raw) : null;
@@ -239,32 +257,64 @@ public static partial class DeltaFolder
 
     internal static string? ContentHash(Game game, int map) => MapBytes(game, map) is { } lcf ? Hash(lcf) : null;
 
-    private static IEnumerable<DeltaChange> Tree(string file, Game before, MapTree over)
+    private static IEnumerable<DeltaChange> Tree(string file, Game before, Game after)
     {
-        var under = before.Tree;
+        var (under, over) = (before.Tree, after.Tree);
         foreach (int id in under.Maps.Keys.Union(over.Maps.Keys).Where(id => id != 0).Order())
         {
             byte[]? b = Node(under, id), d = Node(over, id);
             if (KindOf(b, d) is not { } kind) continue;
             string name = (d == null ? under : over).Name(id);
-            yield return new DeltaChange(file, DeltaChange.TreePart, id, kind, name, kind == DeltaKind.Changed ? NodeFields(under.Maps[id], over.Maps[id]) : "",
+            yield return new DeltaChange(file, DeltaChange.TreePart, id, kind, name, kind == DeltaKind.Changed ? NodeFields(before, after, id) : "",
                                          b == null ? null : Hash(b), kind == DeltaKind.Removed ? ContentHash(before, id) : null);
         }
         if (Starts(under) != Starts(over))
-            yield return new DeltaChange(file, DeltaChange.StartPart, 0, DeltaKind.Changed, "", "", Hash(System.Text.Encoding.ASCII.GetBytes(Starts(under))));
+            yield return new DeltaChange(file, DeltaChange.StartPart, 0, DeltaKind.Changed, "", StartFields(under, over), Hash(Encoding.ASCII.GetBytes(Starts(under))));
     }
 
-    private static string NodeFields(MapInfo was, MapInfo now)
+    private static string StartFields(MapTree under, MapTree over)
     {
+        return string.Join(", ", Enumerable.Range(0, 4).Where(who => under.StartOf(who) != over.StartOf(who))
+            .Select(who => Words.Changed(who == 0 ? "Player" : MapTree.VehicleNames[who - 1], Spot(under, who), Spot(over, who))));
+
+        static string Spot(MapTree tree, int who) => tree.StartOf(who) is (> 0 and var map, var x, var y) ? $"{Node(map, tree.Name(map))} at {x}, {y}" : "";
+    }
+
+    private static string Node(int id, string name) => $"{id:0000} {name}".TrimEnd();
+
+    private static string NodeFields(Game under, Game over, int id)
+    {
+        var (was, now) = (under.Tree.Maps[id], over.Tree.Maps[id]);
         var said = new List<string>();
-        if (was.Name != now.Name) said.Add("name");
-        if (was.Parent != now.Parent) said.Add("place in the tree");
-        if ((was.MusicType, was.Music) != (now.MusicType, now.Music)) said.Add("BGM");
-        if ((was.BackgroundType, was.Background) != (now.BackgroundType, now.Background)) said.Add("battle background");
-        if ((was.Teleport, was.Escape, was.Save) != (now.Teleport, now.Escape, now.Save)) said.Add("teleport, escape and save");
-        if (!was.Encounters.SequenceEqual(now.Encounters) || was.EncounterSteps != now.EncounterSteps) said.Add("encounters");
-        if (was.Area != now.Area) said.Add("area");
+        Say("Name", was.Name != now.Name, was.Name, now.Name);
+        Say("Place in the tree", was.Parent != now.Parent, Under(under, was), Under(over, now));
+        Say("Encounters", !was.Encounters.SequenceEqual(now.Encounters), Troops(under, was), Troops(over, now));
+        Say("Encounter rate", was.EncounterSteps != now.EncounterSteps, $"{was.EncounterSteps}", $"{now.EncounterSteps}");
+        Say("BGM", (was.MusicType, was.Music, How(was)) != (now.MusicType, now.Music, How(now)), Music(was, now), Music(now, was));
+        Say("Battle background", (was.BackgroundType, was.Background) != (now.BackgroundType, now.Background), Picked(MapText.BackgroundTypes, was.BackgroundType, was.Background),
+            Picked(MapText.BackgroundTypes, now.BackgroundType, now.Background));
+        foreach (var (name, of) in new (string, Func<MapInfo, int>)[] { ("Teleport", info => info.Teleport), ("Escape", info => info.Escape), ("Save", info => info.Save) })
+            Say(name, of(was) != of(now), Words.Named(MapText.Access, of(was)), Words.Named(MapText.Access, of(now)));
+        Say("Area", was.Area != now.Area, Corners(was), Corners(now));
         return said.Count > 0 ? string.Join(", ", said) : SavedDifferently;
+
+        void Say(string name, bool differs, string before, string after)
+        {
+            if (differs) said.Add(Words.Changed(name, before, after));
+        }
+
+        static string Under(Game game, MapInfo info) => info.Parent > 0 ? $"under {Node(info.Parent, game.Tree.Name(info.Parent))}" : "at the top";
+
+        static string Troops(Game game, MapInfo info) => Words.Listed(info.Encounters.Select(troop => Node(troop, game.Database.Name(DbSections.Troops, troop))), 3);
+
+        static string Picked(string[] types, int type, string file) => type == 2 ? file : Words.Named(types, type);
+
+        static string How(MapInfo info) => $", volume {info.MusicVolume}, tempo {info.MusicTempo}, balance {info.MusicBalance}";
+
+        static string Music(MapInfo info, MapInfo other) =>
+            Picked(MapText.MusicTypes, info.MusicType, info.Music) + (info.MusicType == 2 && (info.MusicType, info.Music) == (other.MusicType, other.Music) ? How(info) : "");
+
+        static string Corners(MapInfo info) => $"{info.Area.Left}, {info.Area.Top} to {info.Area.Right}, {info.Area.Bottom}";
     }
 
     public static DeltaMetadata Describe(Game under, Game over, string? contributor = null, CancellationToken cancel = default)
@@ -278,7 +328,12 @@ public static partial class DeltaFolder
         }
         var originals = new List<MapFingerprint>();
         var changes = Compare(under, over, DeltaFiles.Read(under.Layers, delta, cancel: cancel), uses: true, originals, cancel);
+        Parallel.For(0, changes.Count, Workers.Options(cancel), at => changes[at] = Packed(changes[at]));
         return new DeltaMetadata(1, Read(delta)?.Id ?? Guid.NewGuid().ToString("N"), under.Title, files, changes, contributor, Originals: originals.Count > 0 ? originals : null);
+
+        DeltaChange Packed(DeltaChange change) =>
+            (change.Section != null ? change.Kind != DeltaKind.Added : change is { Part: DeltaChange.MapPart, Kind: DeltaKind.Changed }) && Bytes(under, change, change.Id) is { } was
+                ? change with { Original = StoredOriginal.Pack(was, Bytes(over, change, change.Id) ?? []) } : change;
     }
 
     public static void Write(string delta, DeltaMetadata metadata) => Store(delta, metadata with { Project = Read(delta)?.Project });
@@ -290,7 +345,7 @@ public static partial class DeltaFolder
     {
         string path = Path.Combine(delta, MetadataFile);
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(metadata, DeltaJson.Default.DeltaMetadata);
-        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) SafeWrite.Write(path, bytes, keep: 0);
+        SafeWrite.Update(path, bytes);
     }
 
     public static DeltaMetadata? Read(string delta)

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Hexa.NET.SDL3;
 
 namespace Ayumu_Yumeji.GUI;
@@ -27,7 +28,7 @@ internal sealed unsafe partial class DisplayVBlank : IDisposable
         if (SDL.GetDisplayBounds(display, &bounds)) (Top, Height) = (bounds.Y, bounds.H);
         SDLDisplayMode* mode = SDL.GetCurrentDisplayMode(display);
         RefreshHz = mode != null && mode->RefreshRate is >= 1 and <= 100_000 ? mode->RefreshRate : 60;
-        Device = SDL.GetDisplayNameS(display) ?? "the display";
+        Device = Marshal.PtrToStringUTF8((nint)SDL.GetDisplayName(display)) ?? "the display";
         return _held = SDL.GLSetSwapInterval(1);
     }
 

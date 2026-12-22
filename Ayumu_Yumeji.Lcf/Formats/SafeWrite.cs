@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
 
@@ -41,7 +42,7 @@ public sealed class FileChangedException(string path, bool deleted)
 
 public sealed class ReadOnlyGameException() : IOException("The game is open read-only.");
 
-public static class SafeWrite
+public static partial class SafeWrite
 {
     public readonly record struct Written(string? Backup, FileStamp Stamp);
 
@@ -70,6 +71,11 @@ public static class SafeWrite
     }
 
     private const int MoveTries = 5, MoveWaitMs = 30;
+
+    internal static void Update(string path, byte[] bytes)
+    {
+        if (!Holds(path, bytes)) Write(path, bytes, keep: 0);
+    }
 
     public static void Replace(string path, byte[] bytes)
     {
@@ -120,23 +126,6 @@ public static class SafeWrite
         return info.Exists && info.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes);
     }
 
-    public static Written Copy(string source, string path, int keep)
-    {
-        string? backup = keep > 0 && File.Exists(path) ? Backup(path, keep) : null;
-        string tmp = TempName(path);
-        try
-        {
-            File.Copy(source, tmp, overwrite: false);
-            File.Move(tmp, path, overwrite: true);
-        }
-        catch
-        {
-            TryDelete(tmp);
-            throw;
-        }
-        return new Written(backup, FileStamp.Of(path));
-    }
-
     public static string TempName(string path) => $"{Path.GetFullPath(path)}.{Path.GetFileNameWithoutExtension(Path.GetRandomFileName())}.tmp";
 
     public static string Backup(string path, int keep)
@@ -159,25 +148,24 @@ public static class SafeWrite
 
     private static void Prune(string path, int keep)
     {
+        foreach (string stale in Backups(path).Skip(keep)) TryDelete(stale);
+    }
+
+    internal static List<string> Backups(string path)
+    {
         string full = Path.GetFullPath(path), name = Path.GetFileName(full);
         var backups = new List<(string Time, int N, string File)>();
         foreach (string file in Directory.EnumerateFiles(Path.GetDirectoryName(full)!, name + ".*.bak"))
-            if (BackupOrder(Path.GetFileName(file), name) is { } order) backups.Add((order.Time, order.N, file));
+            if (BackupName().Match(Path.GetFileName(file)) is { Success: true } parts && parts.Groups["of"].ValueSpan.Equals(name, StringComparison.OrdinalIgnoreCase))
+                backups.Add((parts.Groups["time"].Value, parts.Groups["n"].Success ? int.Parse(parts.Groups["n"].ValueSpan, CultureInfo.InvariantCulture) : 1, file));
         backups.Sort((a, b) => a.Time != b.Time ? string.CompareOrdinal(b.Time, a.Time) : b.N.CompareTo(a.N));
-        foreach (var (_, _, stale) in backups.Skip(keep)) TryDelete(stale);
+        return backups.ConvertAll(backup => backup.File);
     }
 
-    private static (string Time, int N)? BackupOrder(string file, string name)
-    {
-        if (file.Length < name.Length + 5 + 15 || !file.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) return null;
-        var middle = file.AsSpan(name.Length + 1, file.Length - name.Length - 5);
-        var time = middle[..15];
-        for (int i = 0; i < 15; i++)
-            if (i == 8 ? time[i] != '-' : !char.IsAsciiDigit(time[i])) return null;
-        int n = 1;
-        if (middle.Length > 15 && (middle[15] != '-' || !int.TryParse(middle[16..], NumberStyles.None, CultureInfo.InvariantCulture, out n))) return null;
-        return (time.ToString(), n);
-    }
+    [GeneratedRegex(@"^(?<of>.+)\.(?<time>[0-9]{8}-[0-9]{6})(-(?<n>[0-9]{1,9}))?\.bak$", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture)]
+    private static partial Regex BackupName();
+
+    internal static string? BackedUp(string backup) => BackupName().Match(Path.GetFileName(backup)) is { Success: true } parts ? parts.Groups["of"].Value : null;
 
     public static string SetAside(string path)
     {

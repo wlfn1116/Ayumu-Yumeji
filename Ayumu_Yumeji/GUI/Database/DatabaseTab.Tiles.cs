@@ -10,12 +10,11 @@ internal sealed partial class DatabaseTab
 {
     private enum TileMode { Passage, Directions, Terrain, Counter }
 
-    private static readonly string[] TilesetSequences = ["1-2-3-2", "1-2-3"], TilesetSpeeds = ["Slow", "Fast"];
+    private static readonly string[] TilesetSequences = LcfSchema.Choices("Chipset_AnimType"), TilesetSpeeds = LcfSchema.Choices("Chipset_AnimSpeed");
 
     private TileMode _tileMode;
     private int _tileTerrain = 1, _globalTerrain = 1;
-    private string _tilesFile = "\0";
-    private Texture? _lowerTiles, _upperTiles, _waterTiles;
+    private readonly TilePalettes _palettes = new();
     private ReadOnlyMemory<byte>? _terrainFrom, _lowerFrom, _upperFrom;
     private short[] _terrain = [];
     private byte[] _lower = [], _upper = [];
@@ -23,38 +22,8 @@ internal sealed partial class DatabaseTab
     private bool _dragging, _dragUpper;
     private readonly GridCursor _lowerCursor = new(), _upperCursor = new();
 
-    private const int Columns = 6;
+    private const int Columns = TilePalettes.Columns;
     private const int TilesetMostScale = 5;
-
-    private Task<(Picture Lower, Picture Upper, Picture Water)?>? _palettesReading;
-    private (Picture Lower, Picture Upper, Picture Water)? _palettes;
-
-    private Texture? TilePalette(Game game, string file, bool upper) =>
-        Palettes(game, file) is not { } made ? null : upper ? _upperTiles ??= new Texture(made.Upper) : _lowerTiles ??= new Texture(made.Lower);
-
-    private Texture? WaterTiles(Game game, string file) => Palettes(game, file) is { } made ? _waterTiles ??= new Texture(made.Water) : null;
-
-    private (Picture Lower, Picture Upper, Picture Water)? Palettes(Game game, string file)
-    {
-        if (_tilesFile != file)
-        {
-            _tilesFile = file;
-            Release();
-            string? path = game.Asset("ChipSet", file);
-            _palettesReading = path == null ? null : Task.Run(() =>
-            {
-                if (PictureFile.Load(path, keyed: true) is not { } picture) return ((Picture, Picture, Picture)?)null;
-                var set = new TileSet(picture, new Chipset());
-                return (set.Palette(false, Columns), set.Palette(true, Columns), set.WaterFrames());
-            });
-        }
-        if (_palettesReading is { IsCompleted: true } done)
-        {
-            _palettes = done.Result;
-            _palettesReading = null;
-        }
-        return _palettes;
-    }
 
     private static void WaterPreview(Texture water, int type, int speed, Vector2 top, float right, float tall)
     {
@@ -70,24 +39,7 @@ internal sealed partial class DatabaseTab
         dl.AddOutline(min - Vector2.One, max + Vector2.One, GameArt.Edge);
     }
 
-    private void Release()
-    {
-        _lowerTiles?.Release();
-        _upperTiles?.Release();
-        _waterTiles?.Release();
-        _lowerTiles = _upperTiles = _waterTiles = null;
-        _palettes = null;
-    }
-
-    public void Dispose()
-    {
-        Release();
-        _tilesFile = "\0";
-        _palettesReading = null;
-    }
-
-    private static string Mark(int pass, bool upper) =>
-        (pass & Pass.Above) != 0 ? "★" : !upper && (pass & Pass.Wall) != 0 ? "□" : (pass & Pass.Any) != 0 ? "○" : "×";
+    public void Dispose() => _palettes.Release();
 
     private static int NextPassage(int pass, bool upper)
     {
@@ -158,7 +110,7 @@ internal sealed partial class DatabaseTab
         tileset.Radios("animation_type", TilesetSequences, down: true);
         ColoredText(Gray, "Speed");
         tileset.Radios("animation_speed", TilesetSpeeds, down: true);
-        if (WaterTiles(game, tileset.Str("chipset_name")) is { } water)
+        if (_palettes.Water(game, tileset.Str("chipset_name")) is { } water)
             WaterPreview(water, tileset.Int("animation_type"), tileset.Int("animation_speed"), top, right, ImGui.GetItemRectMax().Y - top.Y);
         EndBox();
         Box("Terrain", 0, 3);
@@ -188,7 +140,7 @@ internal sealed partial class DatabaseTab
         bool open = ImGui.BeginChild(upper ? "##upper" : "##lower", new Vector2(0f, Rest(Em(6f))), ImGuiChildFlags.Borders, ImGuiWindowFlags.AlwaysVerticalScrollbar);
         ImGui.PopStyleColor();
         ImGui.PopStyleVar();
-        if (open && TilePalette(game, file, upper) is { } palette) changed = DrawLayer(record, palette, upper, scale);
+        if (open && _palettes.Tiles(game, file, upper) is { } palette) changed = DrawLayer(record, palette, upper, scale);
         ImGui.EndChild();
         return changed;
     }
@@ -252,7 +204,7 @@ internal sealed partial class DatabaseTab
             {
                 TileMode.Terrain => Id(_terrain[n].ToString(), ""),
                 TileMode.Counter => (pass & Pass.Counter) != 0 ? "◇" : "",
-                _ => Mark(pass, upper),
+                _ => Pass.Symbol(pass, upper),
             };
             if (mark.Length == 0) continue;
             Vector2 where = at + (new Vector2(cell) - ImGui.CalcTextSize(mark)) * 0.5f;

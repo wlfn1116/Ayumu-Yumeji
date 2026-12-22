@@ -424,13 +424,9 @@ internal sealed partial class MapsTab
         return clicked;
     }
 
-    private static readonly string[] MusicTypes = ["Same as parent map", "Event setting", "Specify"];
-    private static readonly string[] BackgroundTypes = ["Same as parent map", "Terrain based", "Specify"];
-    private static readonly string[] Access = ["Same as parent map", "Enable", "Disable"];
     private static readonly string[] Comparisons =
         ["Equal to", "Greater than or equal to", "Less than or equal to", "Greater than", "Less than", "Not equal to"];
     private static readonly string[] Frequencies = ["1", "2", "3", "4", "5", "6", "7", "8"];
-    internal static readonly string[] ScrollTypes = ["No loop", "Loop vertically", "Loop horizontally", "Both loop"];
 
     private void PastePage(Map map, MapEvent ev, EventPage after, EventClip clip)
     {
@@ -684,11 +680,11 @@ internal sealed partial class MapsTab
         ImGui.SetKeyboardFocusHere();
     }
 
-    internal static Vector2 GraphicBox => new(Em(60f / 17f), Em(68f / 17f));
+    internal static readonly Vector2 GraphicEms = new Vector2(60f, 68f) / 17f;
 
     private bool GraphicPreview(EventPage page)
     {
-        Vector2 box = GraphicBox, at = ImGui.GetCursorScreenPos();
+        Vector2 box = new(Em(GraphicEms.X), Em(GraphicEms.Y)), at = ImGui.GetCursorScreenPos();
         bool clicked = ImGui.InvisibleButton("##graphic_preview", box);
         MapCanvas.Graphic(ImGui.GetWindowDrawList(), _scene, page, at, box, work.Settings.AnimateEvents ? (long)(ImGui.GetTime() * 60.0) : 0);
         return clicked;
@@ -993,7 +989,7 @@ internal sealed partial class MapsTab
             FactName("Scroll type", framed: true);
             int scroll = Math.Clamp(settings.ScrollType, 0, 3);
             ImGui.SetNextItemWidth(Fill);
-            if (Pick("##scroll_type", ref scroll, ScrollTypes)) to = to with { ScrollType = scroll };
+            if (Pick("##scroll_type", ref scroll, MapText.ScrollTypes)) to = to with { ScrollType = scroll };
 
             if (info != null)
             {
@@ -1028,21 +1024,15 @@ internal sealed partial class MapsTab
                 int musicType = info.MusicType;
                 string music = info.Music == "(OFF)" ? "" : info.Music;
                 ImGui.SetNextItemWidth(Fill);
-                bool musicSet = Pick("##music_type", ref musicType, MusicTypes);
+                bool musicSet = Pick("##music_type", ref musicType, MapText.MusicTypes);
                 if (musicType == 2)
                 {
                     ImGui.SetNextItemWidth(-(ImGui.GetFrameHeight() + inner));
                     musicSet |= NamePicker.Name("##music", ref music, _music, "(none)");
                     ImGui.SameLine(0, inner);
-                    bool playing = work.IsPlaying("Music", music);
                     ImGui.EndDisabled();
-                    bool play = PlayButton("##play_music", playing);
+                    SoundButton.Draw(work, "##play_music", "Music", music);
                     ImGui.BeginDisabled(Locked);
-                    if (play)
-                    {
-                        if (playing) work.Sounds.Stop();
-                        else work.PlaySound("Music", music);
-                    }
                 }
                 if (musicSet) tree.SetMusic(map.Id, musicType, music);
 
@@ -1050,7 +1040,7 @@ internal sealed partial class MapsTab
                 int backType = info.BackgroundType;
                 string backdrop = info.Background;
                 ImGui.SetNextItemWidth(Fill);
-                bool backSet = Pick("##background_type", ref backType, BackgroundTypes);
+                bool backSet = Pick("##background_type", ref backType, MapText.BackgroundTypes);
                 if (backType == 2)
                 {
                     ImGui.SetNextItemWidth(Fill);
@@ -1061,13 +1051,13 @@ internal sealed partial class MapsTab
                 int teleport = info.Teleport, escape = info.Escape, saving = info.Save;
                 FactName("Teleport", framed: true);
                 ImGui.SetNextItemWidth(Fill);
-                bool access = Pick("##teleport", ref teleport, Access);
+                bool access = Pick("##teleport", ref teleport, MapText.Access);
                 FactName("Escape", framed: true);
                 ImGui.SetNextItemWidth(Fill);
-                access |= Pick("##escape", ref escape, Access);
+                access |= Pick("##escape", ref escape, MapText.Access);
                 FactName("Save", framed: true);
                 ImGui.SetNextItemWidth(Fill);
-                access |= Pick("##saving", ref saving, Access);
+                access |= Pick("##saving", ref saving, MapText.Access);
                 if (access) tree.SetAccess(map.Id, teleport, escape, saving);
             }
             ImGui.EndDisabled();

@@ -8,9 +8,9 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private static readonly string[] BattlerSpeeds = ["Slow", "Medium", "Fast"];
+    private static readonly string[] BattlerSpeeds = LcfSchema.Choices("BattlerAnimation_Speed");
     private static readonly int[] BattlerSpeedValues = [20, 14, 8];
-    private static readonly string[] BattlerPoseTypes = ["Character", "Battle animation"];
+    private static readonly string[] BattlerPoseTypes = LcfSchema.Choices("BattlerAnimationPose_AnimType");
     private static readonly string[] BattlerNumbers = [.. Enumerable.Range(0, 100).Select(n => n.ToString("00"))];
 
     private (long Path, int Number) _battlerPose, _battlerWeapon;
@@ -152,12 +152,12 @@ internal sealed partial class DatabaseTab
     private int BattlerOf(Database db, int actor) =>
         db.Table(DbSections.Actors).TryGetValue(actor, out var record) ? _form.Int(LcfSchema.Struct("Actor"), record, "battler_animation") : 0;
 
-    private static readonly string[] BattlerUses = ["Weapon", "Battle animation"];
-    private static readonly string[] BattlerMoves = ["None", "Step forward", "Jump forward", "Move to target"];
-    private static readonly string[] BattlerAfterimages = ["None", "Add"];
-    private static readonly string[] BattlerRangedSpeeds = ["Fast", "Medium", "Slow"];
-    private static readonly string[] BattlerTrajectories = ["Straight", "Return"];
-    private static readonly string[] BattlerTargets = ["Single", "Center", "Simultaneous", "Sequential"];
+    private static readonly string[] BattlerUses = LcfSchema.Choices("BattlerAnimationItemSkill_AnimType");
+    private static readonly string[] BattlerMoves = LcfSchema.Choices("BattlerAnimationItemSkill_Movement");
+    private static readonly string[] BattlerAfterimages = LcfSchema.Choices("BattlerAnimationItemSkill_Afterimage");
+    private static readonly string[] BattlerRangedSpeeds = LcfSchema.Choices("BattlerAnimationItemSkill_Speed");
+    private static readonly string[] BattlerTrajectories = LcfSchema.Choices("Item_Trajectory");
+    private static readonly string[] BattlerTargets = LcfSchema.Choices("Item_Target");
 
     private SortedDictionary<int, ChunkList> _battlerData = [];
     private ChunkList _battlerDataNew = [];
@@ -266,8 +266,8 @@ internal sealed partial class DatabaseTab
         Vector2 at = GameArt.Box(id, size);
         string name = shown.Str(weapons ? "weapon_name" : "battler_name");
         if (work.Previews.Get(game, weapons ? "BattleWeapon" : "BattleCharSet", name) is { } sheet)
-            GameArt.Pose(ImGui.GetWindowDrawList(), sheet, shown.Int(weapons ? "weapon_index" : "battler_index"), at, size, ImGui.GetTime(),
-                         _form.Int(def, battler, "speed"));
+            GameArt.Fit(ImGui.GetWindowDrawList(), GameArt.Frame(sheet, GraphicKind.Pose, shown.Int(weapons ? "weapon_index" : "battler_index"), ImGui.GetTime(),
+                                                                 _form.Int(def, battler, "speed")), at, size);
     }
 
     private void DrawBattlerSkill(Game game, Database db, Bound data, int battler, Vector2 preview)

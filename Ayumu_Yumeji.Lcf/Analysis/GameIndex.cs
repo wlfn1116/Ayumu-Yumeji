@@ -770,10 +770,12 @@ public sealed partial class GameIndex
         }
         var battle = new Part(encoding, is2003, shared);
         foreach (var (troop, fields) in LcfIO.ReadItems(troops))
-            foreach (var (page, chunks) in LcfIO.ReadItems(fields.Get(0x0B)))
+            foreach (var (page, chunks) in LcfIO.Readable(() => LcfIO.ReadItems(fields.Get(0x0B))) ?? [])
             {
                 var commands = EventCommand.ReadList(chunks.Get(0x0C));
-                foreach (var (table, id, op, value) in TroopUses(common, chunks.Get(2), is2003)) common.Add(table, id, new CommandPlace(-1, troop, page, -1), UseKind.PageCondition, op, value);
+                foreach (var need in LcfIO.Readable(() => TroopNeeds(chunks.Get(2), is2003).ToList()) ?? [])
+                    common.Add(need.Kind switch { NeedKind.Switch => common.Switches, NeedKind.Variable => common.Variables, _ => common.Actors },
+                               need.Id, new CommandPlace(-1, troop, page, -1), UseKind.PageCondition, need.Op, need.Value);
                 battle.Scan(commands, -1, troop, page, 0, 0, root: false);
                 common.Begin(commands);
                 for (int line = 0; line < commands.Length; line++)
@@ -788,27 +790,22 @@ public sealed partial class GameIndex
         return common;
     }
 
-    private static readonly (string Field, int Bit, Func<Part, Dictionary<int, List<Use>>> Table, string? Value)[] TroopConditions =
+    private static readonly (string Field, int Bit, NeedKind Kind, string? Value)[] TroopConditions =
     [
-        .. new (string Field, string Flag, Func<Part, Dictionary<int, List<Use>>> Table, string? Value)[]
-            {
-                ("switch_a_id", "Switch a", part => part.Switches, null), ("switch_b_id", "Switch b", part => part.Switches, null),
-                ("variable_id", "Variable", part => part.Variables, "variable_value"), ("actor_id", "Actor HP", part => part.Actors, null),
-                ("turn_actor_id", "Turn actor", part => part.Actors, null), ("command_actor_id", "Command actor", part => part.Actors, null),
-            }
-            .Select(c => (c.Field, LcfSchema.Flags("TroopPageCondition_Flags").Select(flag => flag.Label).ToList().IndexOf(c.Flag), c.Table, c.Value)),
+        ("switch_a_id", 0, NeedKind.Switch, null), ("switch_b_id", 1, NeedKind.Switch, null), ("variable_id", 2, NeedKind.Variable, "variable_value"),
+        ("actor_id", 6, NeedKind.Actor, null), ("turn_actor_id", 8, NeedKind.Actor, null), ("command_actor_id", 9, NeedKind.Actor, null),
     ];
 
-    private static IEnumerable<(Dictionary<int, List<Use>> Table, int Id, int Op, int Value)> TroopUses(Part part, ReadOnlyMemory<byte>? held, bool is2003)
+    internal static IEnumerable<Need> TroopNeeds(ReadOnlyMemory<byte>? held, bool is2003)
     {
         if (held is not { } data) yield break;
         var condition = LcfIO.ReadStruct(data);
         var def = LcfSchema.Struct("TroopPageCondition");
         int on = LcfValue.Int(condition, def.Field("flags")!, is2003);
-        foreach (var (field, bit, table, value) in TroopConditions)
+        foreach (var (field, bit, kind, value) in TroopConditions)
             if ((on >> bit & 1) != 0)
-                yield return (table(part), LcfValue.Int(condition, def.Field(field)!, is2003), value == null ? 0 : 1,
-                              value == null ? int.MinValue : LcfValue.Int(condition, def.Field(value)!, is2003));
+                yield return new(kind, LcfValue.Int(condition, def.Field(field)!, is2003), (byte)(value == null ? 0 : 1),
+                                 value == null ? int.MinValue : LcfValue.Int(condition, def.Field(value)!, is2003));
     }
 
     private sealed record PartInfo(int Map, bool Failed, int Teleports, int Called, int Assignments, int CommandTexts, TextPart? Text,

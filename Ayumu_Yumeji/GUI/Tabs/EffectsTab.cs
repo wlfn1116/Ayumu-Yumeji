@@ -141,7 +141,7 @@ internal sealed class EffectsTab(Workspace work) : ITab
             ImGui.PushID(line);
             Vector2 at = GameArt.Box("##look", size);
             bool ask = !work.ReadOnly && ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
-            if (work.Previews.Get(game, "CharSet", name) is { } sheet) GameArt.Walking(ImGui.GetWindowDrawList(), sheet, place, at, size, ImGui.GetTime());
+            if (work.Previews.Get(game, "CharSet", name) is { } sheet) GameArt.Fit(ImGui.GetWindowDrawList(), GameArt.Frame(sheet, GraphicKind.Character, place, ImGui.GetTime()), at, size);
             ImGui.SameLine();
             ImGui.BeginGroup();
             ImGui.BeginDisabled(work.ReadOnly);

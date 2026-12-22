@@ -156,7 +156,7 @@ internal sealed class ConditionTable(string id)
                 if (row.Opens && ConditionValue.Section(row.Kind) is { } section)
                 {
                     RowSelectable("##row", framed: true, overlap: true);
-                    if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && ImGui.TableGetHoveredColumn() != ValueColumn || EnterOnItem())
+                    if (RowDoubleClicked() && ImGui.TableGetHoveredColumn() != ValueColumn || EnterOnItem())
                         work.OpenRecord(section, row.Id);
                     ImGui.SameLine(0, 0);
                 }

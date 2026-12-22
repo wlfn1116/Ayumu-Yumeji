@@ -26,6 +26,7 @@ public sealed class FieldDef
     public int Id { get; init; }
     public string Key { get; init; } = "";
     public string Label { get; init; } = "";
+    public string Label2003 { get; init; } = "";
     public FieldKind Kind { get; init; }
     public string Of { get; init; } = "";
     public int Default { get; init; }
@@ -34,8 +35,11 @@ public sealed class FieldDef
     public int CountId { get; init; }
     public bool Only2003 { get; init; }
     public string Index { get; init; } = "";
+    public bool Joined { get; init; }
 
     public int DefaultFor(bool is2003) => is2003 ? Default2003 : Default;
+
+    public string LabelFor(bool is2003) => is2003 ? Label2003 : Label;
 }
 
 public sealed class StructDef(string name, IReadOnlyList<FieldDef> fields)
@@ -55,11 +59,23 @@ public static partial class LcfSchema
 {
     private static readonly Dictionary<string, StructDef> Structs = [];
     private static readonly Dictionary<string, (string Label, bool Only2003)[]> FlagSets = [];
+    private static readonly Dictionary<string, (int Value, string Name, string Name2003)[]> ChoiceSets = [];
     private static readonly StructDef None = new("", []);
 
     public static StructDef Struct(string name) => Structs.GetValueOrDefault(name, None);
 
     public static IReadOnlyList<(string Label, bool Only2003)> Flags(string name) => FlagSets.GetValueOrDefault(name) ?? [];
+
+    public static string[] Choices(string name, bool is2003 = false) => [.. ChoiceSets[name].Select(choice => is2003 ? choice.Name2003 : choice.Name)];
+
+    public static string? Choice(string name, int value, bool is2003)
+    {
+        foreach (var choice in ChoiceSets.GetValueOrDefault(name) ?? [])
+            if (choice.Value == value) return is2003 ? choice.Name2003 : choice.Name;
+        return null;
+    }
+
+    private static (string, string) Versions(string text) => text.Split('~') is [var older, var newer] ? (older, newer) : (text, text);
 
     static LcfSchema()
     {
@@ -67,13 +83,16 @@ public static partial class LcfSchema
         char kind = ' ';
         var fields = new List<FieldDef>();
         var flags = new List<(string, bool)>();
+        var choices = new List<(int, string, string)>();
         void Close()
         {
             if (open.Length == 0) return;
             if (kind == '#') Structs[open] = new StructDef(open, [.. fields]);
             else if (kind == '&') FlagSets[open] = [.. flags];
+            else ChoiceSets[open] = [.. choices];
             fields.Clear();
             flags.Clear();
+            choices.Clear();
         }
         foreach (string raw in Data.Split('\n'))
         {
@@ -86,9 +105,10 @@ public static partial class LcfSchema
                 continue;
             }
             if (line[0] == '=') continue;
-            if (kind == '%') continue;
             string[] part = line.Split('|');
+            var (label, label2003) = Versions(part[^1].TrimStart('+'));
             if (kind == '&') flags.Add((part[0], part[1] == "1"));
+            else if (kind == '%') choices.Add((int.Parse(part[0]), label, label2003));
             else
             {
                 var what = part[2] switch
@@ -103,7 +123,8 @@ public static partial class LcfSchema
                 {
                     Id = int.Parse(part[0]), Key = part[1], Kind = what, Of = part[3], Default = first,
                     Default2003 = !text && int.TryParse(part[5], out int b) ? b : first, DefaultText = text ? part[4] : "",
-                    CountId = int.TryParse(part[6], out int count) ? count : 0, Only2003 = part[7] == "1", Index = part[8], Label = part[9],
+                    CountId = int.TryParse(part[6], out int count) ? count : 0, Only2003 = part[7] == "1", Index = part[8], Label = label, Label2003 = label2003,
+                    Joined = part[9].StartsWith('+'),
                 });
             }
         }
@@ -161,9 +182,7 @@ public static class LcfValue
 
     public static void SetCommands(ChunkList c, FieldDef f, EventCommand[] commands)
     {
-        if (commands.Length == 0 || commands[^1].Code != Cmd.EmptyLine || commands[^1].Indent != 0)
-            commands = [.. commands, new EventCommand(Cmd.EmptyLine, 0, [], [])];
-        byte[] list = EventCommand.WriteList(commands);
+        byte[] list = EventCommand.WriteList(EventCommand.Ended(commands));
         if (f.CountId > 0) c.SetInt(f.CountId, list.Length);
         c.Set(f.Id, list);
     }

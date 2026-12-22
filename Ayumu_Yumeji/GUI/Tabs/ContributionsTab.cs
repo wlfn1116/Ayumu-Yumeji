@@ -16,13 +16,14 @@ internal sealed partial class ContributionsTab(Workspace work) : ITab
     private string _otherFolder = "", _problem = "";
     private readonly Background<List<(int Map, string What)>> _comparing = new();
     private Game? _comparingFor, _comparedIn;
+    private DeltaMetadata? _comparedOwn;
     private List<(int Map, string What)> _changes = [];
     private bool _compared;
     private int _import;
     private readonly List<string> _imported = [];
     private MapImport? _plan;
     private bool _openPlan;
-    private readonly MapCompare _compare = new(work);
+    private readonly ItemCompare _compare = new(work);
     private const string PlanPopup = "Import maps###import_maps";
 
     [JsonSerializable(typeof(Mode))]
@@ -56,6 +57,7 @@ internal sealed partial class ContributionsTab(Workspace work) : ITab
         }
         Reword(game);
         if (_compare.IsOpen && !ReferenceEquals(_comparedIn, game)) _compare.Close();
+        if (_compare.IsOpen && _comparedOwn != null && _described is { } now && !ReferenceEquals(_comparedOwn, now)) CompareOwn(game, now, null);
         if (_compare.IsOpen)
         {
             _compare.Draw();
@@ -81,7 +83,7 @@ internal sealed partial class ContributionsTab(Workspace work) : ITab
 
     private void Open(Game game, IReadOnlyList<Comparison> all, int at)
     {
-        _comparedIn = game;
+        (_comparedIn, _comparedOwn) = (game, null);
         _compare.Open(all, at);
     }
 
@@ -92,7 +94,7 @@ internal sealed partial class ContributionsTab(Workspace work) : ITab
     private static bool CompareButton(bool filled = false)
     {
         bool pressed = filled ? Theme.PrimaryButton(CompareLabel) : ImGui.Button(CompareLabel);
-        if (HelpHovered()) WrappedTooltip("Shows both versions of the map, with every change marked.");
+        if (HelpHovered()) WrappedTooltip("Shows both versions, with every change marked.");
         return pressed;
     }
 
@@ -162,7 +164,7 @@ internal sealed partial class ContributionsTab(Workspace work) : ITab
                 ImGui.TableNextColumn();
                 ImGui.PushID(i);
                 RowSelectable("##change", framed: true, overlap: true);
-                if (map > 0 && ((ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) || EnterOnItem()) && game.MapFiles.ContainsKey(map))
+                if (map > 0 && (RowDoubleClicked() || EnterOnItem()) && game.MapFiles.ContainsKey(map))
                     work.OpenMap(new MapTarget(map, -1, -1));
                 ImGui.SameLine(0, 0);
                 ImGui.AlignTextToFramePadding();
@@ -179,14 +181,14 @@ internal sealed partial class ContributionsTab(Workspace work) : ITab
         EndGrid();
         if (compared == 0) return;
         var maps = _changes.Select(change => change.Map).Where(InBoth).ToList();
-        Open(game, [.. maps.Select(map => new Comparison($"{map:0000} {work.MapName(game.Tree.Name(map))}", () => Between(game, other, map), game, other, null))], maps.IndexOf(compared));
+        Open(game, [.. maps.Select(map => new Comparison($"{map:0000} {work.MapName(game.Tree.Name(map))}", () => Read(() => MapMerge.Between(game, other, map)), game, other, null) { Counts = "difference" })], maps.IndexOf(compared));
 
         bool InBoth(int map) => map > 0 && game.MapFiles.ContainsKey(map) && other.MapFiles.ContainsKey(map);
     }
 
-    private static MapMerge? Between(Game game, Game other, int map)
+    private static ItemMerge? Read(Func<ItemMerge?> read)
     {
-        try { return MapMerge.Between(game, other, map); }
+        try { return read(); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or IndexOutOfRangeException or ArgumentException) { return null; }
     }
 

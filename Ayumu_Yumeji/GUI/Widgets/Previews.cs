@@ -77,15 +77,6 @@ internal sealed class Previews
         _kept.Clear(texture => texture?.Release());
     }
 
-    public static void DrawFitted(ImDrawListPtr dl, Texture texture, Vector2 at, Vector2 box)
-    {
-        float scale = MathF.Min(box.X / texture.Width, box.Y / texture.Height);
-        bool whole = scale >= 1f;
-        if (whole) scale = MathF.Min(MathF.Floor(scale), UI.PixelZoom(4f));
-        Vector2 size = new Vector2(texture.Width, texture.Height) * scale, min = at + (box - size) * 0.5f;
-        min = new Vector2(MathF.Round(min.X), MathF.Round(min.Y));
-        if (whole) Sampling.Pixel(dl);
-        dl.AddImage(texture.Ref, min, min + size);
-        if (whole) Sampling.Smooth(dl);
-    }
+    public static void DrawFitted(ImDrawListPtr dl, Texture texture, Vector2 at, Vector2 box) =>
+        GameArt.Fit(dl, GameArt.Frame(texture, GraphicKind.Whole), at - Vector2.One, box + new Vector2(2f), 4f);
 }

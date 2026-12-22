@@ -8,7 +8,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed class CurveEditor
 {
-    public static readonly string[] Names = ["Maximum HP", "Maximum MP", "Attack", "Defense", "Mind", "Agility"];
+    public static readonly string[] Names = CommandText.Parameters;
     private static readonly string[] Growths = ["Fast", "Standard", "Slow"];
 
     private static readonly uint[] Colors =
@@ -53,6 +53,9 @@ internal sealed class CurveEditor
         if (now != null) dl.AddText(Snap(min + new Vector2(Em(0.25f), Em(0.1f))), White, now);
         dl.AddOutline(min, max, GameArt.Edge);
     }
+
+    public static void Graph(ImDrawListPtr dl, short[] values, short[] beside, int stat, bool is2003, Vector2 at, Vector2 size) =>
+        Graph(dl, values, Math.Max(Scale(values, stat, is2003), Scale(beside, stat, is2003)), at, size, Colors[stat]);
 
     public short[]? Draw(uint record, short[] values, int levels, RuntimeLimits limits, bool is2003, float width, float height, int toLine = 2,
                          bool locked = false, int[]? now = null)

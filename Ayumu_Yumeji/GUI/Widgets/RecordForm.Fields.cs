@@ -236,7 +236,7 @@ internal sealed partial class RecordForm
         {
             ImGui.EndDisabled();
             ImGui.SameLine(0, style.ItemInnerSpacing.X);
-            PlayOrStop(Id("##play_", key), f.Of, name, sound, parts);
+            SoundButton.Draw(work, Id("##play_", key), f.Of, name, sound, _game!);
             return false;
         }
         bool changed = false;
@@ -256,7 +256,7 @@ internal sealed partial class RecordForm
             }
             ImGui.SameLine();
         }
-        PlayOrStop("##play", f.Of, name, sound, parts);
+        SoundButton.Draw(work, "##play", f.Of, name, sound, _game!);
         var files = Assets(f.Of);
         int current = name is "(OFF)" or "" ? 0 : files.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) + 1;
         int picked = NamePicker.Inside(files.Count + 1, i => i == 0 ? "(OFF)" : files[i - 1], current);
@@ -272,17 +272,6 @@ internal sealed partial class RecordForm
         Store(c, f.Id, sound);
         return Touched = true;
     }
-
-    private void PlayOrStop(string id, string folder, string name, ChunkList sound, StructDef parts)
-    {
-        bool playing = work.IsPlaying(folder, name);
-        if (!PlayButton(id, playing)) return;
-        if (playing) work.Player(folder).Stop();
-        else work.PlaySound(folder, name, Part(sound, parts, "volume", 100), Part(sound, parts, "tempo", 100), Part(sound, parts, "balance", 50));
-    }
-
-    private int Part(ChunkList sound, StructDef parts, string key, int fallback) =>
-        parts.Field(key) is { } part ? LcfValue.Int(sound, part, _is2003) : fallback;
 
     public bool RankList(StructDef def, ChunkList c, string key, float height)
     {
@@ -304,7 +293,7 @@ internal sealed partial class RecordForm
                 (change, to) = (i, (rank + (ImGui.GetIO().KeyShift && EnterKey() ? 4 : 1)) % 5);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) (change, to) = (i, (rank + 4) % 5);
             ImGui.SameLine(left + column * width);
-            ColoredText(rank == 2 ? Gray : Theme.AccentActive, Ranks[rank]);
+            ColoredText(rank == 2 ? Gray : Theme.AccentActive, RecordFields.Ranks[rank]);
             ImGui.SameLine(left + column * width + letter);
             TextFitted(source.Named(i + 1));
             ImGui.PopID();

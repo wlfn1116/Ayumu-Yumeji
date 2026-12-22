@@ -459,11 +459,7 @@ internal sealed partial class CommandListView
             bool ask = ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
             int index = _editArgs[def.TextIndex];
             if (_editText.Length > 0 && work.Previews.Get(game, folder, _editText) is { } sheet)
-            {
-                var dl = ImGui.GetWindowDrawList();
-                if (face) GameArt.Face(dl, sheet, index, at + Vector2.One, size - new Vector2(2f));
-                else GameArt.Walking(dl, sheet, index, at + Vector2.One, size - new Vector2(2f), ImGui.GetTime());
-            }
+                GameArt.Fit(ImGui.GetWindowDrawList(), GameArt.Frame(sheet, face ? GraphicKind.Face : GraphicKind.Character, index, ImGui.GetTime()), at + Vector2.One, size - new Vector2(2f));
             ImGui.SameLine(0, inner);
             ImGui.BeginGroup();
             ImGui.AlignTextToFramePadding();
@@ -493,12 +489,9 @@ internal sealed partial class CommandListView
                 _editText = audio && file.Length == 0 ? "(OFF)" : file;
             if (!audio) return;
             ImGui.SameLine(0, inner);
-            bool playing = work.IsPlaying(folder, _editText);
-            if (!PlayButton("##play", playing)) return;
             int at = _editCode switch { Cmd.PlayBgm => 1, Cmd.SystemBgm => 2, Cmd.SystemSe => 1, Cmd.AddMoveRoute => 2, _ => 0 };
             int Number(int index, int fallback) => index < _editArgs.Count ? _editArgs[index] : fallback;
-            if (playing) work.Player(folder).Stop();
-            else work.PlaySound(folder, _editText, Number(at, 100), Number(at + 1, 100), Number(at + 2, 50));
+            SoundButton.Draw(work, "##play", folder, _editText, Number(at, 100), Number(at + 1, 100), Number(at + 2, 50));
         }
         else
         {

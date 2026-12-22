@@ -54,6 +54,9 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
         return commands;
     }
 
+    public static EventCommand[] Ended(EventCommand[] commands) =>
+        commands is [.., { Code: Cmd.EmptyLine, Indent: 0 }] ? commands : [.. commands, new EventCommand(Cmd.EmptyLine, 0, [], [])];
+
     public static byte[] WriteList(IEnumerable<EventCommand> commands)
     {
         using var ms = new MemoryStream();

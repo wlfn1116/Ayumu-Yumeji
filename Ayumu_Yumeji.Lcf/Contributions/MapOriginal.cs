@@ -91,6 +91,12 @@ internal sealed class MapOriginal
         return print;
     }
 
+    public string Plain => DeltaFolder.Hash(
+    [
+        .. LcfIO.StructBytes(Shape.Raw.Except(NotSettings)), .. LcfIO.NumberBytes<ushort>([(ushort)Shape.Width, (ushort)Shape.Height, .. Shape.Lower, .. Shape.Upper]),
+        .. Encoding.UTF8.GetBytes(string.Join('\n', Ids.Distinct().Order().Select(Print).OfType<EventPrint>().Select(ev => $"{ev.Id} {ev.X} {ev.Y} {ev.Rest} {string.Join(' ', ev.Pages)} {ev.Name}"))),
+    ]);
+
     public static ushort[] Against(Map map, int width, int height, ushort[] tiles)
     {
         ushort[] mixed = [.. tiles];

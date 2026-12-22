@@ -4,7 +4,7 @@ internal enum ArrivalChange { Moves, Tiles }
 
 internal sealed class Arrivals
 {
-    private const int Hero = 10001, Moves = 1, Tiles = 2, Teleports = 4, Autorun = 3, Parallel = 4;
+    private const int Hero = 10001, Moves = 1, Tiles = 2, Teleports = 4;
 
     private readonly IReadOnlyDictionary<int, CommonEvent> _commons;
     private readonly CommonEffects _effects;
@@ -16,7 +16,7 @@ internal sealed class Arrivals
         _commons = game.Database.CommonEvents;
         _effects = new CommonEffects(_commons, Effect);
         foreach (var (id, common) in _commons)
-            if (common.Trigger is Autorun or Parallel && _effects.Find(common.Commands) is { } found)
+            if (common.Trigger is EventPage.Autorun or EventPage.Parallel && _effects.Find(common.Commands) is { } found)
             {
                 _everywhere = (id, found.Flags);
                 break;
@@ -114,7 +114,7 @@ internal sealed class Arrivals
         {
             bool there = (ev.X, ev.Y) == (link.ToX, link.ToY);
             foreach (var page in ev.Pages)
-                if ((there || page.Trigger >= Autorun) && !(map.Id == link.FromMap && ev.Id == link.Event && page.Number == link.Page) &&
+                if ((there || page.Trigger >= EventPage.Autorun) && !(map.Id == link.FromMap && ev.Id == link.Event && page.Number == link.Page) &&
                     _effects.Find(page.Commands) is { } found)
                     return (ev.Id, found.Flags, found.Common);
         }

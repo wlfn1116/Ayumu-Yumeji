@@ -13,6 +13,12 @@ internal sealed class ButtonStrip
 
     public int RightClicked { get; private set; } = -1;
 
+    public static float Width(IReadOnlyList<string> labels)
+    {
+        var style = ImGui.GetStyle();
+        return labels.Sum(label => TextWidth(label) + style.FramePadding.X * 2f) + style.ItemInnerSpacing.X * (labels.Count - 1);
+    }
+
     public int Draw(string id, IReadOnlyList<string> labels, int selected, float width, Func<int, Vector4?>? color = null)
     {
         RightClicked = -1;
@@ -21,9 +27,7 @@ internal sealed class ButtonStrip
         int count = labels.Count, clicked = -1;
         if (count == 0) return -1;
 
-        float all = gap * (count - 1);
-        for (int i = 0; i < count; i++) all += TextWidth(labels[i]) + pad;
-        bool arrows = all > width;
+        bool arrows = Width(labels) > width;
         float arrow = ImGui.GetFontSize();
         float room = arrows ? width - (arrow + gap) * 2f : width;
 

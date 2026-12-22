@@ -8,18 +8,15 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private static readonly string[] ItemUsers = ["Actors", "Class"];
-    private static readonly string[] ItemTypes =
-        ["Normal goods", "Weapon", "Shield", "Body", "Head", "Accessory", "Medicine", "Book", "Seed", "Special", "Switch"];
+    private static readonly string[] ItemUsers = LcfSchema.Choices("System_EquipmentSetting");
+    private static readonly string[] ItemTypes = LcfSchema.Choices("Item_Type");
     private static readonly string[] ItemUses = ["No limit", "1 (default)", .. Enumerable.Range(2, PlayerLimits.MostByte - 1).Select(uses => uses.ToString())];
-    private static readonly string[] ItemHands = ["One-handed", "Two-handed"];
-    private static readonly string[] ItemScopes = ["One ally", "All allies"];
-    private static readonly string[] ItemMessages = ["Default item message", "Activated skill message"];
-    private static readonly string[] ItemMessages2003 = ["Same as normal items", "Based on activated skill settings"];
-    private static readonly string[] ItemStateEffects = ["Inflict", "Remove"];
+    private static readonly string[] ItemHands = LcfSchema.Choices("Item_Hands");
+    private static readonly string[] ItemScopes = LcfSchema.Choices("Item_Scope");
+    private static readonly string[] ItemMessages = LcfSchema.Choices("Item_Message");
+    private static readonly string[] ItemMessages2003 = LcfSchema.Choices("Item_Message", is2003: true);
     private static readonly string[] ItemModifiers = ["Attack", "Defense", "Mind", "Agility"];
     private static readonly string[] ItemModifierKeys = ["atk_points1", "def_points1", "spi_points1", "agi_points1"];
-    private static readonly string[] ItemSeedModifiers = ["Maximum HP", "Maximum MP", "Attack", "Defense", "Mind", "Agility"];
     private static readonly string[] ItemSeedKeys = ["max_hp_points", "max_sp_points", "atk_points2", "def_points2", "spi_points2", "agi_points2"];
     private static readonly float[] ItemColumns = [137f, 107f, 87f, 145f, 145f];
 
@@ -203,7 +200,7 @@ internal sealed partial class DatabaseTab
         DrawItemTop(item, uses: true);
         DrawItemDescription(item, 5);
         Box("Parameter modifiers", 0, 2, 5);
-        DrawItemModifiers(item, ItemSeedModifiers, ItemSeedKeys, 6);
+        DrawItemModifiers(item, CurveEditor.Names, ItemSeedKeys, 6);
         EndBox();
         DrawItemUsers(db, item, 0, 3);
         UsesBox(game, 1, 3, 4);
@@ -297,7 +294,7 @@ internal sealed partial class DatabaseTab
         item.Checks("attribute_set", Rest(Em(3f)));
         EndBox();
         Box(_form.Is2003 ? "States" : "Inflict state", 3, line, 2);
-        if (_form.Is2003) item.Radios("reverse_state_effect", ItemStateEffects);
+        if (_form.Is2003) item.Radios("reverse_state_effect", SkillStateEffects);
         item.Checks("state_set", Rest(Em(3f), 1));
         Labelled("State rate");
         ItemPercent(item, "state_chance");

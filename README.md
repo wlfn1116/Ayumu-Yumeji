@@ -60,15 +60,18 @@ The Collaboration tab lets several people change one game at the same time and m
 What else it does:
 
 - A patch holds only the files that differ from the game's, so it can also be pasted over the game and played without Ayumu Yumeji
+- The tab lists everything your own patch changes so far, with the old and new values, and can compare each change with the original game
 - Each contributor can have their own range of switches and variables, which merges keep to, and the tab warns you when you use numbers outside yours
 - Patches made in other ways and whole copies of the game can be merged too, so not everyone has to use Ayumu Yumeji; with the original game picked as the Base game, the tab can tell which side changed what
 - If the game already uses the number of a new map, switch, variable, item, actor or common event, the new one gets a free number and everything in the patch that uses it is changed to match
 - Compares both versions of a map, with added events in green, removed ones in red, moved ones joined to where they were, changed tiles outlined, and each event's pages and commands side by side
 - Each change on a map can be accepted or rejected on its own, and the map is shown as it will be after the merge
-- If both sides changed an event, you can keep one version, combine both changes, pick page by page, or keep both as separate events
+- If both sides changed an event, you can keep one version, combine both changes, pick page by page or command by command, or keep both as separate events
+- Database records and common events can be combined the same way, so if one person changed an item's description and another its price, the item can get both
+- Both versions of a changed picture can be opened side by side, zoomed and copied
 - On a map with hundreds of changes, the list can show only what is still to choose, one side's changes, what you rejected before, changes with warnings, or accepted ones, and what it shows can be accepted or rejected at once
 - Until you merge, every choice can be undone
-- Warns about what a merge would break, such as an event that calls one that is gone
+- Warns about what a merge would break, such as an event that calls one that is gone, or two combined changes that set the same switch
 - Merging a newer version of a patch brings only what has changed since, and what you rejected stays out unless it has changed too
 - Maps can also be imported from another copy of the game as new maps, with the files they need
 - The files a merge replaces are kept as backups

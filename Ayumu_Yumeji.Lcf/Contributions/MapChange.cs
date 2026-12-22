@@ -1,62 +1,16 @@
 namespace Ayumu_Yumeji.Lcf;
 
-public enum MapSide { Here, Delta, Both, Unknown }
-
-public enum MapPick { None, Here, Delta, Both, Parts }
-
 public enum EventDeed { Added, Removed, Moved, Changed, MovedAndChanged }
 
 public enum MapField { Size, Tileset, ScrollType, Parallax, ParallaxAcross, ParallaxDown, Dungeon, Other }
 
-public enum MapStanding { None, Open, Rejected, LeftBefore, Accepted, Combined }
-
-public readonly record struct MapChoice(MapPick Pick, bool?[] Parts)
-{
-    internal bool Same(MapChoice other) => Pick == other.Pick && Parts.SequenceEqual(other.Parts);
-}
-
-public abstract class MapChange(MapSide side, bool conflict, string why)
-{
-    public MapSide Side { get; } = side;
-    public bool Conflict { get; } = conflict;
-    public string Why { get; } = why;
-    public MapPick Pick { get; private protected set; } = conflict ? MapPick.None : side == MapSide.Here ? MapPick.Here : MapPick.Delta;
-    public bool Open => Pick == MapPick.None;
-    public bool LeftBefore { get; private set; }
-    public bool AsksAgain { get; init; }
-    public virtual (int X, int Y)? Square => null;
-    internal abstract string Key { get; }
-    internal virtual string Trace => Key;
-    internal virtual IEnumerable<string> Marks => [Key];
-
-    public virtual bool Offers(MapPick pick) => pick is MapPick.Here or MapPick.Delta;
-
-    internal virtual void Take(MapPick pick) => Pick = pick;
-
-    internal virtual bool Like(MapChange other) => (Trace, Side, Conflict, Square) == (other.Trace, other.Side, other.Conflict, other.Square);
-
-    public MapStanding Standing => Pick switch
-    {
-        MapPick.None => MapStanding.Open,
-        MapPick.Here => LeftBefore ? MapStanding.LeftBefore : MapStanding.Rejected,
-        MapPick.Delta => MapStanding.Accepted,
-        _ => MapStanding.Combined,
-    };
-
-    internal virtual MapChoice Choice => new(Pick, []);
-
-    internal virtual void Restore(MapChoice choice) => Pick = choice.Pick;
-
-    internal void LeaveOut() => (LeftBefore, Pick) = (true, MapPick.Here);
-}
-
-public sealed class MapSettingChange(MapField field, MapSide side, bool conflict, string why) : MapChange(side, conflict, why)
+public sealed class MapSettingChange(MapField field, MergeSide side, bool conflict, string why) : MergeChange(side, conflict, why)
 {
     public MapField Field { get; } = field;
     internal override string Key => Field.ToString();
 }
 
-public sealed class MapTileChange(IReadOnlyList<(int X, int Y)> squares, MapSide side, bool conflict, string why) : MapChange(side, conflict, why)
+public sealed class MapTileChange(IReadOnlyList<(int X, int Y)> squares, MergeSide side, bool conflict, string why) : MergeChange(side, conflict, why)
 {
     public IReadOnlyList<(int X, int Y)> Squares { get; } = squares;
     public override (int X, int Y)? Square => Squares[0];
@@ -78,22 +32,20 @@ public sealed class MapTileChange(IReadOnlyList<(int X, int Y)> squares, MapSide
         }
     }
 
-    internal override bool Like(MapChange other) => base.Like(other) && other is MapTileChange same && same.Squares.SequenceEqual(Squares);
+    internal override bool Like(MergeChange other) => base.Like(other) && other is MapTileChange same && same.Squares.SequenceEqual(Squares);
 }
 
-public sealed class MapEventChange : MapChange
+internal sealed record EventSides(EventPrint? Was, MapEvent? Original, MapEvent? Made);
+
+public sealed class MapEventChange : MergeChange
 {
-    public const int Place = 0, Name = 1, FirstPage = 2;
+    public const string Place = "place", Name = "name", Rest = "rest";
 
-    private readonly bool[] _differ;
-    private readonly bool?[] _own;
-    private bool?[] _parts;
+    private readonly EventSides _sides;
+    private PageMerge? _pages;
 
-    internal MapEventChange(MapEvent? here, MapEvent? there, MapSide side, bool conflict, string why, bool[]? differ = null, bool?[]? own = null) : base(side, conflict, why)
-    {
-        (Here, There, _differ, _own) = (here, there, differ ?? [], own ?? []);
-        _parts = new bool?[_own.Length];
-    }
+    internal MapEventChange(MapEvent? here, MapEvent? there, EventSides sides, MergeSide side, bool conflict, string why) : base(side, conflict, why) =>
+        (Here, There, _sides) = (here, there, sides);
 
     public MapEvent? Here { get; }
     public MapEvent? There { get; }
@@ -102,68 +54,38 @@ public sealed class MapEventChange : MapChange
     public int CopyId { get; internal set; }
     public EventDeed? ByHere { get; init; }
     public EventDeed? ByDelta { get; init; }
-    public (int X, int Y)? Was { get; init; }
-    public MapEvent? Original { get; init; }
+    public (int X, int Y)? Was => _sides.Was is { } was ? (was.X, was.Y) : null;
+    public MapEvent? Original => _sides.Original;
     internal int ThereId { get; init; }
     internal override string Key => $"event {Id}";
-    internal override string Trace => Side == MapSide.Here ? Key : $"delta's event {DeltaId}";
+    internal override string Trace => There == null ? Key : $"delta's event {DeltaId}";
     internal override IEnumerable<string> Marks => [Here == null && ByDelta == EventDeed.Added ? $"added {Id}" : Key];
+    internal override bool Verbatim => Id == ThereId;
 
     public override (int X, int Y)? Square => (There ?? Here) is { } ev ? (ev.X, ev.Y) : null;
 
-    public EventDeed Deed => (Side == MapSide.Here ? ByHere : ByDelta) ?? EventDeed.Changed;
+    public EventDeed Deed => (Side == MergeSide.Here ? ByHere : ByDelta) ?? EventDeed.Changed;
 
-    public bool ByPart => _differ.Count(differs => differs) > 1;
+    public MergePart? Part(string key) => Parts.FirstOrDefault(part => part.Key == key);
 
-    public bool Combines => Side == MapSide.Both && ByPart && !Own().Contains(null);
+    public override bool Offers(MergePick pick) => pick == MergePick.Both ? Conflict && CopyId > 0 && !Combines : base.Offers(pick);
 
-    public bool Mixed => Pick == MapPick.Parts && _own.Where((own, part) => _differ[part] && own != _parts[part]).Any();
+    public PageMerge Pages => _pages ??= Here != null && There != null
+        ? new PageMerge(_sides.Original?.Pages.ConvertAll(PageSide.Of) ?? _sides.Was?.Pages.ConvertAll(PageSide.Known), Here.Pages.ConvertAll(PageSide.Of), There.Pages.ConvertAll(PageSide.Of),
+                        (_sides.Made ?? There).Pages.ConvertAll(PageSide.Of))
+        : new PageMerge(null, Here?.Pages.ConvertAll(PageSide.Of) ?? [], There?.Pages.ConvertAll(PageSide.Of) ?? [], []);
 
-    public bool Differs(int part) => part < _differ.Length && _differ[part];
-
-    public bool? ChangedByDelta(int part) => part < _own.Length ? _own[part] : null;
-
-    public bool? FromDelta(int part) => Pick switch { MapPick.Here => false, MapPick.Delta => true, _ => _parts[part] };
-
-    public override bool Offers(MapPick pick) => pick switch
+    private protected override IEnumerable<MergePart> Cut()
     {
-        MapPick.Both => Conflict && CopyId > 0 && !Combines,
-        MapPick.Parts => Combines,
-        _ => base.Offers(pick),
-    };
-
-    private IEnumerable<bool?> Own() => _own.Where((_, part) => _differ[part]);
-
-    internal override void Take(MapPick pick)
-    {
-        base.Take(pick);
-        _parts = pick == MapPick.Parts ? [.. _own] : new bool?[_own.Length];
+        if (Here == null || There == null) return [];
+        var (was, here, there, made) = (_sides.Was, EventPrint.Of(Here), EventPrint.Of(There), EventPrint.Of(_sides.Made ?? There));
+        var facts = new (string Key, Func<EventPrint, object?> Of)[] { (Place, print => (print.X, print.Y)), (Name, print => print.Name), (Rest, print => print.Rest) }
+            .Where(fact => !Equals(fact.Of(here), fact.Of(there)))
+            .Select(fact => (fact.Key, Side: was == null ? MergeSide.Unknown : MergePart.SideOf(!Equals(fact.Of(was), fact.Of(here)), !Equals(fact.Of(was), fact.Of(made)))));
+        return [.. facts.Where(fact => fact.Side != null).Select(fact => new MergePart(fact.Key, fact.Side!.Value)), .. Pages.Slots.SelectMany(slot => slot.Parts)];
     }
 
-    internal void Set(int part, bool delta)
-    {
-        bool first = Pick == MapPick.Both || Pick == MapPick.None && Array.TrueForAll(_parts, chosen => chosen == null);
-        _parts = [.. _parts.Select((_, at) => at == part ? delta : first ? _own[at] : FromDelta(at))];
-        Settle();
-    }
-
-    private void Settle()
-    {
-        var chosen = _parts.Where((_, part) => _differ[part]).Distinct().ToList();
-        Pick = chosen.Contains(null) ? MapPick.None : chosen is [{ } one] ? one ? MapPick.Delta : MapPick.Here : MapPick.Parts;
-    }
-
-    internal override bool Like(MapChange other) =>
-        base.Like(other) && other is MapEventChange same && (same.ByHere, same.ByDelta) == (ByHere, ByDelta) &&
-        same._differ.SequenceEqual(_differ) && same._own.SequenceEqual(_own);
-
-    internal override MapChoice Choice => new(Pick, _parts);
-
-    internal override void Restore(MapChoice choice)
-    {
-        base.Restore(choice);
-        if (choice.Parts.Length == _parts.Length) _parts = choice.Parts;
-    }
+    internal override bool Like(MergeChange other) => base.Like(other) && other is MapEventChange same && (same.ByHere, same.ByDelta) == (ByHere, ByDelta);
 
     public static string Did(EventDeed deed) => deed switch
     {
@@ -174,5 +96,3 @@ public sealed class MapEventChange : MapChange
         _ => "changed",
     };
 }
-
-public readonly record struct MapProblem(string Text, params int[] Events);

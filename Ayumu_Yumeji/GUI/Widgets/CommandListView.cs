@@ -32,13 +32,33 @@ internal sealed partial class CommandListView
 
     public bool Leads { get; init; } = true;
 
-    private int[]? _aligned;
-    private LineMark[] _marks = [];
-    private string[] _unsaid = [];
-    private ListPair? _pair;
+    private AlignedRows? _aligned;
 
-    public void Align(ListPair? pair, int[]? lines = null, LineMark[]? marks = null, string[]? unsaid = null) =>
-        (_pair, _aligned, _marks, _unsaid) = (pair, lines, marks ?? [], unsaid ?? []);
+    public void Align(AlignedRows? rows) => _aligned = rows;
+
+    public int Line => _cursorLine;
+
+    public bool Focused => _focusedFrame >= ImGui.GetFrameCount() - 1;
+
+    public void Focus(int line)
+    {
+        Choose(line);
+        _takeKeys = true;
+    }
+
+    public void FocusBeside(CommandListView other)
+    {
+        if (_aligned == null || other._aligned == null || Array.IndexOf(other._aligned.Lines, other.Line) is not (>= 0 and var row)) return;
+        int line = _aligned.Lines.Index().Where(near => near.Item >= 0).OrderBy(near => Math.Abs(near.Index - row)).Select(near => near.Item).DefaultIfEmpty(-1).First();
+        if (line >= 0) Focus(line);
+    }
+
+    public void Deselect()
+    {
+        _picked = _anchor = _cursorLine = -1;
+        _chosen.Clear();
+        _litStale = true;
+    }
 
     private static Vector4 Color(LineMark mark) => mark switch { LineMark.Added => Theme.Added, LineMark.Removed => Theme.Removed, _ => Theme.Changed };
 
@@ -190,7 +210,7 @@ internal sealed partial class CommandListView
     };
 
     private const double WarnedSeconds = 4;
-    private const float WarnedRowAlpha = 0.14f, MarkedRowAlpha = 0.16f;
+    private const float WarnedRowAlpha = 0.14f, MarkedRowAlpha = 0.16f, UnusedRowAlpha = 0.07f;
 
     private static Vector4 Warned(Vector4 yellow, Vector4 red) =>
         Vector4.Lerp(yellow, red, 0.5f - 0.5f * MathF.Cos((float)(ImGui.GetTime() % WarnedSeconds / WarnedSeconds * Math.Tau)));
@@ -232,7 +252,7 @@ internal sealed partial class CommandListView
             return;
         }
         const ImGuiWindowFlags paired = ImGuiWindowFlags.AlwaysHorizontalScrollbar | ImGuiWindowFlags.AlwaysVerticalScrollbar;
-        ImGui.BeginChild(id, new Vector2(0, height), ImGuiChildFlags.Borders, ImGuiWindowFlags.HorizontalScrollbar | (_pair != null ? paired : ImGuiWindowFlags.None));
+        ImGui.BeginChild(id, new Vector2(0, height), ImGuiChildFlags.Borders, ImGuiWindowFlags.HorizontalScrollbar | (_aligned != null ? paired : ImGuiWindowFlags.None));
         if (_commands.Length == 0) ColoredText(Gray, "No commands.");
         float indent = ImGui.CalcTextSize("  ").X;
         float rowHeight = ImGui.GetTextLineHeightWithSpacing();
@@ -260,26 +280,28 @@ internal sealed partial class CommandListView
         uint frame = ImGui.GetColorU32(ImGuiCol.HeaderActive);
         uint warnedRow = ImGui.GetColorU32(Warned(Rgb(255, 226, 60), Rgb(255, 105, 90)) with { W = WarnedRowAlpha });
         var warnedText = Warned(Rgb(250, 226, 110), Rgb(246, 150, 140));
+        Vector2 origin = ImGui.GetCursorScreenPos();
         var clipper = ImGui.ImGuiListClipper();
-        clipper.Begin(_aligned?.Length ?? _commands.Length, rowHeight);
-        if (take && _picked >= 0 && _picked < _commands.Length) clipper.IncludeItemByIndex(_aligned == null ? _picked : Array.IndexOf(_aligned, _picked));
+        clipper.Begin(_aligned?.Lines.Length ?? _commands.Length, rowHeight);
+        if (take && _picked >= 0 && _picked < _commands.Length) clipper.IncludeItemByIndex(_aligned == null ? _picked : Array.IndexOf(_aligned.Lines, _picked));
         while (clipper.Step())
             for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
             {
-                int i = _aligned?[row] ?? row;
+                int i = _aligned?.Lines[row] ?? row;
                 if (i < 0)
                 {
-                    NoLine();
+                    NoLine(row);
                     continue;
                 }
                 var c = _commands[i];
-                var mark = _aligned == null ? LineMark.None : _marks[row];
+                var mark = _aligned?.Marks[row] ?? LineMark.None;
+                bool unused = _aligned?.Unused(row) == true;
                 ImGui.PushID(i);
                 bool lit = _lit[i], selected = lit || (i == _picked && _chosen.Count == 0), warned = _warnings[i] != null && !selected;
                 bool pressed = ImGui.Selectable("##line", selected, ImGuiSelectableFlags.AllowOverlap | ImGuiSelectableFlags.AllowDoubleClick);
                 if ((warned || i == _mark || mark != LineMark.None && !selected) && !ImGui.IsItemHovered())
                     ImGui.GetWindowDrawList().AddRectFilled(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(),
-                        warned ? warnedRow : i == _mark ? frame : ImGui.GetColorU32(Color(mark) with { W = MarkedRowAlpha }));
+                        warned ? warnedRow : i == _mark ? frame : ImGui.GetColorU32(Color(mark) with { W = unused ? UnusedRowAlpha : MarkedRowAlpha }));
                 if (i == _picked && !lit && _chosen.Count > 0) ImGui.GetWindowDrawList().AddOutline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), frame);
                 if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
                 {
@@ -301,7 +323,8 @@ internal sealed partial class CommandListView
                 if (take && i == _picked)
                 {
                     _cursorLine = i;
-                    ImGuiP.FocusItem();
+                    if (_aligned != null) FocusRow();
+                    else ImGuiP.FocusItem();
                 }
                 else if (ImGui.IsItemFocused() && _cursorLine != i)
                 {
@@ -326,6 +349,7 @@ internal sealed partial class CommandListView
                     else if (Follows(c) && !editable && HelpHovered()) ImGui.SetTooltip("Double-click or press Enter to follow.");
                 }
                 ImGui.SameLine(0, 0);
+                _aligned?.Beside?.Invoke(row, pressed && !io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.Space, false));
                 float start = ImGui.GetCursorPosX();
                 ImGui.SetCursorPosX(start + numberWidth - ImGui.CalcTextSize(_numbers[i]).X);
                 ColoredText(PrefixGray, _numbers[i]);
@@ -335,19 +359,20 @@ internal sealed partial class CommandListView
                 if (editable && c.Code is Cmd.EmptyLine or Cmd.End) ColoredText(PrefixGray, "@>");
                 else
                 {
-                    var color = _warnings[i] != null ? warnedText : _unrun[i] != null ? Theme.Beyond : Color(_kinds[i]);
+                    var color = unused ? PrefixGray : _warnings[i] != null ? warnedText : _unrun[i] != null ? Theme.Beyond : Color(_kinds[i]);
                     ColoredText(color, _lines[i]);
-                    if (_aligned != null && _unsaid[row].Length > 0)
+                    if (_aligned?.Unsaid[row] is { Length: > 0 } unsaid)
                     {
                         ImGui.SameLine(0, 0);
-                        ColoredText(color, _unsaid[row]);
+                        ColoredText(color, unsaid);
                     }
                 }
                 ImGui.PopID();
             }
         clipper.End();
         clipper.Destroy();
-        _pair?.Scroll(this, rowHeight);
+        _aligned?.Over?.Invoke(origin, rowHeight);
+        _aligned?.Pair.Scroll(this, rowHeight);
 
         int now = ImGui.GetFrameCount();
         if (ImGui.IsWindowFocused() && !io.WantTextInput)
@@ -368,12 +393,13 @@ internal sealed partial class CommandListView
         ImGui.EndChild();
     }
 
-    private static void NoLine()
+    private void NoLine(int row)
     {
         Vector2 at = ImGui.GetCursorScreenPos();
         float left = ImGui.GetWindowPos().X, gap = ImGui.GetStyle().ItemSpacing.Y;
         ImGui.GetWindowDrawList().AddRectFilled(new Vector2(left, at.Y - MathF.Floor(gap * 0.5f)),
             new Vector2(left + ImGui.GetWindowWidth(), at.Y + ImGui.GetTextLineHeight() + MathF.Ceiling(gap * 0.5f)), Rgba(0, 0, 0, 70));
+        _aligned!.Beside?.Invoke(row, false);
         ImGui.Dummy(new Vector2(0f, ImGui.GetTextLineHeight()));
     }
 

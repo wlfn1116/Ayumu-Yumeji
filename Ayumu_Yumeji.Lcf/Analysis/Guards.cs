@@ -61,6 +61,26 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
 
     private static Need Expressed(ManiacExpression.Condition part) => part.Classic ?? new Need(NeedKind.Expression, 0, 0, 0, part);
 
+    public bool Implies(Need other)
+    {
+        if (Kind != other.Kind || Id != other.Id) return false;
+        if (Kind != NeedKind.Variable) return Kind != NeedKind.Expression && (Op, Value) == (other.Op, other.Value);
+        if (Op == 5) return (Op, Value) == (other.Op, other.Value);
+        var (least, most) = Span(Op, Value);
+        if (other.Op == 5) return other.Value < least || other.Value > most;
+        var (from, to) = Span(other.Op, other.Value);
+        return from <= least && most <= to;
+    }
+
+    private static (long Least, long Most) Span(byte op, long value) => op switch
+    {
+        0 => (value, value),
+        2 => (long.MinValue, value),
+        3 => (value + 1, long.MaxValue),
+        4 => (long.MinValue, value - 1),
+        _ => (value, long.MaxValue),
+    };
+
     internal static string Named(Translation? translation, string kind, int id, string name)
     {
         string shown = translation?.Term(name) ?? name;

@@ -7,7 +7,7 @@ public readonly record struct PageCondition(int Flags, int SwitchA, int SwitchB,
                                             int Actor, int Timer, int Timer2, int Operator)
 {
     public const int UsesSwitchA = 1, UsesSwitchB = 2, UsesVariable = 4, UsesItem = 8, UsesActor = 16,
-                     UsesTimer = 32, UsesTimer2 = 64;
+                     UsesTimer = 32, UsesTimer2 = 64, All = 127;
 
     public static PageCondition None => new(0, 1, 1, 1, 0, 1, 1, 0, 0, 1);
 
@@ -79,6 +79,7 @@ public sealed class EventPage
     public bool UsesTile => CharSet.Length == 0;
 
     public static readonly string[] TriggerNames = ["Action button", "Player touch", "Event touch", "Autorun", "Parallel process"];
+    internal const int Autorun = 3, Parallel = 4;
     public static readonly string[] LayerNames = ["Below characters", "Same as characters", "Above characters"];
     public static readonly string[] MoveTypeNames = ["Fixed", "Random", "Vertical", "Horizontal", "Approach player", "Away from player", "Custom"];
     public static readonly string[] AnimationNames =
@@ -124,16 +125,28 @@ public sealed class EventPage
         foreach (int value in (ReadOnlySpan<int>)
                  [CharIndex, Direction, Pattern, Translucent ? 1 : 0, MoveType, MoveFrequency, Trigger, Layer, NoOverlap ? 1 : 0, AnimationType, MoveSpeed])
             Number(value);
-        if (MoveType == CustomRoute)
-        {
-            var route = MoveRoute.Read(Raw.Get(RouteField), Encoding.Latin1);
-            Number((route.Repeats ? 1 : 0) | (route.Skips ? 2 : 0));
-            Bytes(MoveRoute.StepBytes(route.Steps, Encoding.Latin1));
-        }
+        if (MoveType == CustomRoute) ms.Write(RouteContents());
         Bytes(EventCommand.WriteList(Commands is [.. var lines, { Code: Cmd.EmptyLine, Indent: 0 }] ? lines : Commands));
-        ms.Write(LcfIO.StructBytes(Raw.Except(Fields)));
+        ms.Write(LcfIO.StructBytes(Rest));
         return ms.ToArray();
     }
+
+    internal byte[] RouteContents()
+    {
+        var route = MoveRoute.Read(Raw.Get(RouteField), Encoding.Latin1);
+        byte[] steps = MoveRoute.StepBytes(route.Steps, Encoding.Latin1);
+        return [.. Ber.Bytes((route.Repeats ? 1 : 0) | (route.Skips ? 2 : 0)), .. Ber.Bytes(steps.Length), .. steps];
+    }
+
+    internal ChunkList Rest => Raw.Except(Fields);
+
+    internal void TakeRoute(EventPage from)
+    {
+        Raw.Drop(RouteField);
+        if (from.Raw.Get(RouteField) is { } route) Raw.Set(RouteField, route);
+    }
+
+    internal void TakeRest(EventPage from) => Raw.Replace(Fields, from.Raw);
 }
 
 public sealed class MapEvent
@@ -164,6 +177,8 @@ public sealed class MapEvent
     internal ChunkList Rest => Raw.Except(Fields);
 
     internal bool SameRest(MapEvent other) => Rest.Same(other.Rest);
+
+    internal void TakeRest(MapEvent from) => Raw.Replace(Fields, from.Raw);
 
     public bool Same(MapEvent other)
     {
@@ -532,8 +547,7 @@ public sealed class Map
 
     internal void SetRaw(int[] except, ChunkList from)
     {
-        Raw.RemoveAll(chunk => Array.IndexOf(except, chunk.Id) < 0);
-        foreach (var chunk in from.Except(except)) Raw.Set(chunk.Id, chunk.Data);
+        Raw.Replace(except, from);
         Dirty = true;
     }
 
@@ -613,10 +627,8 @@ public sealed class Map
         Put(raw, 0x24, page.AnimationType, 0);
         Put(raw, 0x25, page.MoveSpeed, 3);
         if (!raw.Has(EventPage.RouteField)) raw.Set(EventPage.RouteField, [0x0C, 0x00, 0x00]);
-        var commands = page.Commands;
-        if (commands.Length == 0 || commands[^1].Code != Cmd.EmptyLine || commands[^1].Indent != 0)
-            page.Commands = commands = [.. commands, new EventCommand(Cmd.EmptyLine, 0, [], [])];
-        byte[] list = EventCommand.WriteList(commands);
+        page.Commands = EventCommand.Ended(page.Commands);
+        byte[] list = EventCommand.WriteList(page.Commands);
         raw.SetInt(0x33, list.Length);
         raw.Set(0x34, list);
         return raw;

@@ -3,8 +3,6 @@ using Hexa.NET.ImGui;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal enum LineMark { None, Added, Removed, Changed }
-
 internal sealed class ListPair
 {
     private readonly Dictionary<object, Vector2> _given = [];

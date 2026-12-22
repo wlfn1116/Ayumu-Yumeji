@@ -8,8 +8,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private static readonly string[] ElementTypes = ["Physical", "Magical"];
-    private static readonly string[] ElementRanks = ["A", "B", "C", "D", "E"], ElementRates = ["a_rate", "b_rate", "c_rate", "d_rate", "e_rate"];
+    private static readonly string[] ElementTypes = LcfSchema.Choices("Attribute_Type");
+    private static readonly string[] ElementRates = ["a_rate", "b_rate", "c_rate", "d_rate", "e_rate"];
 
     private void DrawElement(Game game, ChunkList record)
     {
@@ -25,12 +25,12 @@ internal sealed partial class DatabaseTab
         EndBox();
         Box("Damage multiplier", 0, 1, 2);
         ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(Em(0.75f), ImGui.GetStyle().CellPadding.Y));
-        if (ImGui.BeginTable("##rates", ElementRanks.Length, ImGuiTableFlags.SizingStretchSame))
+        if (ImGui.BeginTable("##rates", RecordFields.Ranks.Length, ImGuiTableFlags.SizingStretchSame))
         {
-            for (int rank = 0; rank < ElementRanks.Length; rank++)
+            for (int rank = 0; rank < RecordFields.Ranks.Length; rank++)
             {
                 ImGui.TableNextColumn();
-                Labelled(ElementRanks[rank]);
+                Labelled(RecordFields.Ranks[rank]);
                 ElementNumber(element, ElementRates[rank], -PlayerLimits.MostInt, PlayerLimits.MostInt, "%");
             }
             ImGui.EndTable();

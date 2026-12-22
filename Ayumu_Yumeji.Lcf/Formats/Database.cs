@@ -85,6 +85,7 @@ public abstract class DatabaseLists
     public string SwitchName(int id) => SwitchNames.At(id, "");
     public string VariableName(int id) => VariableNames.At(id, "");
     public string ItemName(int id) => Items.TryGetValue(id, out var item) ? item.Name : "";
+    public string ChipsetName(int id) => Chipsets.TryGetValue(id, out var chipset) ? chipset.Name : "";
 }
 
 public sealed class Database : DatabaseLists
@@ -265,8 +266,11 @@ public sealed class Database : DatabaseLists
 
     public SortedDictionary<int, ChunkList> Table(DbSection section)
     {
-        if (!_tables.TryGetValue(section.Chunk, out var table)) _tables[section.Chunk] = table = LcfIO.ReadArray(Raw.Get(section.Chunk));
-        return table;
+        lock (_tables)
+        {
+            if (!_tables.TryGetValue(section.Chunk, out var table)) _tables[section.Chunk] = table = LcfIO.ReadArray(Raw.Get(section.Chunk));
+            return table;
+        }
     }
 
     public ChunkList Single(DbSection section)
@@ -285,6 +289,8 @@ public sealed class Database : DatabaseLists
     }
 
     public string Name(DbSection section, int id) => Table(section).TryGetValue(id, out var record) ? record.Str(1, _encoding) : "";
+
+    internal string NameOf(string table, int id) => DbSections.Of(table) is { } section ? Name(section, id) : BattleCommandName(id);
 
     public int Count(DbSection section)
     {

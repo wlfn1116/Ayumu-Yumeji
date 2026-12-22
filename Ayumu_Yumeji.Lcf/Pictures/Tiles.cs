@@ -24,6 +24,9 @@ public static class Pass
 {
     public const int Down = 1, Left = 2, Right = 4, Up = 8, Above = 16, Wall = 32, Counter = 64;
     public const int Any = Down | Left | Right | Up;
+
+    public static string Symbol(int pass, bool upper) =>
+        (pass & Above) != 0 ? "★" : !upper && (pass & Wall) != 0 ? "□" : (pass & Any) != 0 ? "○" : "×";
 }
 
 public sealed class TileSet(Picture picture, Chipset chipset)

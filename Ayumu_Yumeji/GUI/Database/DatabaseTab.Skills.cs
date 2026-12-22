@@ -8,12 +8,12 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private static readonly string[] SkillTypes = ["Normal", "Teleport", "Escape", "Switch"];
-    private static readonly string[] SkillCosts = ["MP", "%"];
+    private static readonly string[] SkillTypes = LcfSchema.Choices("Skill_Type");
+    private static readonly string[] SkillCosts = LcfSchema.Choices("Skill_SpType");
     private string[] _skillTypes = SkillTypes;
     private (Database? Of, int Version) _skillTypesFor;
-    private static readonly string[] SkillStateEffects = ["Inflict", "Remove"];
-    private static readonly string[] SkillScopes = ["Single enemy", "All enemies", "The user", "One ally", "All allies"];
+    private static readonly string[] SkillStateEffects = LcfSchema.Choices("States_Effect");
+    private static readonly string[] SkillScopes = LcfSchema.Choices("Skill_Scope");
     private static readonly float[] SkillColumns = [97f, 97f, 97f, 97f, 165f, 165f];
     private static readonly float[] SkillColumns2003 = [90f, 90f, 97f, 111f, 165f, 165f];
     private const string SkillUsageNote = "%S = caster, %O = target (only if single target), %U = skill name";
@@ -21,8 +21,7 @@ internal sealed partial class DatabaseTab
     private static readonly string[] SkillUsageButtons = ["\"casts *!\"", "\"does *!\"", "\"uses *!\""];
 
     private static readonly string[] SkillFailureTerms = ["skill_failure_a", "skill_failure_b", "skill_failure_c", "dodge"];
-    private static readonly string[] SkillFailureNames =
-        ["Special skill A failed", "Special skill B failed", "Special skill C failed", "Physical attack missed"];
+    private static readonly string[] SkillFailureNames = LcfSchema.Choices("Skill_FailureMessage");
     private readonly string[] _skillFailures = new string[SkillFailureTerms.Length];
     private (Database? Of, int Version) _skillFailuresFor;
 
