@@ -167,6 +167,9 @@ internal sealed unsafe class WindowPixelFormat : IDisposable
 
     private static void LoadDriverHere()
     {
+        // Unless something holds opengl32.dll, Windows loads and unloads it in every DescribePixelFormat. Mesa's Direct3D 12
+        // driver crashes when it is unloaded.
+        NativeLibrary.Load("opengl32.dll");
         nint window = HiddenWindow();
         if (window == 0) return;
         nint dc = GetDC(window);
