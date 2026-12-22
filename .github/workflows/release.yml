@@ -60,7 +60,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: resources
+          key: resources-${{ hashFiles('.github/workflows/release.yml', 'licences/*', 'LICENSE') }}
+
       - name: Collect
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-vlgothic timgm6mb-soundfont
