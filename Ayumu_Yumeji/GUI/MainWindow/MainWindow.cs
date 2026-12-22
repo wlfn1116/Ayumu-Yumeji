@@ -297,6 +297,7 @@ internal sealed partial class MainWindow
 
     public void Draw()
     {
+        bool framed = ImGui.GetCurrentContext().NavCursorVisible;
         _work.Frame(LooksOutside());
         foreach (var tab in _tabs) tab.Frame();
         DrainLog();
@@ -358,6 +359,7 @@ internal sealed partial class MainWindow
         if (!ImGui.IsPopupOpen(UnsavedPopup)) DrawChanged();
         _jumpTo.Draw(_work);
         ImGui.End();
+        if (!framed) HideFrameOnTextBox();
         DrawFocusFrame();
         DrawSwitcher();
         SaveStateWhenChanged();
@@ -404,6 +406,14 @@ internal sealed partial class MainWindow
             list.AddText(new Vector2(min.X + pad + inner, MathF.Round(top + gap * 0.5f)), ImGui.GetColorU32(ImGuiCol.Text), label);
             top += line;
         }
+    }
+
+    // ImGui shows the keyboard focus when the program puts the cursor in a text box, even if the mouse opened it.
+    private static void HideFrameOnTextBox()
+    {
+        var context = ImGui.GetCurrentContext();
+        if (context.ActiveId != 0 && context.ActiveId != context.ActiveIdPreviousFrame && context.ActiveId == context.InputTextState.ID)
+            context.NavCursorVisible = false;
     }
 
     private static void DrawFocusFrame()
@@ -648,7 +658,7 @@ internal sealed partial class MainWindow
                 ImGui.SameLine();
             }
             ImGui.SetNextItemWidth(sliderW);
-            ImGui.SliderInt("##map_bgm_volume", ref _settings.Volume, 0, 100, "Volume %d%%");
+            UI.SliderInt("##map_bgm_volume", ref _settings.Volume, 0, 100, "Volume %d%%");
         }
 
         if (p.visible) ImGui.ProgressBar((float)(p.pct / 100.0), new Vector2(-1f, 0f));

@@ -89,11 +89,7 @@ internal static class UI
         var style = ImGui.GetStyle();
         float used = 0f;
         foreach (string label in labels)
-        {
-            Vector2 size = default;
-            ImGuiP.TabItemCalcSize(ref size, label, false);
-            used += MathF.Max(size.X, style.TabMinWidthBase) + style.ItemInnerSpacing.X;
-        }
+            used += MathF.Max(ImGuiP.TabItemCalcSize(label, false).X, style.TabMinWidthBase) + style.ItemInnerSpacing.X;
         if (bar > used) ImGuiP.TabItemSpacing("##tab_gap", ImGuiTabItemFlags.None, bar - used);
     }
 
@@ -135,24 +131,32 @@ internal static class UI
         if (stretch) ColumnLeasts[label] = width;
     }
 
-    // Hexa's ImGuiTableColumn is shorter than ImGui's own, so the columns are stepped through by the native size.
-    private static unsafe ImGuiTableColumnPtr TableColumn(ImGuiTablePtr table, int column)
+    private static unsafe ImGuiTableColumnPtr TableColumn(ImGuiTablePtr table, int column) => table.Columns.Data + column;
+
+    // ImGui gives new columns their widths only when it lays the table out, which is after HeadersRow has fitted them.
+    private static void SetUpNewColumns(ImGuiTablePtr table)
     {
-        long size = ((byte*)table.Columns.DataEnd - (byte*)table.Columns.Data) / table.ColumnsCount;
-        return new ImGuiTableColumnPtr((ImGuiTableColumn*)((byte*)table.Columns.Data + column * size));
+        if (!table.IsReconcileMode) return;
+        ImGuiP.TableReconcileColumns(table);
+        for (int i = 0; i < table.ColumnsCount; i++)
+            if (TableColumn(table, i) is { IsJustCreated: true } column)
+                ImGuiP.TableInitColumnDefaults(table, column, (ImGuiTableColumnFlags)ImGuiTableFlags.Resizable);
     }
 
     public static void HeadersRow(string? sort = null)
     {
         var table = ImGuiP.GetCurrentTable();
+        SetUpNewColumns(table);
         int count = table.ColumnsCount;
+        // table.MinColumnWidth is still 0 before the table's first layout.
+        float narrowest = MathF.Max(1f, ImGui.GetStyle().FramePadding.X);
         Span<float> least = stackalloc float[count];
         float room = table.WorkRect.Max.X - table.WorkRect.Min.X - table.OuterPaddingX * 2f - (table.CellSpacingX1 + table.CellSpacingX2) * (count - 1) -
                      table.CellPaddingX * 2f * count, over = -room;
         for (int i = 0; i < count; i++)
         {
             if ((ImGui.TableGetColumnFlags(i) & ImGuiTableColumnFlags.WidthStretch) != 0)
-                least[i] = MathF.Ceiling(MathF.Max(ColumnLeasts.Count > 0 ? ColumnLeasts.GetValueOrDefault(ImGui.TableGetColumnNameS(i)) : 0f, table.MinColumnWidth));
+                least[i] = MathF.Ceiling(MathF.Max(ColumnLeasts.Count > 0 ? ColumnLeasts.GetValueOrDefault(ImGui.TableGetColumnNameS(i)) : 0f, narrowest));
             over += least[i] > 0f ? least[i] : MathF.Max(TableColumn(table, i).WidthRequest, 0f);
         }
         foreach (bool toLeast in (ReadOnlySpan<bool>)[true, false])
@@ -161,9 +165,10 @@ internal static class UI
                 if (least[i] > 0f || (ImGui.TableGetColumnFlags(i) & ImGuiTableColumnFlags.NoResize) != 0) continue;
                 var column = TableColumn(table, i);
                 float floor = toLeast && ColumnLeasts.Count > 0 ? ColumnLeasts.GetValueOrDefault(ImGui.TableGetColumnNameS(i)) : 0f;
-                float cut = MathF.Min(over, column.WidthRequest - MathF.Max(floor, table.MinColumnWidth));
+                float cut = MathF.Min(over, column.WidthRequest - MathF.Max(floor, narrowest));
                 if (cut <= 0f) continue;
                 column.WidthRequest -= cut;
+                if (column.IsJustCreated) column.InitStretchWeightOrWidth = column.WidthRequest;
                 over -= cut;
             }
         ColumnLeasts.Clear();

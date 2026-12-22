@@ -219,7 +219,7 @@ internal sealed unsafe class DrawDataRenderer : IDisposable
         var clipScale = data.FramebufferScale;
         long vertexBase = 0, indexBase = 0;
         bool pixels = false;
-        for (int l = 0; l < data.CmdListsCount; l++)
+        for (int l = 0; l < data.CmdLists.Size; l++)
         {
             var list = data.CmdLists.Data[l];
             for (int c = 0; c < list.CmdBuffer.Size; c++)
@@ -349,7 +349,7 @@ internal sealed unsafe class DrawDataRenderer : IDisposable
             _gl.BufferData(GLBufferTargetARB.ElementArrayBuffer, (nint)_indexRoom[set], (void*)null, GLBufferUsageARB.StreamDraw);
         }
         long vertexAt = 0, indexAt = 0;
-        for (int l = 0; l < data.CmdListsCount; l++)
+        for (int l = 0; l < data.CmdLists.Size; l++)
         {
             var list = data.CmdLists.Data[l];
             long vertices = (long)list.VtxBuffer.Size * sizeof(ImDrawVert), indices = (long)list.IdxBuffer.Size * sizeof(ushort);

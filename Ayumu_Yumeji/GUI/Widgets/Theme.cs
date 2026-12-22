@@ -44,13 +44,9 @@ internal static class Theme
         style.ScrollbarSize = 13f;
         style.GrabMinSize = 11f;
 
-        style.WindowBorderSize = 1f;
-        style.ChildBorderSize = 1f;
         style.FrameBorderSize = 0f;
-        style.PopupBorderSize = 1f;
         style.TabBorderSize = 0f;
         style.TabBarOverlineSize = 2f;
-        style.SeparatorTextBorderSize = 2f;
 
         style.WindowRounding = rounded ? 7f : 0f;
         style.ChildRounding = rounded ? 6f : 0f;
@@ -91,6 +87,7 @@ internal static class Theme
         c[(int)ImGuiCol.ScrollbarGrabHovered] = Rgb(66, 74, 89);
         c[(int)ImGuiCol.ScrollbarGrabActive] = Rgb(78, 120, 164);
 
+        c[(int)ImGuiCol.CheckboxSelectedBg] = c[(int)ImGuiCol.FrameBg];
         c[(int)ImGuiCol.CheckMark] = AccentActive;
         c[(int)ImGuiCol.SliderGrab] = Accent;
         c[(int)ImGuiCol.SliderGrabActive] = AccentActive;
@@ -143,6 +140,11 @@ internal static class Theme
 
 
         style.ScaleAllSizes(scale);
+        // Set after ScaleAllSizes, so that lines stay thin on displays with a high scale.
+        style.WindowBorderSize = style.ChildBorderSize = style.PopupBorderSize = style.TabBarBorderSize = 1f;
+        style.SeparatorSize = style.InputTextCursorSize = 1f;
+        style.SeparatorTextBorderSize = 2f;
+        style.ScrollbarPadding = 3f;
         style.FontScaleDpi = scale;
     }
 

@@ -1270,7 +1270,7 @@ internal sealed partial class ExplorerTab
             dl.PathLineTo(from + along * at + side * (height * MathF.Sin(at / wave * MathF.Tau)));
             if (at >= t1) break;
         }
-        dl.PathStroke(color, ImDrawFlags.None, thickness);
+        dl.PathStroke(color, thickness);
     }
 
     private const float RingEdge = 85f;

@@ -110,7 +110,7 @@ internal static unsafe class ImGuiApp
             new() { Key = ImGuiLocKey.OpenLinkS, Text = (byte*)LinkTip },
             new() { Key = ImGuiLocKey.CopyLink, Text = (byte*)CopyLink },
         ];
-        ImGuiP.LocalizeRegisterEntries(ref words[0], words.Length);
+        ImGuiP.LocalizeRegisterEntries(in words[0], words.Length);
     }
 
     private static void SetupFonts(ImGuiIOPtr io, ILogger log)
@@ -461,7 +461,9 @@ internal static unsafe class ImGuiApp
 
                 try
                 {
+                    ImGui.PushItemFlag(ImGuiItemFlags.LiveEditOnInputScalar, true);
                     main.Draw();
+                    ImGui.PopItemFlag();
                 }
                 catch (Exception ex)
                 {

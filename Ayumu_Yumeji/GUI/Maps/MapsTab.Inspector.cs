@@ -1214,7 +1214,6 @@ internal sealed partial class MapsTab
             if (_encounterPicked == (info.Id, i))
                 ImGui.GetWindowDrawList().AddOutline(lineMin, lineMax, ImGui.GetColorU32(Theme.AccentActive), 2f, style.FrameRounding);
             bool delete = DeleteOnItem();
-            if (MenuKeyOnItem()) ImGui.OpenPopup("##encounter_menu");
             if (ImGui.BeginPopupContextItem("##encounter_menu"))
             {
                 if (MenuItem("Cut", "Ctrl+X")) CutEncounter(met, i, out to);

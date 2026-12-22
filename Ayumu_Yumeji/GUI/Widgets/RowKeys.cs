@@ -74,7 +74,7 @@ internal sealed class RowKeys
         fixed (int* at = starts)
         {
             var read = new Names(names, at);
-            var lookup = (delegate*<ImGuiTypingSelectRequest*, int, delegate*<void*, int, byte*>, void*, int, byte*>)(void*)(delegate* unmanaged[Cdecl]<void*, int, byte*>)&NameOf;
+            var lookup = (delegate*<void*, int, byte*>)(void*)(delegate* unmanaged[Cdecl]<void*, int, byte*>)&NameOf;
             return ImGuiP.TypingSelectFindMatch(request, count, lookup, &read, from);
         }
     }

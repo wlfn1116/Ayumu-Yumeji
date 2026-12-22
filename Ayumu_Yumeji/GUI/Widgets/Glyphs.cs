@@ -166,7 +166,7 @@ internal static partial class Glyphs
                 break;
             }
             case Glyph.Rectangle:
-                list.AddRect(P(1, 3), P(15, 13), color, unit, ImDrawFlags.None, line);
+                list.AddRect(P(1, 3), P(15, 13), color, unit, line);
                 break;
             case Glyph.Oval:
                 list.AddEllipse(P(8, 8), new Vector2(7f * unit - line * 0.5f, 5f * unit - line * 0.5f), color, 0f, 0, line);
@@ -178,24 +178,24 @@ internal static partial class Glyphs
                 list.PathLineTo(P(8, 9));
                 list.PathLineTo(P(1.5f, 5.5f));
                 if (glyph == Glyph.Upper) list.PathFillConvex(color);
-                else list.PathStroke(color, ImDrawFlags.Closed, line);
+                else list.PathStroke(color, line, ImDrawFlags.Closed);
                 bool lower = glyph == Glyph.Lower;
                 list.PathLineTo(lower ? P(2, 10) : P(1.5f, 9.5f));
                 list.PathLineTo(lower ? P(8, 13.2f) : P(8, 13));
                 list.PathLineTo(lower ? P(14, 10) : P(14.5f, 9.5f));
-                list.PathStroke(color, ImDrawFlags.None, lower ? unit * 2.6f : line);
+                list.PathStroke(color, lower ? unit * 2.6f : line);
                 break;
             case Glyph.Fill:
                 list.PathLineTo(P(6.5f, 3.5f));
                 list.PathLineTo(P(11.5f, 8.5f));
                 list.PathLineTo(P(6.5f, 13.5f));
                 list.PathLineTo(P(1.5f, 8.5f));
-                list.PathStroke(color, ImDrawFlags.Closed, line);
+                list.PathStroke(color, line, ImDrawFlags.Closed);
                 list.AddTriangleFilled(P(1.5f, 8.5f), P(11.5f, 8.5f), P(6.5f, 13.5f), color);
                 list.PathLineTo(P(4.5f, 5.5f));
                 list.PathLineTo(P(2.5f, 3.5f));
                 list.PathLineTo(P(5.5f, 1.5f));
-                list.PathStroke(color, ImDrawFlags.None, line);
+                list.PathStroke(color, line);
                 list.AddTriangleFilled(P(13.5f, 9.5f), P(15.2f, 13f), P(11.8f, 13f), color);
                 list.AddCircleFilled(P(13.5f, 13f), unit * 1.7f, color);
                 break;

@@ -71,7 +71,7 @@ internal static partial class Glyphs
         foreach (var (line, closed) in lines)
         {
             foreach (var point in line) list.PathLineTo(corner + point * unit);
-            list.PathStroke(color, closed ? ImDrawFlags.Closed : ImDrawFlags.None, thick);
+            list.PathStroke(color, thick, closed ? ImDrawFlags.Closed : ImDrawFlags.None);
             if (closed) continue;
             list.AddCircleFilled(corner + line[0] * unit, thick * 0.5f, color);
             list.AddCircleFilled(corner + line[^1] * unit, thick * 0.5f, color);
