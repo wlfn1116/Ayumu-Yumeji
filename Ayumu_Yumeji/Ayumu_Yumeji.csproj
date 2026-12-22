@@ -1,7 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(Portable)' == ''">
+    <Portable>false</Portable>
+    <Portable Condition="'$(RuntimeIdentifier)' == '' And !$([MSBuild]::IsOSPlatform('Windows'))">true</Portable>
+    <Portable Condition="'$(RuntimeIdentifier)' != '' And !$(RuntimeIdentifier.StartsWith('win'))">true</Portable>
+  </PropertyGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows10.0.18362.0</TargetFramework>
+    <TargetFramework Condition="'$(Portable)' == 'true'">net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PublishSingleFile>true</PublishSingleFile>
@@ -44,7 +51,21 @@
     <PackageReference Include="Hexa.NET.Utilities" Version="2.2.12" />
   </ItemGroup>
 
-  <PropertyGroup Condition="'$(PublishTrimmed)' == 'true'">
+  <ItemGroup Condition="'$(Portable)' == 'true'">
+    <Compile Remove="**\*.Windows.cs" />
+    <EmbeddedResource Include="..\icon.ico" LogicalName="icon.ico" />
+    <PackageReference Include="Concentus" Version="2.2.3" />
+    <PackageReference Include="Concentus.Oggfile" Version="1.0.7" />
+    <PackageReference Include="MeltySynth" Version="2.4.1" />
+    <PackageReference Include="NLayer" Version="3.1.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Portable)' != 'true'">
+    <Compile Remove="**\*.Portable.cs" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(PublishTrimmed)' == 'true' And '$(Portable)' != 'true'">
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
   </PropertyGroup>
 
@@ -53,6 +74,6 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(VCRuntimeDir)' != ''">
-    <None Include="$(VCRuntimeDir)\vcruntime140.dll;$(VCRuntimeDir)\vcruntime140_1.dll" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(VCRuntimeDir)\vcruntime140.dll;$(VCRuntimeDir)\vcruntime140_?.dll" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 </Project>

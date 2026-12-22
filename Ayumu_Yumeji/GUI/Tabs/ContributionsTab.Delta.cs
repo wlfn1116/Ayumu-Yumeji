@@ -214,7 +214,7 @@ internal sealed partial class ContributionsTab
         (int, long, DateTime) stamp;
         try
         {
-            var files = DeltaFolder.Files(delta).Select(f => new FileInfo(Path.Combine(delta, f))).ToList();
+            var files = DeltaFolder.Files(delta).Select(f => new FileInfo(OnDisk.Place(delta, f))).ToList();
             stamp = (files.Count, files.Sum(f => f.Length), files.Count == 0 ? default : files.Max(f => f.LastWriteTimeUtc));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }

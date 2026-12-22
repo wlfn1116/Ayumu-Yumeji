@@ -384,12 +384,12 @@ internal sealed partial class MapsTab
             for (int i = from; i < to; i++)
                 if (i != keep) _closingTabs.Add(tabs[i].Key);
         }
-        if (ImGui.MenuItem("Close", "Ctrl+W")) Closing(at, at + 1);
+        if (MenuItem("Close", "Ctrl+W")) Closing(at, at + 1);
         if (ImGui.MenuItem("Close other tabs", "", false, count > 1)) Closing(0, count, keep: at);
         if (ImGui.MenuItem("Close tabs to the right", "", false, at < count - 1)) Closing(at + 1, count);
         if (ImGui.MenuItem("Close all tabs")) Closing(0, count);
         ImGui.Separator();
-        if (ImGui.MenuItem("Reopen closed tab", "Ctrl+Shift+T", false, _tabs.ToReopen(game.HasMap) > 0)) _reopenTab = true;
+        if (MenuItem("Reopen closed tab", "Ctrl+Shift+T", false, _tabs.ToReopen(game.HasMap) > 0)) _reopenTab = true;
         ImGui.EndPopup();
     }
 

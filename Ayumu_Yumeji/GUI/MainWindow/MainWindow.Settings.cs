@@ -144,12 +144,13 @@ internal sealed partial class MainWindow
         InputHint("##easyrpg_player", "Not chosen", ref _settings.EasyRpgPlayer, 1024);
         ImGui.SameLine();
         ImGui.PushID("easyrpg_player");
-        if (Glyphs.Button("Browse...", Glyph.Browse) && NativeDialogs.PickFile(Path.GetDirectoryName(_settings.EasyRpgPlayer.Trim()), "EasyRPG Player", "*.exe", out string player))
+        if (Glyphs.Button("Browse...", Glyph.Browse) && NativeDialogs.PickFile(Path.GetDirectoryName(_settings.EasyRpgPlayer.Trim()), "EasyRPG Player", Playtest.PlayerTypes, out string player))
             _settings.EasyRpgPlayer = player;
         ImGui.PopID();
-        HelpMarker("Plays the games that don't have EasyRPG Player's Player.exe in their own folder. A game's own Player.exe is still used first.");
+        HelpMarker(Playtest.PlayerHelp);
         string chosen = _settings.EasyRpgPlayer.Trim();
-        if (chosen.Length > 0 && !File.Exists(chosen)) ColoredText(Yellow, "There is no such file.");
+        if (chosen.Length > 0 && !Playtest.IsPlayer(chosen)) ColoredText(Yellow, "There is no such file.");
+        DrawSoundFont();
 
         ImGui.Spacing();
         ImGui.BeginDisabled(_work.Game == null);
@@ -157,6 +158,8 @@ internal sealed partial class MainWindow
         ImGui.EndDisabled();
         EndCard();
     }
+
+    partial void DrawSoundFont();
 
     private void DrawExperimentalSettings(float width)
     {

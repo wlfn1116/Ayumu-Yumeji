@@ -62,13 +62,13 @@ public static class EasyProject
             int files = 0, pictures = 0;
             string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
             foreach (string folder in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories))
-                Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(root, folder)));
+                Directory.CreateDirectory(OnDisk.Place(target, Path.GetRelativePath(root, folder)));
             foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
             {
                 string relative = Path.GetRelativePath(root, file);
                 string? directory = Path.GetDirectoryName(relative);
                 if ((string.IsNullOrEmpty(directory) && converted.Contains(relative)) || IsOwnBackup(relative)) continue;
-                string to = Path.Combine(target, relative);
+                string to = OnDisk.Place(target, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                 string top = relative.Split(Path.DirectorySeparatorChar)[0];
                 if (convertXyz && !string.IsNullOrEmpty(directory) && !top.Equals("Music", StringComparison.OrdinalIgnoreCase) &&

@@ -62,13 +62,13 @@ public sealed partial class Game
 
     private static void CopyRuntime(string install, string folder, bool is2003)
     {
-        File.Copy(Path.Combine(install, RpgMakerInstall.Runtime), Path.Combine(folder, "RPG_RT.exe"));
-        if (is2003) File.Copy(Path.Combine(install, RpgMakerInstall.RuntimeLibrary), Path.Combine(folder, "ultimate_rt_eb.dll"));
+        File.Copy(OnDisk.Place(install, RpgMakerInstall.Runtime), Path.Combine(folder, "RPG_RT.exe"));
+        if (is2003) File.Copy(OnDisk.Place(install, RpgMakerInstall.RuntimeLibrary), Path.Combine(folder, "ultimate_rt_eb.dll"));
     }
 
     private static byte[] TemplateDatabase(string install, Encoding encoding)
     {
-        var file = LcfFile.Read(File.ReadAllBytes(Path.Combine(install, RpgMakerInstall.Database)), "LcfDataBase", RpgMakerInstall.Database);
+        var file = LcfFile.Read(File.ReadAllBytes(OnDisk.Place(install, RpgMakerInstall.Database)), "LcfDataBase", RpgMakerInstall.Database);
         Transcode.Database(file.Top, Encoding.GetEncoding(RpgMakerInstall.TextCodePage), encoding, null, dropUnfit: true);
         return file.ToBytes();
     }

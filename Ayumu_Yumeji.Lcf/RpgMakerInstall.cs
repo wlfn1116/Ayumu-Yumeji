@@ -31,7 +31,7 @@ public static partial class RpgMakerInstall
         var candidates = Settings(is2003, "ApplicationPath").OfType<string>().Concat(runtimePackages)
                                                             .Concat(SteamLibraries().Select(library => Path.Combine(library, "steamapps", "common", game)));
         foreach (string candidate in candidates)
-            if (candidate.Trim().Trim('"') is { Length: > 0 } folder && File.Exists(Path.Combine(folder, Database))) return folder;
+            if (candidate.Trim().Trim('"') is { Length: > 0 } folder && File.Exists(OnDisk.Place(folder, Database))) return folder;
         return null;
     }
 
@@ -58,6 +58,9 @@ public static partial class RpgMakerInstall
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
     }
 
+    private static readonly string[] SteamFolders =
+        [".steam/steam", ".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam", "Library/Application Support/Steam"];
+
     private static IEnumerable<string> SteamLibraries()
     {
         var roots = new List<string>();
@@ -66,6 +69,7 @@ public static partial class RpgMakerInstall
             using var steam = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
             if (steam?.GetValue("SteamPath") is string path) roots.Add(path);
         }
+        else roots.AddRange(SteamFolders.Select(folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder)));
         foreach (string root in roots.ToList())
         {
             string list = Path.Combine(root, "steamapps", "libraryfolders.vdf");

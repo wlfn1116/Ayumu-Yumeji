@@ -6,20 +6,14 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed class Playtest
+internal sealed partial class Playtest
 {
     public const string Normal = "normal", NewGame = "new", LoadSave = "load", ChangedSave = "changed";
     private static readonly string[] ModeKeys = [Normal, NewGame, LoadSave, ChangedSave];
     private static readonly string[] ModeNames = ["Normal", "New game", "Load savegame", "Load savegame with changes"];
 
-    private const string NeedsPlayer = "Needs EasyRPG Player. Put Player.exe in the game folder, or choose it in Settings under Game files.";
+    private const string NeedsPlayer = $"Needs EasyRPG Player. {GetPlayer}";
     private const string NotForSave = "A loaded save keeps its own position and party.";
-
-    public static string? Player(Workspace work, Game game)
-    {
-        string own = Path.Combine(game.Folder, "Player.exe"), chosen = work.Settings.EasyRpgPlayer.Trim();
-        return File.Exists(own) ? own : chosen.Length > 0 && File.Exists(chosen) ? chosen : null;
-    }
 
     private static (string Folder, string Chosen, bool Has, long At) _player = ("", "", false, 0);
 

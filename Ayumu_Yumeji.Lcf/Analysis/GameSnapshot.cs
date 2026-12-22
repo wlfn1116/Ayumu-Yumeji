@@ -71,13 +71,13 @@ public sealed class GameSnapshot
     public HashSet<string> FileNames(string folder, bool picture)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string? rtpDir = RtpFolder is { } rtp ? Path.Combine(rtp, folder) : null;
-        foreach (string? dir in (string?[])[.. Layers.Select(layer => Path.Combine(layer, folder)), rtpDir])
+        string? rtpDir = RtpFolder is { } rtp ? OnDisk.Place(rtp, folder) : null;
+        foreach (string? dir in (string?[])[.. Layers.Select(layer => OnDisk.Place(layer, folder)), rtpDir])
             if (dir != null && Directory.Exists(dir))
                 foreach (string file in Directory.EnumerateFiles(dir))
                     if (Resources.Counts(picture, file))
                     {
-                        string name = Path.GetFileNameWithoutExtension(file);
+                        string name = OnDisk.NameOf(file);
                         names.Add(name);
                         if (dir == rtpDir && Rtp.Twin(folder, name, Is2003) is { } twin) names.Add(twin);
                     }

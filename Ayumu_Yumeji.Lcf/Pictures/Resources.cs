@@ -86,10 +86,10 @@ public static class Resources
         var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string dir in Dirs(game, folder))
             foreach (string file in Directory.EnumerateFiles(dir).Where(f => Counts(folder.IsPicture, f)))
-                if (own.Add(Path.GetFileNameWithoutExtension(file))) entries.Add(new Entry(Path.GetFileName(file), file, false));
-        if (game.RtpFolder is { } rtp && Path.Combine(rtp, folder.Name) is { } rtpDir && Directory.Exists(rtpDir))
+                if (own.Add(OnDisk.NameOf(file))) entries.Add(new Entry(Path.GetFileName(file), file, false));
+        if (game.RtpFolder is { } rtp && OnDisk.Place(rtp, folder.Name) is { } rtpDir && Directory.Exists(rtpDir))
             foreach (string file in Directory.EnumerateFiles(rtpDir).Where(f => Counts(folder.IsPicture, f)))
-                if (!own.Contains(Path.GetFileNameWithoutExtension(file)))
+                if (!own.Contains(OnDisk.NameOf(file)))
                     entries.Add(new Entry(Path.GetFileName(file), file, true));
         entries.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.File, b.File));
         return entries;
@@ -98,11 +98,11 @@ public static class Resources
     public static List<string> Existing(Game game, ResourceFolder folder, string name)
     {
         return [.. Dirs(game, folder).SelectMany(Directory.EnumerateFiles).Where(f => Counts(folder.IsPicture, f) &&
-                string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase))];
+                string.Equals(OnDisk.NameOf(f), name, StringComparison.OrdinalIgnoreCase))];
     }
 
     private static IEnumerable<string> Dirs(Game game, ResourceFolder folder) =>
-        game.Layers.Select(root => Path.Combine(root, folder.Name)).Where(Directory.Exists);
+        game.Layers.Select(root => OnDisk.Place(root, folder.Name)).Where(Directory.Exists);
 
     public static void ImportFile(Game game, ResourceFolder folder, string source, bool replace, int keep, bool keepDeleted) =>
         Write(game, folder, Path.GetFileNameWithoutExtension(source), Path.GetFileName(source), File.ReadAllBytes(source), replace, keep, keepDeleted);
@@ -117,7 +117,7 @@ public static class Resources
         if (old.Count > 0 && !replace) throw new IOException($"{Path.GetFileName(old[0])} already exists in {folder.Name}.");
         if (old.Find(path => game.IsBaseFile(path) && !string.Equals(Path.GetExtension(path), Path.GetExtension(file), StringComparison.OrdinalIgnoreCase)) is { } shadowed)
             throw new IOException($"The game folder has {Path.GetFileName(shadowed)}. To replace it in collaboration mode, import a {Path.GetExtension(shadowed)} file.");
-        string target = Path.Combine(game.WriteFolder, folder.Name, file);
+        string target = OnDisk.Place(game.WriteFolder, Path.Combine(folder.Name, file));
         game.Put(Path.Combine(folder.Name, file), bytes, keep);
         foreach (string path in old)
             if (!string.Equals(path, target, StringComparison.OrdinalIgnoreCase) && !game.IsBaseFile(path)) game.Discard(path, keepDeleted);

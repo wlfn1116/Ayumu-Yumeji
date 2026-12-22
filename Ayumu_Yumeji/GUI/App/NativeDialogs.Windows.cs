@@ -5,38 +5,22 @@ using System.Runtime.Versioning;
 namespace Ayumu_Yumeji.GUI;
 
 [SupportedOSPlatform("windows")]
-internal static class NativeDialogs
+internal static partial class NativeDialogs
 {
-    public static Queue<string> Scripted { get; } = new();
-
-    private static bool TakeScripted(out string path) => Scripted.TryDequeue(out path!);
-
     // IFileDialog needs an STA thread. Program.Main runs on one.
-    public static bool PickFolder(string? initial, out string path) =>
-        TakeScripted(out path) || Pick(FosPickFolders | FosForceFileSystem | FosPathMustExist, initial, null, out path);
+    private static partial bool AskFolder(string? initial, out string path) =>
+        Pick(FosPickFolders | FosForceFileSystem | FosPathMustExist, initial, null, out path);
 
-    public static bool PickFile(string? initial, string name, string spec, out string path) =>
-        TakeScripted(out path) || Pick(FosForceFileSystem | FosPathMustExist | FosFileMustExist, initial,
-             [new FilterSpec { Name = name, Spec = spec }, new FilterSpec { Name = "All files (*.*)", Spec = "*.*" }], out path);
+    private static partial bool AskFile(string? initial, (string Name, string Spec)[] types, out string path) =>
+        Pick(FosForceFileSystem | FosPathMustExist | FosFileMustExist, initial, Filters(types), out path);
 
-    public static bool SaveAnyFile(string? folder, string name, out string path) =>
-        TakeScripted(out path) || SaveFile(folder, name, [new FilterSpec { Name = "All files (*.*)", Spec = "*.*" }], "", out path);
-
-    public static bool SavePngFile(string? folder, string name, out string path) =>
-        TakeScripted(out path) || SaveFile(folder, name, PngFilters, "png", out path);
-
-    public static bool SaveTextFile(string? folder, string name, out string path) =>
-        TakeScripted(out path) || SaveFile(folder, name, TextFilters, "txt", out path);
-
-    public static bool SaveTypedFile(string? folder, string name, (string Name, string Spec)[] types, out string path, out int type)
+    private static partial bool AskSave(string? folder, string name, (string Name, string Spec)[] types, string extension, out string path, out int type)
     {
-        type = 0;
-        if (TakeScripted(out path)) return true;
         int chosen = 0;
-        var filters = types.Select(t => new FilterSpec { Name = t.Name, Spec = t.Spec }).ToArray();
-        bool picked = Show(ClsidFileSaveDialog, FosOverwritePrompt | FosForceFileSystem | FosPathMustExist, filters,
+        bool picked = Show(ClsidFileSaveDialog, FosOverwritePrompt | FosForceFileSystem | FosPathMustExist, Filters(types),
                            dialog =>
                            {
+                               if (extension.Length > 0) dialog.SetDefaultExtension(extension);
                                SetFolder(dialog, folder);
                                dialog.SetFileName(name);
                            }, out path,
@@ -49,29 +33,10 @@ internal static class NativeDialogs
         return picked;
     }
 
-    private static bool SaveFile(string? folder, string name, FilterSpec[] filters, string extension, out string path) =>
-        Show(ClsidFileSaveDialog, FosOverwritePrompt | FosForceFileSystem | FosPathMustExist, filters,
-             dialog =>
-             {
-                 if (extension.Length > 0) dialog.SetDefaultExtension(extension);
-                 SetFolder(dialog, folder);
-                 dialog.SetFileName(name);
-             }, out path);
+    private static FilterSpec[] Filters((string Name, string Spec)[] types) => [.. types.Select(type => new FilterSpec { Name = type.Name, Spec = type.Spec })];
 
-    public static void ShowError(string text, string caption) =>
+    public static partial void ShowError(string text, string caption) =>
         MessageBoxW(GetActiveWindow(), text, caption, MbOk | MbIconError);
-
-    private static readonly FilterSpec[] TextFilters =
-    [
-        new() { Name = "Text file (*.txt)", Spec = "*.txt" },
-        new() { Name = "All files (*.*)", Spec = "*.*" },
-    ];
-
-    private static readonly FilterSpec[] PngFilters =
-    [
-        new() { Name = "PNG image (*.png)", Spec = "*.png" },
-        new() { Name = "All files (*.*)", Spec = "*.*" },
-    ];
 
     private static bool Pick(uint options, string? initial, FilterSpec[]? filters, out string path) =>
         Show(ClsidFileOpenDialog, options, filters, dialog => ApplyInitial(dialog, initial), out path);

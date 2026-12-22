@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal static class WaveUnpacker
+internal static partial class WaveUnpacker
 {
     private const int FormatSuggestTag = 0x00010000, StreamNonRealtime = 0x4, ConvertStart = 0x10, ConvertEnd = 0x20;
     private const int HeaderSize = 128;
@@ -81,20 +81,6 @@ internal static class WaveUnpacker
         BinaryPrimitives.WriteInt32LittleEndian(wave.AsSpan(24), rate);
         BinaryPrimitives.WriteInt32LittleEndian(wave.AsSpan(28), rate * BinaryPrimitives.ReadUInt16LittleEndian(wave.AsSpan(32)));
         return wave;
-    }
-
-    private static (byte[]? Format, byte[]? Data) Chunks(byte[] file)
-    {
-        if (file.Length < 12 || !file.AsSpan(0, 4).SequenceEqual("RIFF"u8) || !file.AsSpan(8, 4).SequenceEqual("WAVE"u8)) return (null, null);
-        byte[]? format = null, data = null;
-        for (int at = 12; at + 8 <= file.Length;)
-        {
-            int size = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(at + 4)), (uint)(file.Length - at - 8));
-            if (file.AsSpan(at, 4).SequenceEqual("fmt "u8)) format = file.AsSpan(at + 8, size).ToArray();
-            else if (file.AsSpan(at, 4).SequenceEqual("data"u8)) data = file.AsSpan(at + 8, size).ToArray();
-            at += 8 + size + (size & 1);
-        }
-        return format is { Length: >= 16 } && data is { Length: > 0 } ? (format, data) : (null, null);
     }
 
     private static byte[] Wave(byte[] format, ReadOnlySpan<byte> sound)

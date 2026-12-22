@@ -7,18 +7,31 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  NAME: Ayumu_Yumeji_${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+  PUBLISH: >-
+    -c Release --self-contained true -p:PublishTrimmed=true -p:PublishReadyToRun=false
+    -p:DebugType=none -p:DebugSymbols=false -p:SatelliteResourceLanguages=en
+    -p:DebuggerSupport=false -p:EventSourceSupport=false
+    ${{ github.ref_type == 'tag' && format('-p:InformationalVersion={0} -p:IncludeSourceRevisionInInformationalVersion=false', github.ref_name) || format('-p:SourceRevisionId={0}', github.sha) }}
+
 jobs:
-  build:
-    runs-on: windows-latest
-    env:
-      REF_TYPE: ${{ github.ref_type }}
-      TAG: ${{ github.ref_name }}
+  windows:
+    name: Windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, cpu: x64, runner: windows-latest }
+          - { arch: arm64, cpu: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -30,36 +43,238 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $release = $env:REF_TYPE -eq 'tag'
-          $name = if ($release) { $env:TAG } else { 'latest' }
-          $version = @(if ($release) { "-p:InformationalVersion=$env:TAG"; '-p:IncludeSourceRevisionInInformationalVersion=false' } else { "-p:SourceRevisionId=$env:GITHUB_SHA" })
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
-          $crt = Get-ChildItem "$vs/VC/Redist/MSVC" -Recurse -Filter vcruntime140_1.dll | Where-Object { $_.FullName -match '\\x64\\Microsoft\.VC\d+\.CRT\\' -and $_.FullName -notmatch 'onecore' } | Select-Object -First 1
-          dotnet publish Ayumu_Yumeji/Ayumu_Yumeji.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishTrimmed=true -p:PublishReadyToRun=false `
-            -p:DebugType=none -p:DebugSymbols=false -p:SatelliteResourceLanguages=en `
-            -p:DebuggerSupport=false -p:EventSourceSupport=false "-p:VCRuntimeDir=$($crt.DirectoryName)" $version `
-            -o out
-          7z a -t7z -mx=9 -ms=on -mqs=on "Ayumu_Yumeji_$name.7z" ./out/Ayumu_Yumeji.exe
-          "ARCHIVE=Ayumu_Yumeji_$name.7z" >> $env:GITHUB_ENV
+          $crt = Get-ChildItem "$vs/VC/Redist/MSVC" -Recurse -Filter vcruntime140.dll | Where-Object { $_.FullName -match '\\${{ matrix.cpu }}\\Microsoft\.VC\d+\.CRT\\' -and $_.FullName -notmatch 'onecore' } | Select-Object -First 1
+          if (-not $crt) { throw 'The Visual C++ runtime was not found.' }
+          dotnet publish Ayumu_Yumeji/Ayumu_Yumeji.csproj -r win-${{ matrix.cpu }} ($env:PUBLISH -split ' ') "-p:VCRuntimeDir=$($crt.DirectoryName)" -o out
+          7z a -t7z -mx=9 -ms=on -mqs=on "$env:NAME-Windows-${{ matrix.arch }}.7z" ./out/Ayumu_Yumeji.exe
+
+      - name: Start it
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          New-Item -ItemType Directory test, screenshots | Out-Null
+          7z x "$env:NAME-Windows-${{ matrix.arch }}.7z" -otest
+          $app = Start-Process test/Ayumu_Yumeji.exe -ArgumentList '--size 1500x900 --after 4 --shot screenshots/game.png' -PassThru
+          $ended = $app.WaitForExit(90000)
+          Get-Content test/*.log
+          if (-not $ended) { $app.Kill(); throw 'It did not close by itself.' }
+          if (-not (Test-Path screenshots/game.png)) { throw "It took no picture (exit code $($app.ExitCode))." }
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Screenshots Windows ${{ matrix.arch }}
+          path: |
+            screenshots
+            test/*.log
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.NAME }}-Windows-${{ matrix.arch }}
+          path: ${{ env.NAME }}-Windows-${{ matrix.arch }}.7z
+          compression-level: 0
+          if-no-files-found: error
+
+  resources:
+    name: Font, SoundFont and licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Collect
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-vlgothic timgm6mb-soundfont
+          mkdir -p resources/Fonts resources/Licences
+          cp /usr/share/fonts/truetype/vlgothic/VL-Gothic-Regular.ttf resources/Fonts/
+          cp /usr/share/sounds/sf2/TimGM6mb.sf2 resources/
+          cp licences/*.txt resources/Licences/
+          cp LICENSE "resources/Licences/Ayumu Yumeji.txt"
+          cp /usr/share/doc/fonts-vlgothic/copyright "resources/Licences/VL Gothic.txt"
+          cp /usr/share/doc/timgm6mb-soundfont/copyright resources/Licences/TimGM6mb.txt
+          cp /usr/share/common-licenses/GPL-2 "resources/Licences/TimGM6mb GPL-2.txt"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: resources
+          path: resources
+          retention-days: 1
+          if-no-files-found: error
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: resources
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, rid: linux-x64, runner: ubuntu-latest }
+          - { arch: aarch64, rid: linux-arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: resources
+          path: package/Ayumu_Yumeji
+
+      - name: Publish
+        run: |
+          dotnet publish Ayumu_Yumeji/Ayumu_Yumeji.csproj -r ${{ matrix.rid }} $PUBLISH -o out
+          install -m 755 out/Ayumu_Yumeji package/Ayumu_Yumeji/
+          tar -C package -czf "$NAME-Linux-${{ matrix.arch }}.tar.gz" Ayumu_Yumeji
+
+      - name: Start it
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri \
+            libxcursor1 libxi6 libxrandr2 libxss1 libxfixes3 libxkbcommon0 fontconfig
+          mkdir -p test screenshots
+          tar -C test -xzf "$NAME-Linux-${{ matrix.arch }}.tar.gz"
+          shot() {
+            timeout 90 xvfb-run -a -s '-screen 0 1600x1000x24' test/Ayumu_Yumeji/Ayumu_Yumeji --size 1500x900 --after 4 --shot "$PWD/screenshots/$1.png" "${@:2}"
+            test -s "screenshots/$1.png"
+          }
+          shot game
+          shot settings --tab Settings
+          shot help --tab Settings --do "click:40,175"
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Screenshots Linux ${{ matrix.arch }}
+          path: |
+            screenshots
+            test/Ayumu_Yumeji/*.log
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.NAME }}-Linux-${{ matrix.arch }}
+          path: ${{ env.NAME }}-Linux-${{ matrix.arch }}.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: resources
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, rid: osx-arm64, runner: macos-latest }
+          - { arch: x86_64, rid: osx-x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: resources
+          path: resources
+
+      - name: Publish
+        run: |
+          contents="package/Ayumu Yumeji.app/Contents"
+          mkdir -p "$contents/Resources"
+          dotnet publish Ayumu_Yumeji/Ayumu_Yumeji.csproj -r ${{ matrix.rid }} $PUBLISH -p:IncludeNativeLibrariesForSelfExtract=false -o "$contents/MacOS"
+          cp macos/Info.plist "$contents/"
+          cp macos/icon.icns "$contents/Resources/"
+          rm resources/Licences/TimGM6mb*
+          cp -R resources/Fonts resources/Licences "$contents/Resources/"
+          plutil -insert CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$contents/Info.plist"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then plutil -insert CFBundleShortVersionString -string "$GITHUB_REF_NAME" "$contents/Info.plist"; fi
+          chmod 755 "$contents/MacOS/Ayumu_Yumeji"
+
+      - name: Sign and pack
+        run: |
+          app="package/Ayumu Yumeji.app"
+          codesign --force --sign - "$app"/Contents/MacOS/*.dylib
+          codesign --force --sign - "$app"
+          codesign --verify --strict --deep "$app"
+          ditto -c -k --keepParent "$app" "$NAME-macOS-${{ matrix.arch }}.zip"
+
+      - name: Start it
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          mkdir -p test screenshots
+          ditto -x -k "$NAME-macOS-${{ matrix.arch }}.zip" test
+          shot() {
+            "test/Ayumu Yumeji.app/Contents/MacOS/Ayumu_Yumeji" --size 1500x900 --after 4 --shot "$PWD/screenshots/$1.png" "${@:2}"
+            test -s "screenshots/$1.png"
+          }
+          shot game
+          shot settings --tab Settings
+          shot help --tab Settings --do "click:40,175"
+
+      - name: Collect the logs
+        if: always()
+        run: cp "$HOME/Library/Application Support/Ayumu Yumeji/"*.log screenshots/ || true
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Screenshots macOS ${{ matrix.arch }}
+          path: screenshots
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.NAME }}-macOS-${{ matrix.arch }}
+          path: ${{ env.NAME }}-macOS-${{ matrix.arch }}.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/master' || github.ref_type == 'tag'
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: ${{ env.NAME }}-*
+          merge-multiple: true
 
       - name: Release
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $commit = $env:GITHUB_SHA.Substring(0, 7)
-          if ($env:REF_TYPE -eq 'tag') {
-            gh release view $env:TAG --json id 2>$null | Out-Null
-            if ($LASTEXITCODE -eq 0) {
-              gh release upload $env:TAG $env:ARCHIVE --clobber
-            }
-            else {
-              gh release create $env:TAG $env:ARCHIVE --title "Ayumu Yumeji $env:TAG" --notes "Built from $commit." --verify-tag
-            }
-          }
-          else {
-            git log -1 "--format=Built from ${commit}: %B" $env:GITHUB_SHA "--output=$env:RUNNER_TEMP/notes.md"
-            gh release delete latest --cleanup-tag --yes
-            gh release create latest $env:ARCHIVE --title "Latest build" --notes-file "$env:RUNNER_TEMP/notes.md" --target $env:GITHUB_SHA --prerelease
-          }
+          files=("$NAME-Windows-x86_64.7z"
+                 "$NAME-Windows-arm64.7z"
+                 "$NAME-Linux-x86_64.tar.gz"
+                 "$NAME-Linux-aarch64.tar.gz"
+                 "$NAME-macOS-arm64.zip"
+                 "$NAME-macOS-x86_64.zip")
+          ls -l "${files[@]}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+              gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            else
+              gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Ayumu Yumeji $GITHUB_REF_NAME" --notes "Built from ${GITHUB_SHA:0:7}." --verify-tag
+            fi
+          else
+            gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '"Built from \(.sha[:7]): \(.commit.message)"' > notes.md
+            gh release delete latest --cleanup-tag --yes || true
+            gh release create latest "${files[@]}" --title "Latest build" --notes-file notes.md --target "$GITHUB_SHA" --prerelease
+          fi

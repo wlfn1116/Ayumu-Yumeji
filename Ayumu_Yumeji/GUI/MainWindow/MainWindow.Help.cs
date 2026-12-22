@@ -1,3 +1,4 @@
+using Ayumu_Yumeji.Config;
 using System.Numerics;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
@@ -15,7 +16,7 @@ internal sealed partial class MainWindow
             ("Ctrl+P", "Go to a map, event, common event, switch, variable, or record"),
             ("Arrow keys\nPage Up, Page Down\nHome, End", "In the Ctrl+P list, move through it; Enter goes to the marked one"),
             ("Ctrl+Page Down\nCtrl+Page Up", "Next or previous tab"),
-            ("Ctrl+Tab\nCtrl+Shift+Tab", "Next or previous window, such as a floating pane; keep Ctrl held to see the list, and to move the pane with the arrow keys"),
+            ("Ctrl+Tab\nCtrl+Shift+Tab", "Next or previous window, such as a floating pane; keep the first key held to see the list, and to move the pane with the arrow keys"),
             ("Tab\nShift+Tab", "Next or previous button or box"),
             ("Arrow keys", "Move to the button or box that way"),
             ("Space, Enter", "Press or tick what the keyboard is on; Enter in a box starts typing"),
@@ -209,6 +210,7 @@ internal sealed partial class MainWindow
         ("SDL", "https://www.libsdl.org", "By Sam Lantinga, under the zlib License"),
         ("Tomlyn", "https://github.com/xoofx/Tomlyn", "By Alexandre Mutel, under the BSD 2-Clause License"),
         (".NET", "https://dotnet.microsoft.com", "By the .NET Foundation, under the MIT License"),
+        .. Platform.MadeWith,
     ];
 
     private static readonly (string Name, string Url, string Text)[] ThanksTo =
@@ -252,7 +254,7 @@ internal sealed partial class MainWindow
                 if (!HelpShows(words, title, keys, does)) continue;
                 if (!open) BeginCard("##help_" + card, room, title);
                 open = true;
-                InfoRow(column, keys, does);
+                InfoRow(column, Platform.Keys(keys), Platform.Keys(does));
             }
             if (open) EndCard();
             any |= open;
@@ -281,7 +283,7 @@ internal sealed partial class MainWindow
         InfoRow(column, "Made by", "wlfn", textUrl: Author);
         InfoRow(column, "Source code", "github.com/wlfn1116/Ayumu-Yumeji", textUrl: Source);
         InfoRow(column, "Licence", "GNU General Public License version 3", textUrl: Licence);
-        InfoRow(column, "Settings", "Saved in settings.toml next to the program");
+        InfoRow(column, "Settings", DataFolder.BesideProgram ? "Saved in settings.toml next to the program" : $"Saved in {DataFolder.Path}settings.toml");
         EndCard();
 
         BeginCard("##about_made_with", width, "Made with");

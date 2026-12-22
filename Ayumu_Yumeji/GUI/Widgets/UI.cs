@@ -520,11 +520,14 @@ internal static class UI
         return open;
     }
 
+    public static bool MenuItem(string label, string keys, bool selected = false, bool enabled = true) =>
+        ImGui.MenuItem(label, Platform.Keys(keys), selected, enabled);
+
     public static void WrappedTooltip(string desc)
     {
         ImGui.BeginTooltip();
         ImGui.PushTextWrapPos(ImGui.GetFontSize() * TooltipWrapFontSizes);
-        ImGui.TextUnformatted(desc);
+        ImGui.TextUnformatted(Platform.Keys(desc));
         ImGui.PopTextWrapPos();
         ImGui.EndTooltip();
     }

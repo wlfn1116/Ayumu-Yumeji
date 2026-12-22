@@ -126,7 +126,7 @@ internal sealed partial class MapsTab
     private string[] Templates()
     {
         string folder = work.Data.Templates;
-        return Directory.Exists(folder) ? [.. Directory.GetFiles(folder, "*.event").Order(StringComparer.OrdinalIgnoreCase)] : [];
+        return Directory.Exists(folder) ? [.. Directory.GetFiles(folder, "*.event", OnDisk.AnyCase).Order(StringComparer.OrdinalIgnoreCase)] : [];
     }
 
     private void SaveTemplate(Map map, MapEvent ev, string name)

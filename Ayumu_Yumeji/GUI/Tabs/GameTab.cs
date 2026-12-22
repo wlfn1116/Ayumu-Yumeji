@@ -485,7 +485,7 @@ internal sealed class GameTab(Workspace work) : ITab
         Exception? failed = null;
         try
         {
-            if (Under(Environment.CurrentDirectory, from)) Environment.CurrentDirectory = AppContext.BaseDirectory;
+            if (Under(Environment.CurrentDirectory, from)) Environment.CurrentDirectory = DataFolder.Path;
             MoveFolder(from, to);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -498,7 +498,7 @@ internal sealed class GameTab(Workspace work) : ITab
         {
             settings.RecentGames.RemoveAll(recent => string.Equals(recent, from, StringComparison.OrdinalIgnoreCase));
             settings.GameFolder = to;
-            GameIdentity.Moved(AppContext.BaseDirectory, from, to);
+            GameIdentity.Moved(DataFolder.Path, from, to);
             work.Log.Log($"Renamed the game folder to {to}.");
         }
         else

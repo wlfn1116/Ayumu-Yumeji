@@ -4,7 +4,7 @@ using static Ayumu_Yumeji.GUI.UI;
 
 namespace Ayumu_Yumeji.GUI;
 
-// Values from 0xE000 are code points in Segoe Fluent Icons and Segoe MDL2 Assets. Glyphs draws the rest itself.
+// Values from 0xE000 are code points in Segoe Fluent Icons and Segoe MDL2 Assets, and names for Icons elsewhere. Glyphs draws the rest itself.
 internal enum Glyph
 {
     None,
@@ -16,10 +16,8 @@ internal enum Glyph
     Note = 0xEC4F, Refresh = 0xE72C, Fit = 0xE9A6, Home = 0xE80F, Export = 0xEDE1, Compare = 0xE89A, Directions = 0xE8F0, Picture = 0xE8B9, Flag = 0xE7C1, Area = 0xE8B3, Link = 0xE71B, Upload = 0xE898, Download = 0xE896, Unlock = 0xE785, Lock = 0xE72E, Check = 0xE73E, MapPin = 0xE7B7, Code = 0xE943,
 }
 
-internal static class Glyphs
+internal static partial class Glyphs
 {
-    public static readonly string[] Fonts = ["SegoeIcons.ttf", "segmdl2.ttf"];
-
     public const float Scale = 16f / 17f;
 
     public static bool Available { get; set; }
@@ -137,7 +135,7 @@ internal static class Glyphs
         return pressed;
     }
 
-    private static readonly Dictionary<Glyph, string> Chars = [];
+    private static partial void Symbol(Glyph glyph, Vector2 corner, float side, uint color);
 
     private static void Draw(Glyph glyph, float at, float side)
     {
@@ -147,8 +145,7 @@ internal static class Glyphs
         var list = ImGui.GetWindowDrawList();
         if ((int)glyph >= 0xE000)
         {
-            if (!Chars.TryGetValue(glyph, out string? text)) Chars[glyph] = text = ((char)glyph).ToString();
-            list.AddText(new Vector2(corner.X, corner.Y + side - MathF.Round(ImGui.GetFontBaked().Ascent)), color, text);
+            Symbol(glyph, corner, side, color);
             return;
         }
 

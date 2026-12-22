@@ -8,6 +8,12 @@ public static class PlayFolder
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateHardLink(string link, string existing, nint security);
 
+    [DllImport("libc", EntryPoint = "link")]
+    private static extern int UnixLink([MarshalAs(UnmanagedType.LPUTF8Str)] string existing, [MarshalAs(UnmanagedType.LPUTF8Str)] string link);
+
+    private static bool HardLink(string link, string existing) =>
+        OperatingSystem.IsWindows() ? CreateHardLink(link, existing, 0) : UnixLink(existing, link) == 0;
+
     private static readonly HashSet<string> Media = new(StringComparer.OrdinalIgnoreCase)
     {
         ".png", ".bmp", ".xyz", ".wav", ".mp3", ".ogg", ".oga", ".opus", ".flac", ".mid", ".midi", ".wma", ".avi", ".mpg", ".mpeg", ".mp4", ".webm",
@@ -52,6 +58,6 @@ public static class PlayFolder
             have.IsReadOnly = false;
             have.Delete();
         }
-        if (!link || !CreateHardLink(path, source, 0)) File.Copy(source, path);
+        if (!link || !HardLink(path, source)) File.Copy(source, path);
     }
 }

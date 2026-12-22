@@ -1,0 +1,21 @@
+using Hexa.NET.ImGui;
+using static Ayumu_Yumeji.GUI.UI;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed partial class MainWindow
+{
+    partial void DrawSoundFont()
+    {
+        FormLabel("SoundFont", SettingsLabelCol);
+        ImGui.SetNextItemWidth(-(Glyphs.Width("Browse...", Glyph.Browse) + ImGui.GetStyle().ItemSpacing.X + HelpMarkerWidth));
+        InputHint("##sound_font", OperatingSystem.IsMacOS() ? "The system's instruments" : "Found automatically", ref _settings.SoundFont, 1024);
+        ImGui.SameLine();
+        ImGui.PushID("sound_font");
+        if (Glyphs.Button("Browse...", Glyph.Browse) && NativeDialogs.PickFile(_settings.SoundFont.Trim(), "SoundFont (*.sf2)", "*.sf2", out string picked)) _settings.SoundFont = picked;
+        ImGui.PopID();
+        HelpMarker("The .sf2 file with the instruments MIDI music is played with.");
+        SoundFonts.Chosen = _settings.SoundFont;
+        if (_settings.SoundFont.Trim() is { Length: > 0 } chosen && !File.Exists(chosen)) ColoredText(Yellow, "There is no such file.");
+    }
+}

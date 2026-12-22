@@ -9,7 +9,7 @@ using Windows.Storage.Streams;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed class SoundPlayer : IDisposable
+internal sealed partial class SoundPlayer
 {
     private static int _made;
     private readonly string _alias = $"ayumu_yumeji_preview{Interlocked.Increment(ref _made)}";
@@ -20,25 +20,9 @@ internal sealed class SoundPlayer : IDisposable
     private double _asked;
     private Answer? _answer;
     private Signals? _signals;
-    private (int Volume, int Tempo, int Balance) _how;
-    private bool _loop;
-    private double _fadeIn, _fadeFrom = double.NaN;
     private Start? _starting;
 
-    public string Path { get; private set; } = "";
-
-    public bool Playing => Path.Length > 0;
-
-    public (int Volume, int Tempo, int Balance) Playback => _how;
-
-    public (TimeSpan At, TimeSpan Length) Time { get; private set; }
-
     internal static int LetGo;
-
-    public static int Master { get; set; } = 100;
-
-    private int Heard => _how.Volume * Math.Clamp(Master, 0, 100) / 100;
-    private int _given = -1;
 
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
     private static extern int mciSendString(string command, StringBuilder? answer, int size, nint callback);
@@ -87,14 +71,7 @@ internal sealed class SoundPlayer : IDisposable
         public static int Send(string command) => mciSendString(command, null, 0, 0);
     }
 
-    public string? Play(string path, int volume = 100, int tempo = 100, int balance = 50, int fadeIn = 0, bool loop = false)
-    {
-        Stop();
-        _how = (Math.Clamp(volume, 0, 100), Math.Clamp(tempo, Lcf.PlayerLimits.LeastTempo, Lcf.PlayerLimits.MostTempo), Math.Clamp(balance, 0, 100));
-        (_fadeIn, _fadeFrom, _loop) = (Math.Max(0, fadeIn), double.NaN, loop);
-        Begin(path, Kind.Normal, "", fadeIn);
-        return null;
-    }
+    private partial void Begin(string path, int fadeIn) => Begin(path, Kind.Normal, "", fadeIn);
 
     private void Begin(string path, Kind kind, string why, int midiFadeIn = 0)
     {
@@ -334,8 +311,6 @@ internal sealed class SoundPlayer : IDisposable
         }
     }
 
-    public void SetVolume(int volume) => _how.Volume = Math.Clamp(volume, 0, 100);
-
     public void SetLoop(bool loop)
     {
         _loop = loop;
@@ -412,6 +387,4 @@ internal sealed class SoundPlayer : IDisposable
             catch (COMException) { }
         });
     }
-
-    public void Dispose() => Stop();
 }

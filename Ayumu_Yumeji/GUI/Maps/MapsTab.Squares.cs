@@ -38,9 +38,9 @@ internal sealed partial class MapsTab
         var clipped = CopiedEvents?.Events ?? [];
         string chosen = onSquare != null && _chosen.Count > 1 ? Words.Counted(_chosen.Count, "event") : "event", copied = clipped.Length > 1 ? Words.Counted(clipped.Length, "event") : "event";
         if (ImGui.MenuItem("New event", "", false, free && !Locked)) NewEvent(map, x, y);
-        if (ImGui.MenuItem($"Cut {chosen}###cut_events", "Ctrl+X", false, onSquare != null && !Locked)) CutEvents(map);
-        if (ImGui.MenuItem($"Copy {chosen}###copy_events", "Ctrl+C", false, onSquare != null)) CopyEvents(map);
-        if (ImGui.MenuItem($"Paste {copied}###paste_events", "Ctrl+V", false, !Locked && MapEdits.Pastes(map, clipped, x, y))) PasteEvents(map, (x, y));
+        if (MenuItem($"Cut {chosen}###cut_events", "Ctrl+X", false, onSquare != null && !Locked)) CutEvents(map);
+        if (MenuItem($"Copy {chosen}###copy_events", "Ctrl+C", false, onSquare != null)) CopyEvents(map);
+        if (MenuItem($"Paste {copied}###paste_events", "Ctrl+V", false, !Locked && MapEdits.Pastes(map, clipped, x, y))) PasteEvents(map, (x, y));
         if (ImGui.MenuItem(clipped.Length > 1 ? "Scatter copies of the copied events...###scatter" : "Scatter copies of the copied event...###scatter", "", false,
                 clipped.Length > 0 && !Locked))
             (_scatterAt, _openScatter) = ((x, y), true);
@@ -70,8 +70,8 @@ internal sealed partial class MapsTab
                 if (HelpHovered()) WrappedTooltip("The event chases the player and, when it touches them, sends them to a place you pick.");
             }
         }
-        if (ImGui.MenuItem($"Delete {chosen}###delete_events", "Del", false, onSquare != null && !Locked)) DeleteEvents(map, Chosen(map));
-        if (ImGui.MenuItem("Select all", "Ctrl+A", false, map.Events.Count > 0)) SelectAll(map);
+        if (MenuItem($"Delete {chosen}###delete_events", "Del", false, onSquare != null && !Locked)) DeleteEvents(map, Chosen(map));
+        if (MenuItem("Select all", "Ctrl+A", false, map.Events.Count > 0)) SelectAll(map);
         if (free && Chosen(map) is { Count: > 0 } moving)
         {
             var (dx, dy) = MapEdits.Offset(moving, x, y);

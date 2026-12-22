@@ -121,7 +121,7 @@ internal sealed class Workspace(AppSettings settings, ILogger log)
 
     public bool IsYume2kki => ReferenceEquals(Profile, Yume2kki.Yume2kkiGame.Profile);
 
-    public GameData Data { get; private set; } = new(AppContext.BaseDirectory, "none");
+    public GameData Data { get; private set; } = new(DataFolder.Path, "none");
 
     public Func<int> UnsavedMaps = static () => 0;
     public Func<string, int> UnsavedIn = static _ => 0;
@@ -324,8 +324,8 @@ internal sealed class Workspace(AppSettings settings, ILogger log)
         try
         {
             var game = Lcf.Game.Open(folder, Settings.CodePage, readOnly);
-            string key = GameIdentity.KeyOf(game, AppContext.BaseDirectory);
-            var data = new GameData(AppContext.BaseDirectory, key);
+            string key = GameIdentity.KeyOf(game, DataFolder.Path);
+            var data = new GameData(DataFolder.Path, key);
             if (Settings.Experiment("contributions") && ContributionsTab.DeltaOf(data) is { } delta)
             {
                 if (Directory.Exists(delta)) game = Lcf.Game.Open(folder, Settings.CodePage, readOnly, [delta]);
@@ -456,10 +456,9 @@ internal sealed class Workspace(AppSettings settings, ILogger log)
     {
         if (Playing() is not var (game, root, player, own)) return;
         bool easy = player != null;
-        if (!easy && (at != null || !File.Exists(own)))
+        if (!easy && (at != null || !Runs(own)))
         {
-            Log.LogWarning(at != null ? "Starting on a chosen square needs EasyRPG Player. Put Player.exe in the game folder, or choose it in Settings under Game files."
-                                      : "There is no EasyRPG Player or RPG_RT.exe to start the game with. Put Player.exe in the game folder, or choose it in Settings under Game files.");
+            Log.LogWarning((at != null ? "Starting on a chosen square needs EasyRPG Player. " : $"There is no {Players} to start the game with. ") + Playtest.GetPlayer);
             return;
         }
         if (Playtest.Arguments(this, game, easy, at, testMode, root, out string folder, out string problem) is not { } arguments)
@@ -473,6 +472,10 @@ internal sealed class Workspace(AppSettings settings, ILogger log)
 
     private (Game Game, string Root, string? Player, string Own)? Playing() =>
         Game is { } game && Root(game) is { } root ? (game, root, Playtest.Player(this, game), Path.Combine(root, "RPG_RT.exe")) : null;
+
+    private const string Players = Playtest.RunsRpgRt ? "EasyRPG Player or RPG_RT.exe" : "EasyRPG Player";
+
+    private static bool Runs(string own) => Playtest.RunsRpgRt && File.Exists(own);
 
     private void Launch(string? player, string own, string root, string project, IEnumerable<string> arguments, Func<string, string> started)
     {
@@ -494,9 +497,9 @@ internal sealed class Workspace(AppSettings settings, ILogger log)
     {
         if (Playing() is not var (game, root, player, own)) return;
         bool easy = player != null;
-        if (!easy && !File.Exists(own))
+        if (!easy && !Runs(own))
         {
-            Log.LogWarning("There is no EasyRPG Player or RPG_RT.exe to run the battle test with. Put Player.exe in the game folder, or choose it in Settings under Game files.");
+            Log.LogWarning($"There is no {Players} to run the battle test with. {Playtest.GetPlayer}");
             return;
         }
         List<string> arguments = easy ? ["--battle-test", troop.ToString()] : ["BattleTest", "HideTitle", Settings.PlayFullscreen ? "FullScreen" : "Window", troop.ToString()];

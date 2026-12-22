@@ -279,11 +279,11 @@ internal sealed partial class MapsTab
         if (_menuAt is { } at) ImGui.SetNextWindowPos(at.At, ImGuiCond.Appearing, at.Pivot);
         if (!ImGui.BeginPopup("##tile_menu")) return;
         bool selected = _selection != null;
-        if (ImGui.MenuItem("Cut", "Ctrl+X", false, selected && !Locked)) CutTiles(map);
-        if (ImGui.MenuItem("Copy", "Ctrl+C", false, selected)) CopyTiles();
-        if (ImGui.MenuItem("Paste", "Ctrl+V", false, CopiedTiles != null && !Locked)) PasteTiles(map, _tileMenuAt);
-        if (ImGui.MenuItem("Clear", "Del", false, selected && !Locked)) ClearTiles(map);
-        if (ImGui.MenuItem("Select all", "Ctrl+A")) SelectAll(map);
+        if (MenuItem("Cut", "Ctrl+X", false, selected && !Locked)) CutTiles(map);
+        if (MenuItem("Copy", "Ctrl+C", false, selected)) CopyTiles();
+        if (MenuItem("Paste", "Ctrl+V", false, CopiedTiles != null && !Locked)) PasteTiles(map, _tileMenuAt);
+        if (MenuItem("Clear", "Del", false, selected && !Locked)) ClearTiles(map);
+        if (MenuItem("Select all", "Ctrl+A")) SelectAll(map);
         ImGui.EndPopup();
     }
 
