@@ -28,8 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, cpu: x64, runner: windows-latest, mesa: 904093888e5ddd8a07388929341a75499f45ff6c5c2927fe2ad071a6ad004de8 }
-          - { arch: arm64, cpu: arm64, runner: windows-11-arm, mesa: b71d3817287eb3ef0f4306b777f68a11e3674e9c1e869e5c83717b60adc15576 }
+          - { arch: x86_64, cpu: x64, runner: windows-latest, mesa: llvmpipe-x64, sha256: 904093888e5ddd8a07388929341a75499f45ff6c5c2927fe2ad071a6ad004de8 }
+          - { arch: arm64, cpu: arm64, runner: windows-11-arm, mesa: d3d12-arm64, sha256: e0f48936e96977cffe0d08f7dd6e65de88fef5890cfb4b41f6e6223dc9deeeb0 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -63,17 +63,20 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory test, screenshots | Out-Null
-          curl.exe -fsSL --retry 3 -o mesa.7z https://github.com/mmozeiko/build-mesa/releases/download/26.3.2/mesa-llvmpipe-${{ matrix.cpu }}-26.3.2.7z
-          if ((Get-FileHash mesa.7z).Hash -ne '${{ matrix.mesa }}') { throw "Mesa's checksum is wrong." }
+          curl.exe -fsSL --retry 3 -o mesa.7z https://github.com/mmozeiko/build-mesa/releases/download/26.3.2/mesa-${{ matrix.mesa }}-26.3.2.7z
+          if ((Get-FileHash mesa.7z).Hash -ne '${{ matrix.sha256 }}') { throw "Mesa's checksum is wrong." }
           7z e mesa.7z opengl32.dll -otest
           7z x "$env:NAME-Windows-${{ matrix.arch }}.7z" -otest
           function Shot($name, $more) {
-            $app = Start-Process test/Ayumu_Yumeji.exe -ArgumentList "--size 1500x900 --after 4 --shot screenshots/$name.png $more" -PassThru
+            $app = Start-Process test/Ayumu_Yumeji.exe -ArgumentList "--size 1500x900 --after 4 --shot screenshots/$name.png $more" -RedirectStandardError "test/$name errors.log" -PassThru
             $ended = $app.WaitForExit(90000)
             if (-not $ended) { $app.Kill(); $app.WaitForExit() }
             Get-Content test/*.log
             if (-not $ended) { throw "It did not close by itself ($name)." }
-            if (-not (Test-Path "screenshots/$name.png")) { throw "It took no picture ($name, exit code $($app.ExitCode))." }
+            if (Test-Path "screenshots/$name.png") { return }
+            Start-Sleep 5
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1026; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+            throw "It took no picture ($name, exit code $($app.ExitCode))."
           }
           Shot game
           Shot settings '--tab Settings'
