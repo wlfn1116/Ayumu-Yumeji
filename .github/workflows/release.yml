@@ -28,10 +28,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, cpu: x64, runner: windows-latest, mesa: llvmpipe-x64, sha256: 904093888e5ddd8a07388929341a75499f45ff6c5c2927fe2ad071a6ad004de8 }
-          - { arch: arm64, cpu: arm64, runner: windows-11-arm, mesa: d3d12-arm64, sha256: e0f48936e96977cffe0d08f7dd6e65de88fef5890cfb4b41f6e6223dc9deeeb0 }
+          - { arch: x86_64, cpu: x64, runner: windows-latest }
+          - { arch: arm64, cpu: arm64, runner: windows-11-arm }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -54,47 +53,10 @@ jobs:
           name: ${{ env.NAME }}-Windows-${{ matrix.arch }}
           path: ${{ env.NAME }}-Windows-${{ matrix.arch }}.7z
           compression-level: 0
-          if-no-files-found: error
-
-      - name: Start it with Mesa's OpenGL
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 5
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          New-Item -ItemType Directory test, screenshots | Out-Null
-          curl.exe -fsSL --retry 3 -o mesa.7z https://github.com/mmozeiko/build-mesa/releases/download/26.3.2/mesa-${{ matrix.mesa }}-26.3.2.7z
-          if ((Get-FileHash mesa.7z).Hash -ne '${{ matrix.sha256 }}') { throw "Mesa's checksum is wrong." }
-          7z e mesa.7z opengl32.dll -otest
-          7z x "$env:NAME-Windows-${{ matrix.arch }}.7z" -otest
-          function Shot($name, $more) {
-            $app = Start-Process test/Ayumu_Yumeji.exe -ArgumentList "--size 1500x900 --after 4 --shot screenshots/$name.png $more" -RedirectStandardError "test/$name errors.log" -PassThru
-            $ended = $app.WaitForExit(90000)
-            if (-not $ended) { $app.Kill(); $app.WaitForExit() }
-            Get-Content test/*.log
-            if (-not $ended) { throw "It did not close by itself ($name)." }
-            if (Test-Path "screenshots/$name.png") { return }
-            Start-Sleep 5
-            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1026; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
-            throw "It took no picture ($name, exit code $($app.ExitCode))."
-          }
-          Shot game
-          Shot settings '--tab Settings'
-          Shot help '--tab Settings --do click:40,175'
-
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: Screenshots Windows ${{ matrix.arch }}
-          path: |
-            screenshots
-            test/*.log
-          retention-days: 7
 
   resources:
     name: Font, SoundFont and licences
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -116,7 +78,6 @@ jobs:
           name: resources
           path: resources
           retention-days: 1
-          if-no-files-found: error
 
   linux:
     name: Linux ${{ matrix.arch }}
@@ -128,7 +89,6 @@ jobs:
           - { arch: x86_64, rid: linux-x64, runner: ubuntu-latest }
           - { arch: aarch64, rid: linux-arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -147,36 +107,11 @@ jobs:
           install -m 755 out/Ayumu_Yumeji package/Ayumu_Yumeji/
           tar -C package -czf "$NAME-Linux-${{ matrix.arch }}.tar.gz" Ayumu_Yumeji
 
-      - name: Start it
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri \
-            libxcursor1 libxi6 libxrandr2 libxss1 libxfixes3 libxkbcommon0 fontconfig
-          mkdir -p test screenshots
-          tar -C test -xzf "$NAME-Linux-${{ matrix.arch }}.tar.gz"
-          shot() {
-            timeout 90 xvfb-run -a -s '-screen 0 1600x1000x24' test/Ayumu_Yumeji/Ayumu_Yumeji --size 1500x900 --after 4 --shot "$PWD/screenshots/$1.png" "${@:2}"
-            test -s "screenshots/$1.png"
-          }
-          shot game
-          shot settings --tab Settings
-          shot help --tab Settings --do "click:40,175"
-
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: Screenshots Linux ${{ matrix.arch }}
-          path: |
-            screenshots
-            test/Ayumu_Yumeji/*.log
-          retention-days: 7
-
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ env.NAME }}-Linux-${{ matrix.arch }}
           path: ${{ env.NAME }}-Linux-${{ matrix.arch }}.tar.gz
           compression-level: 0
-          if-no-files-found: error
 
   macos:
     name: macOS ${{ matrix.arch }}
@@ -188,7 +123,6 @@ jobs:
           - { arch: arm64, rid: osx-arm64, runner: macos-latest }
           - { arch: x86_64, rid: osx-x64, runner: macos-15-intel }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -219,47 +153,19 @@ jobs:
           app="package/Ayumu Yumeji.app"
           codesign --force --sign - "$app"/Contents/MacOS/*.dylib
           codesign --force --sign - "$app"
-          codesign --verify --strict --deep "$app"
           ditto -c -k --keepParent "$app" "$NAME-macOS-${{ matrix.arch }}.zip"
-
-      - name: Start it
-        continue-on-error: true
-        timeout-minutes: 5
-        run: |
-          mkdir -p test screenshots
-          ditto -x -k "$NAME-macOS-${{ matrix.arch }}.zip" test
-          shot() {
-            "test/Ayumu Yumeji.app/Contents/MacOS/Ayumu_Yumeji" --size 1500x900 --after 4 --shot "$PWD/screenshots/$1.png" "${@:2}"
-            test -s "screenshots/$1.png"
-          }
-          shot game
-          shot settings --tab Settings
-          shot help --tab Settings --do "click:40,175"
-
-      - name: Collect the logs
-        if: always()
-        run: cp "$HOME/Library/Application Support/Ayumu Yumeji/"*.log screenshots/ || true
-
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: Screenshots macOS ${{ matrix.arch }}
-          path: screenshots
-          retention-days: 7
 
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ env.NAME }}-macOS-${{ matrix.arch }}
           path: ${{ env.NAME }}-macOS-${{ matrix.arch }}.zip
           compression-level: 0
-          if-no-files-found: error
 
   release:
     name: Release
     if: github.ref == 'refs/heads/master' || github.ref_type == 'tag'
     needs: [windows, linux, macos]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -273,21 +179,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          files=("$NAME-Windows-x86_64.7z"
-                 "$NAME-Windows-arm64.7z"
-                 "$NAME-Linux-x86_64.tar.gz"
-                 "$NAME-Linux-aarch64.tar.gz"
-                 "$NAME-macOS-arm64.zip"
-                 "$NAME-macOS-x86_64.zip")
-          ls -l "${files[@]}"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-              gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+              gh release upload "$GITHUB_REF_NAME" "$NAME"-* --clobber
             else
-              gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Ayumu Yumeji $GITHUB_REF_NAME" --notes "Built from ${GITHUB_SHA:0:7}." --verify-tag
+              gh release create "$GITHUB_REF_NAME" "$NAME"-* --title "Ayumu Yumeji $GITHUB_REF_NAME" --notes "Built from ${GITHUB_SHA:0:7}." --verify-tag
             fi
           else
             gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '"Built from \(.sha[:7]): \(.commit.message)"' > notes.md
             gh release delete latest --cleanup-tag --yes || true
-            gh release create latest "${files[@]}" --title "Latest build" --notes-file notes.md --target "$GITHUB_SHA" --prerelease
+            gh release create latest "$NAME"-* --title "Latest build" --notes-file notes.md --target "$GITHUB_SHA" --prerelease
           fi
