@@ -148,7 +148,7 @@ internal sealed partial class DatabaseTab
         if (percent) Unit("%");
     }
 
-    private void TakeAnimationCount(Database db, Bound animation, int typed, bool left) => WhenLeft(left, gone =>
+    private void TakeAnimationCount(Database db, Bound animation, int typed, bool left) => work.Edits.WhenLeft(db, left, gone =>
     {
         if (work.ReadOnly) return;
         int count = Math.Clamp(typed, 1, FileLimits.Names);

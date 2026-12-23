@@ -7,11 +7,10 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed partial class DatabaseTab(Workspace work) : ITab
+internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(workspace), ITab
 {
     public string Title => "Database";
 
-    private readonly RecordForm _form = new(work);
     private DbSection _section = DbSections.Actors;
     private DbSection? _showSection;
     private readonly Dictionary<string, int> _picked = [];
@@ -39,25 +38,11 @@ internal sealed partial class DatabaseTab(Workspace work) : ITab
 
     private bool _focusPicked;
 
-    public void SaveAll() => Save();
+    public void SaveAll() => work.SaveDatabase();
 
     public void Discard()
     {
         if (work.Game is { Database.Dirty: true }) work.ReloadDatabase();
-    }
-
-    private void Save(bool force = false)
-    {
-        if (work.Game is not { Database: { Dirty: true } database }) return;
-        work.TrySave($"save {database.File.Name}", force, () =>
-        {
-            work.LogSaved(database.File.Path, database.Save(work.Settings.SaveBackups, force));
-            work.GameChanged();
-            work.Reindex();
-        }, () =>
-        {
-            if (ReferenceEquals(work.Game?.Database, database)) Save(force: true);
-        });
     }
 
     private static bool HasValues(DbSection section) =>
@@ -93,9 +78,9 @@ internal sealed partial class DatabaseTab(Workspace work) : ITab
             _rowsFor = (null, "", false, -1, -1, null);
             _chosen.Clear();
         }
-        Watch(db);
+        work.Edits.Watch(db);
         DrawOpen(game, db);
-        Settle(db);
+        work.Edits.Settle(db);
     }
 
     private void DrawOpen(Game game, Database db)
@@ -105,12 +90,7 @@ internal sealed partial class DatabaseTab(Workspace work) : ITab
         if (work.Asks.Take(out SectionAsk asked))
             foreach (var section in DbSections.All)
                 if (section.Key == asked.Key) (_showSection, _section) = (section, section);
-        var io = ImGui.GetIO();
-        if (io.KeyCtrl && !io.WantTextInput && !AnyPopup)
-        {
-            if (ImGui.IsKeyPressed(ImGuiKey.S, false)) Save();
-            else if (!work.ReadOnly && UndoPressed() is not 0 and var way) TakeBack(db, again: way > 0);
-        }
+        TakeBack(db, work.Edits.Keys());
 
         DrawSections(db);
         if (db.Damaged(_section))
@@ -152,6 +132,13 @@ internal sealed partial class DatabaseTab(Workspace work) : ITab
         ImGui.EndChild();
     }
 
+    private void TakeBack(Database db, int way)
+    {
+        if (work.Edits.TakeBack(db, way) is not var (section, id)) return;
+        if (section.IsTable) Ask(section, id);
+        else (_showSection, _section) = (section, section);
+    }
+
     private void Ask(DbSection section, int id)
     {
         (_showSection, _section) = (section, section);
@@ -165,10 +152,8 @@ internal sealed partial class DatabaseTab(Workspace work) : ITab
 
     private void DrawSections(Database db)
     {
-        const string readOnly = "The game is open read-only.";
         var style = ImGui.GetStyle();
-        float inner = style.ItemInnerSpacing.X, files = Glyphs.Width("Save database", Glyph.Save) + inner + Glyphs.Width("Revert", Glyph.Revert);
-        float steps = Glyphs.UndoWidth(), names = 0f;
+        float inner = style.ItemInnerSpacing.X, names = 0f;
         int tabs = 0;
         foreach (var section in DbSections.All)
         {
@@ -177,10 +162,9 @@ internal sealed partial class DatabaseTab(Workspace work) : ITab
             tabs++;
         }
         float needed = names + inner * (tabs - 1) + tabs * 2f * (style.FramePadding.X + 1f);
-        float rest = ImGui.GetContentRegionAvail().X - files - style.ItemSpacing.X * 2f;
-        bool nameSteps = rest - steps >= needed;
-        float bar = rest - (nameSteps ? steps : Glyphs.UndoWidth(names: false));
-        float note = TextWidth(readOnly) + style.ItemSpacing.X;
+        float rest = ImGui.GetContentRegionAvail().X - style.ItemSpacing.X;
+        bool nameSteps = rest - DatabaseEdits.Width() >= needed;
+        float bar = rest - DatabaseEdits.Width(nameSteps), note = TextWidth(DatabaseEdits.ReadOnly) + style.ItemSpacing.X;
         bool beside = work.ReadOnly && bar - note >= needed;
         if (beside) bar -= note;
         ImGui.BeginChild("##db_sections", new Vector2(MathF.Max(1f, bar), ImGui.GetFrameHeight()), ImGuiChildFlags.None,
@@ -207,32 +191,9 @@ internal sealed partial class DatabaseTab(Workspace work) : ITab
         _showSection = null;
         ImGui.EndChild();
         ImGui.SameLine();
-        if (beside)
-        {
-            InlineLabel(Gray, readOnly);
-        }
-        int pressed = Glyphs.UndoButtons(!work.ReadOnly && (_steps.Next(again: false) != null || db.Recorded), !work.ReadOnly && _steps.Next(again: true) != null, nameSteps);
-        if (pressed != 0) TakeBack(db, again: pressed > 0);
-        ImGui.SameLine();
-        ImGui.BeginDisabled(!db.Dirty || work.ReadOnly);
-        if (Glyphs.Button("Save database", Glyph.Save, filled: db.Dirty)) Save();
-        if (HelpHovered(disabled: true))
-            WrappedTooltip(work.ReadOnly ? readOnly : $"Saves {db.File.Name} and keeps a backup of the old file. Ctrl+S");
-        ImGui.SameLine(0, inner);
-        if (Glyphs.Button("Revert", Glyph.Revert)) ImGui.OpenPopup("Revert database");
-        Tip("Discards every change since the database was last saved.", disabled: true);
-        ImGui.EndDisabled();
-        if (work.ReadOnly && !beside)
-        {
-            WrappedText(Gray, readOnly);
-        }
-
-        if (BeginDialog("Revert database"))
-        {
-            ImGui.TextUnformatted("Discard every change to the database since it was last saved?");
-            if (DangerButtons("Revert")) work.ReloadDatabase();
-            ImGui.EndPopup();
-        }
+        if (beside) InlineLabel(Gray, DatabaseEdits.ReadOnly);
+        TakeBack(db, work.Edits.Buttons(db, nameSteps));
+        if (work.ReadOnly && !beside) WrappedText(Gray, DatabaseEdits.ReadOnly);
     }
 
     private int ShownVersion(Database db)

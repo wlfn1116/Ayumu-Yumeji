@@ -9,5 +9,5 @@ public sealed class SaveActor
     public int HpBonus { get; set; }
     public int Hp { get; set; }
     public List<short> Skills { get; set; } = [];
-    public short[] Equipment { get; init; } = [];
+    public short[] Equipment { get; internal set; } = [];
 }

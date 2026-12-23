@@ -17,12 +17,12 @@ internal sealed partial class MainWindow
     [
         (CollaborationTab.Experiment, "Collaboration tab", "Saves your changes to a folder of their own, merges other people's changes, compares another copy of the game, imports maps from it, and tracks everyone's number ranges."),
         ("problems", "Problems tab", "Checks the game for broken teleports, doors with no way back, missing files, and unused switches and variables."),
-        ("effects", "Effects tab", "Lists the game's effects, where each is given and checked, and creates new ones."),
+        ("effects", "Effects tab", "Shows what each of the game's effects looks like and does, where it's given, and which events react to it. Changes all of that and makes new effects."),
         ("yume2kki", "Yume 2kki tab", "Shows an open Yume 2kki save's progress the way the game counts it, what is missing and where, and unlocks it."),
-        ("dream_start", "Add a dream start", "A button on the Game tab that adds a bedroom, a dream room, a nexus, and a first world."),
+        ("ynfg_template", "YNFG template", "A button on the Game tab that adds the start of a Yume Nikki fangame: a bedroom, a dream room, a nexus, and worlds, with the parts you pick."),
         ("commands_as_text", "Commands as TKcode", "An As TKcode button and Add from TKcode... above every command list, to read, edit and write commands in TkoolBridge's TKcode."),
         ("changed_save", "Load savegame with changes", "A play mode that plays a copy of a save with some switches, variables, and the party's position changed."),
-        ("rare_and_chaser", "Rare events and chasers", "Make the event rare... and Make the event a chaser... in the Editor's right-click menu."),
+        ("rare_and_chaser", "Rare events, chasers, and endings", "In the Editor's right-click menu: make an event rare, a chaser, or an ending, or make it react to a switch, an item, or an effect."),
     ];
 
     internal static readonly (int Page, string Name)[] CodePages =

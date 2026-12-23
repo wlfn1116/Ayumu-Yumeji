@@ -39,7 +39,8 @@ internal sealed partial class MapsTab
         string chosen = !free && _chosen.Count > 1 ? Words.Counted(_chosen.Count, "event") : "event";
         CopyItems(map, chosen, free);
         TemplateItems(map, free);
-        if (onSquare != null) MakeItems(game, map, onSquare);
+        if (onSquare != null && ImGui.MenuItem("Save the event as a template...")) (_templateOf, _templateName, _openTemplate) = (onSquare.Id, onSquare.Name, true);
+        MakeItems(map, onSquare);
         SelectionItems(map, chosen, free);
         ImGui.Separator();
         TransferItems(game, map, free);
@@ -75,22 +76,6 @@ internal sealed partial class MapsTab
         foreach (string path in _templates)
             if (ImGui.MenuItem(Path.GetFileNameWithoutExtension(path))) PlaceTemplate(map, path, _menuTile.X, _menuTile.Y);
         ImGui.EndMenu();
-    }
-
-    private void MakeItems(Game game, Map map, MapEvent ev)
-    {
-        if (ImGui.MenuItem("Save the event as a template...")) (_templateOf, _templateName, _openTemplate) = (ev.Id, ev.Name, true);
-        if (!work.Settings.Experiment("rare_and_chaser")) return;
-        var index = work.FullIndex;
-        if (ImGui.MenuItem("Make the event rare...", "", false, !Locked && index != null))
-            (_rareOf, _rareVariable, _rareCommons, _openRare) = (ev.Id, FreeVariable(game, index!), null, true);
-        Tip(index == null ? work.MapsUnread : "The event appears only 1 time in N when the player enters the map.", disabled: index == null);
-        if (ImGui.MenuItem("Make the event a chaser...", "", false, !Locked))
-        {
-            _chaserOf = ev.Id;
-            _transferTo.Ask(ChaserField, "Chaser sends the player to", map.Id, _menuTile.X, _menuTile.Y);
-        }
-        Tip("The event chases the player and, when it touches them, sends them to a place you pick.");
     }
 
     private void SelectionItems(Map map, string chosen, bool free)
@@ -130,8 +115,10 @@ internal sealed partial class MapsTab
         if (ImGui.MenuItem("Copy coordinates")) ImGui.SetClipboardText($"{map.Id}, {x}, {y}");
         if (ImGui.MenuItem("Set player starting position", "", false, game.Tree.StartOf(0) != (map.Id, x, y) && !Locked)) work.SetStart(0, map.Id, x, y);
         if (ImGui.MenuItem("Set vehicle starting position...", "", false, !Locked)) (_vehicleAt, _openVehicle) = ((x, y), true);
-        if (ImGui.MenuItem("Play from here")) work.Play((map.Id, x, y), testMode: false);
-        if (ImGui.MenuItem("Play from here in test mode")) work.Play((map.Id, x, y), testMode: true);
+        if (ImGui.MenuItem("Play from here")) work.Play(new PlayPlace(map.Id, x, y), testMode: false);
+        if (ImGui.MenuItem("Play from here in test mode")) work.Play(new PlayPlace(map.Id, x, y), testMode: true);
+        if (ImGui.MenuItem("Play from here with current conditions")) work.Play(new PlayPlace(map.Id, x, y, Conditions: true), testMode: false);
+        Tip("Starts with everything that's set on the Conditions tab.");
     }
 
     private void SaveItems(Map map, SaveFile save)
@@ -140,7 +127,7 @@ internal sealed partial class MapsTab
         ImGui.Separator();
         if (ImGui.MenuItem("Move the party here", "", false, !Locked))
         {
-            save.MoveParty(map.Id, x, y, map.Width, map.Height);
+            save.MoveParty(work.Game!.Tree, map, x, y);
             work.SaveChanged();
             work.Log.Log($"Moved the party to map {map.Id:0000} ({x}, {y}) in the open save. Save it on the Save tab to keep this.");
         }

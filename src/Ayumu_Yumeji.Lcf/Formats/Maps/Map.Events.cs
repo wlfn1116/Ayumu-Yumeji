@@ -22,7 +22,7 @@ public sealed partial class Map
     {
         int id = FreeId();
         var ev = new MapEvent { Id = id, Name = MapEvent.DefaultName(id), X = x, Y = y };
-        var page = EventPage.New();
+        var page = new EventPage();
         page.Number = 1;
         ev.Pages.Add(page);
         Events[id] = ev;

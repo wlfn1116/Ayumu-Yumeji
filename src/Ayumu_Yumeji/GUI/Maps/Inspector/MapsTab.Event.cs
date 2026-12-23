@@ -65,14 +65,14 @@ internal sealed partial class MapsTab
         DrawEventHead(map, ev);
         if (ev.Pages.Count == 0)
         {
-            ColoredText(Gray, "The event has no pages.");
+            ColoredText(Gray, NoPages);
             ImGui.BeginDisabled(Locked);
-            if (Glyphs.Button("New page", Glyph.Add)) AddPage(map, ev, null, EventPage.New());
+            if (Glyphs.Button("New page", Glyph.Add)) AddPage(map, ev, null, new EventPage());
             ImGui.EndDisabled();
             return;
         }
         var active = PageRules.Active(ev, work.Pages, game.Database.Is2003);
-        var page = ev.Page(_selectedPage) ?? active ?? ev.Pages[0];
+        var page = ShownPage(ev, active);
         bool deleted = DrawPageBar(game, map, ev, page, active);
         if (deleted) return;
 
@@ -84,6 +84,8 @@ internal sealed partial class MapsTab
         if (_pageSettings) DrawPageSettings(game, map, ev, page);
         else DrawPageContents(map, ev, page);
     }
+
+    private EventPage ShownPage(MapEvent ev, EventPage? active) => ev.Page(_selectedPage) ?? active ?? ev.Pages[0];
 
     private void DrawEventHead(Map map, MapEvent ev)
     {
@@ -175,7 +177,7 @@ internal sealed partial class MapsTab
     {
         buttons.Place(Glyphs.Width("New page", Glyph.Add, named));
         ImGui.BeginDisabled(Locked);
-        if (Glyphs.Button("New page", Glyph.Add, name: named, small: true)) AddPage(map, ev, page, EventPage.New());
+        if (Glyphs.Button("New page", Glyph.Add, name: named, small: true)) AddPage(map, ev, page, new EventPage());
         ImGui.EndDisabled();
         buttons.Place(Glyphs.Width("Copy page", Glyph.Copy, named));
         if (Glyphs.Button("Copy page", Glyph.Copy, name: named, small: true) && work.Game is { } source) Clips.Put(EventClip.CopyPage(source, map, page));

@@ -192,24 +192,39 @@ internal sealed partial class RecordForm
     public bool Sound(StructDef def, ChunkList c, string key)
     {
         var f = Field(def, key);
-        var parts = LcfSchema.Struct(f.Of);
         var sound = Struct(c.Get(f.Id));
+        if (!Sound(key, f.Of, sound, ImGui.GetContentRegionAvail().X)) return false;
+        Store(c, f.Id, sound);
+        return Touched = true;
+    }
+
+    public bool Sound(string key, ref Sound sound, float width, bool music = false)
+    {
+        var record = sound.ToRecord(Db);
+        if (!Sound(key, music ? "Music" : "Sound", record, width)) return false;
+        sound = Lcf.Sound.Of(record, Db);
+        return true;
+    }
+
+    private bool Sound(string key, string folder, ChunkList sound, float width)
+    {
+        var parts = LcfSchema.Struct(folder);
         var file = parts.Field("name")!;
         string name = Text(sound, file);
         var style = ImGui.GetStyle();
         float play = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X;
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - play);
+        ImGui.SetNextItemWidth(width - play);
         ImGui.BeginDisabled(Locked);
         bool opened = FittedCombo(Id("##", key), name, ImGuiComboFlags.HeightLargest);
         if (!opened)
         {
             ImGui.EndDisabled();
             ImGui.SameLine(0, style.ItemInnerSpacing.X);
-            SoundButton.Draw(work, Id("##play_", key), f.Of, name, sound, _game!);
+            SoundButton.Draw(work, Id("##play_", key), folder, name, sound, _game!);
             return false;
         }
         bool changed = false;
-        ImGui.PushID(f.Id);
+        ImGui.PushID(key);
         foreach (var part in parts.Fields)
         {
             if (part.Kind != FieldKind.Number) continue;
@@ -224,8 +239,8 @@ internal sealed partial class RecordForm
             }
             ImGui.SameLine();
         }
-        SoundButton.Draw(work, "##play", f.Of, name, sound, _game!);
-        if (NamePicker.FileInside(ref name, work, f.Of, Words.Silence))
+        SoundButton.Draw(work, "##play", folder, name, sound, _game!);
+        if (NamePicker.FileInside(ref name, work, folder, Words.Silence))
         {
             LcfValue.SetText(sound, file, name, Db.Encoding);
             changed = true;
@@ -233,9 +248,7 @@ internal sealed partial class RecordForm
         ImGui.PopID();
         ImGui.EndCombo();
         ImGui.EndDisabled();
-        if (!changed) return false;
-        Store(c, f.Id, sound);
-        return Touched = true;
+        return changed;
     }
 
     public bool RankList(StructDef def, ChunkList c, string key, float height)

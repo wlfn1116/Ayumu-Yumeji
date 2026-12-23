@@ -5,6 +5,7 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed record MoveStep(int Code, int A = 0, int B = 0, int C = 0, string Text = "")
 {
     public const int SwitchOn = 32, SwitchOff = 33, ChangeGraphic = 34, PlaySound = 35;
+    internal const int Down = 2, Forward = 11, FaceDown = 14, TurnLeft = 17, TurnAround = 18, Pause = 23, Jump = 24, Land = 25, Faster = 28, Slower = 29, ThroughOn = 36, ThroughOff = 37;
 
     public bool HasSwitch => Code is SwitchOn or SwitchOff;
 

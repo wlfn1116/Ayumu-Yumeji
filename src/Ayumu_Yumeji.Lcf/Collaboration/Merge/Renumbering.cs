@@ -74,7 +74,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
             for (int at = 4; at < args.Length; at++) Set(at, Get("items", args[at]));
         if (c.Code == Cmd.MoveEvent && MoveRoute.StepsFromArgs(args, encoding) is { Count: > 0 } steps && Steps(steps))
             copy = MoveRoute.WithSteps(copy ?? args, steps, encoding);
-        if (CommandExpressions.Renumbered(copy == null ? c : new EventCommand(c.Code, c.Indent, c.RawText, copy), Expression) is { } moved) copy = moved;
+        if (CommandExpressions.Renumbered(copy == null ? c : c.With(copy), Expression) is { } moved) copy = moved;
         byte[] text = c.Code == Cmd.ShowStringPicture ? Segments(c, Set)
             : !TextCodes.Says(c.Code) && !TextCodes.Expands(c) ? c.RawText
             : c.Code == Cmd.ProcessJson ? JsonPath(c, Set)

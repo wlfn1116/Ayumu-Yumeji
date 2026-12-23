@@ -4,11 +4,14 @@ public sealed partial class SaveFile
 {
     private sealed record Parts(LcfFile File, ChunkList System, ChunkList Inventory, ChunkList Location, SortedDictionary<int, ChunkList> Actors);
 
+    private sealed record Arrival(MapInfo? Music, bool Teleport, bool Escape, bool Save);
+
     public byte[] ToBytes() => Edited().File.ToBytes();
 
     private Parts Edited()
     {
         var parts = new Parts(_parts.File.Copy(), [.. _parts.System], [.. _parts.Inventory], [.. _parts.Location], new(_parts.Actors));
+        if (_arrival != null) Arrive(parts, _arrival);
         if (_systemDirty) WriteSystem(parts);
         if (_inventoryDirty) WriteInventory(parts);
         if (_locationDirty) WriteLocation(parts);
@@ -37,6 +40,7 @@ public sealed partial class SaveFile
         inventory.Set(0x0D, [.. Items.Values.Select(count => (byte)count)]);
         inventory.Set(0x0E, [.. Items.Keys.Select(id => _itemUses.GetValueOrDefault(id))]);
         inventory.SetInt(0x15, Gold);
+        foreach (var (timer, seconds) in _timers) inventory.SetInt(TimerField(timer), seconds * Fps + Fps - 1);
         parts.File.Top.Set(InventoryChunk, LcfIO.StructBytes(inventory));
     }
 
@@ -51,12 +55,31 @@ public sealed partial class SaveFile
         parts.File.Top.Set(LocationChunk, LcfIO.StructBytes(location));
     }
 
+    private void Arrive(Parts parts, Arrival at)
+    {
+        var (system, top) = (parts.System, parts.File.Top);
+        system.SetInt(0x79, at.Teleport ? 1 : 0);
+        system.SetInt(0x7A, at.Escape ? 1 : 0);
+        system.SetInt(0x7B, at.Save ? 1 : 0);
+        if (at.Music is { } info)
+        {
+            var music = new ChunkList(info.MusicSound);
+            music.Set(1, Encode(info.Music));
+            system.Set(0x4B, LcfIO.StructBytes(music));
+        }
+        top.Set(SystemChunk, LcfIO.StructBytes(system));
+        if (top.Get(PicturesChunk) is not { } pictures) return;
+        var kept = LcfIO.ReadArray(pictures);
+        foreach (int id in kept.Where(picture => (picture.Value.Int(0x1B, 1) & 1) != 0).Select(picture => picture.Key).ToList()) kept.Remove(id);
+        top.Set(PicturesChunk, LcfIO.ArrayBytes(kept));
+    }
+
     private void DropMapState(ChunkList top)
     {
         var info = LcfIO.ReadStruct(top.Get(MapInfoChunk));
         info.SetInt(0x01, _panX);
         info.SetInt(0x02, _panY);
-        foreach (int field in (ReadOnlySpan<int>)[0x05, 0x0B, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26]) info.Drop(field);
+        foreach (int field in (ReadOnlySpan<int>)[0x03, 0x05, 0x0B, 0x15, 0x16, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26]) info.Drop(field);
         top.Set(MapInfoChunk, LcfIO.StructBytes(info));
         top.Drop(EventStateChunk);
     }
@@ -75,6 +98,7 @@ public sealed partial class SaveFile
             {
                 if (actor.HpBonus != file.HpBonus) c.SetInt(0x21, actor.HpBonus);
                 if (actor.Hp != file.Hp) c.SetInt(0x47, actor.Hp);
+                if (!actor.Equipment.AsSpan().SequenceEqual(file.Equipment)) c.Set(0x3D, LcfIO.NumberBytes<short>(actor.Equipment));
             }
             c.SetInt(0x33, actor.Skills.Count);
             c.Set(0x34, LcfIO.NumberBytes<short>([.. actor.Skills]));
@@ -89,6 +113,7 @@ public sealed partial class SaveFile
         var written = SafeWrite.Write(path, parts.File.ToBytes(), keep, own && !force ? File.Stamp : null);
         (File, _parts) = (new StoredFile(path, null, written.Stamp), parts);
         _systemDirty = _inventoryDirty = _locationDirty = _actorsDirty = _mapStateDropped = false;
+        _arrival = null;
         Keep();
         return written.Backup;
     }

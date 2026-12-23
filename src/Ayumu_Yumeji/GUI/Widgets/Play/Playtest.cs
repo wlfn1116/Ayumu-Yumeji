@@ -12,7 +12,6 @@ internal sealed partial class Playtest
     private static readonly string[] ModeNames = ["Normal", "New game", "Load savegame", "Load savegame with changes"];
 
     private const string NeedsPlayer = $"Needs EasyRPG Player. {GetPlayer}";
-    private const string NotForSave = "A loaded save keeps its own position and party.";
     private const string StartTick = "Replace party starting position", PartyTick = "Replace initial party";
     private const uint StartField = 1;
 
@@ -67,7 +66,7 @@ internal sealed partial class Playtest
         if (s.Experiment("changed_save")) DrawChanges(s, easy);
 
         bool starts = easy && s.PlayMode != LoadSave, joins = starts && s.PlayMode != ChangedSave;
-        string unmet = easy ? NotForSave : NeedsPlayer;
+        string unmet = !easy ? NeedsPlayer : starts ? "A loaded save keeps its own party." : "A loaded save keeps its own position and party.";
         BeginRow("", starts);
         DrawStart(work, game);
         EndRow(starts ? null : unmet);

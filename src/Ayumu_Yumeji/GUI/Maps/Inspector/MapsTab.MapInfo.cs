@@ -264,7 +264,7 @@ internal sealed partial class MapsTab
         return clicked;
     }
 
-    private static void SizeInputs(ref int width, ref int height)
+    internal static void SizeInputs(ref int width, ref int height, int leastWidth = 1, int leastHeight = 1)
     {
         float inner = InnerGap;
         ImGui.SetNextItemWidth(ShortNumberWidth);
@@ -274,7 +274,7 @@ internal sealed partial class MapsTab
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(ShortNumberWidth);
         ImGui.InputInt("##height", ref height, 0, 0);
-        (width, height) = (FileLimits.Side(width), FileLimits.Side(height));
+        (width, height) = (FileLimits.Side(Math.Max(leastWidth, width)), FileLimits.Side(Math.Max(leastHeight, height)));
     }
 
     private static void Drift(string loop, float first, ref bool loops, ref bool scrolls, ref int speed)

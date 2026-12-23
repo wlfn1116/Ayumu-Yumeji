@@ -78,7 +78,7 @@ internal sealed partial class DatabaseTab
 
     private static readonly EasyField[] EasyBattle =
     [
-        new("easyrpg_default_atb_mode", "ATB mode", EasyKind.Choice, Choices: EasyAtb),
+        new("easyrpg_default_atb_mode", "ATB mode", EasyKind.Choice, Choices: EasyAtb, First: -1),
         new("easyrpg_fixed_actor_facing_direction", "Actor facing", EasyKind.Choice, Choices: EasyFacings),
         new("easyrpg_fixed_enemy_facing_direction", "Enemy facing", EasyKind.Choice, Choices: EasyFacings),
         new("easyrpg_enable_battle_row_command", "Row command", EasyKind.Check),

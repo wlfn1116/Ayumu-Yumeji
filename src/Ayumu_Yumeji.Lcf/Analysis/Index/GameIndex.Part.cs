@@ -19,6 +19,7 @@ public sealed partial class GameIndex
         public readonly List<Assignment> Assignments = [];
         public readonly List<int> BattleCalls = [];
         public readonly List<int> PointMaps = [];
+        public readonly HashSet<int> MapPictures = [];
         public readonly List<(int Map, int Events, int Width, int Height)> Sizes = [];
         public readonly List<(int Map, int Chipset)> Chipsets = [];
         public int Events, Commands, CommandTexts;
@@ -50,7 +51,7 @@ public sealed partial class GameIndex
 
         public PartInfo Info(int map) =>
             new(map, Failed, VariableTeleports.Count, Called.Count, Assignments.Count, CommandTexts, _text, Events, Commands, Guards.ToArray(),
-                ArrivedIds == null ? [] : [.. ArrivedIds.Order()], [.. PointMaps.Distinct()], [.. BattleCalls.Distinct()]);
+                ArrivedIds == null ? [] : [.. ArrivedIds.Order()], [.. PointMaps.Distinct()], [.. BattleCalls.Distinct()], [.. MapPictures]);
 
         public void Name(int map, int ev, string name)
         {

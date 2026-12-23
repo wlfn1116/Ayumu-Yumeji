@@ -1,6 +1,6 @@
-namespace Ayumu_Yumeji.Lcf;
+using System.Text;
 
-public readonly record struct EventChange(Map Map, int Id, MapEvent? Before, MapEvent? After);
+namespace Ayumu_Yumeji.Lcf;
 
 public static class MapEdits
 {
@@ -16,6 +16,15 @@ public static class MapEdits
         }
         var gone = leaving?.ToHashSet();
         return !map.Events.Values.Any(e => taken.Contains((e.X, e.Y)) && gone?.Contains(e) != true);
+    }
+
+    public static (int X, int Y)? FreeSquare(Map map)
+    {
+        var taken = map.Events.Values.Select(ev => (ev.X, ev.Y)).ToHashSet();
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+                if (!taken.Contains((x, y))) return (x, y);
+        return null;
     }
 
     public static string? RenumberProblem(Map map, int to, bool is2003) =>
@@ -105,7 +114,7 @@ public static class MapEdits
                     int[] args = [.. c.Args];
                     (args[1], args[2]) = moved(args[1], args[2]);
                     list ??= [.. page.Commands];
-                    list[i] = new EventCommand(c.Code, c.Indent, c.RawText, args);
+                    list[i] = c.With(args);
                 }
             if (list == null) continue;
             page.Commands = list;
@@ -151,16 +160,11 @@ public static class MapEdits
 
     public static void MakeTransfer(MapEvent ev, bool is2003, int toMap, int toX, int toY, int direction, bool hides)
     {
-        ev.Pages[0].Trigger = 1;
-        var teleport = new EventCommand(Cmd.Teleport, 0, [], direction >= 0 ? [toMap, toX, toY, direction] : [toMap, toX, toY]);
-        ev.Pages[0].Commands = [.. hides ? Faded(teleport, is2003) : [teleport], .. ev.Pages[0].Commands];
+        var to = new CommandWriter(Encoding.ASCII, is2003);
+        if (hides) to.FadeTo(toMap, toX, toY, direction);
+        else to.Teleport(toMap, toX, toY, direction);
+        (ev.Pages[0].Trigger, ev.Pages[0].Commands) = (EventPage.PlayerTouch, [.. to.Lines, .. ev.Pages[0].Commands]);
     }
-
-    private static EventCommand[] Faded(EventCommand teleport, bool is2003) =>
-        [.. CommandEdit.NewCommand(Cmd.EraseScreen, is2003), teleport, .. CommandEdit.NewCommand(Cmd.ShowScreen, is2003)];
-
-    public static EventCommand[] FadedTeleport(int map, int x, int y, bool is2003) =>
-        [.. Faded(new EventCommand(Cmd.Teleport, 0, [], [map, x, y]), is2003), new EventCommand(Cmd.EmptyLine, 0, [], [])];
 
     private static EventChange Added(Map map, MapEvent ev)
     {
@@ -249,131 +253,6 @@ public static class MapEdits
             changes.Add(Added(map, map.AddCopy(copied[random.Next(copied.Count)], x, y, rename)));
         }
         return changes;
-    }
-
-    public static EventCommand[]? ClearBeforeLeaving(EventCommand[] list, int map, int variable)
-    {
-        List<EventCommand>? made = null;
-        int copied = 0;
-        for (int i = 0; i < list.Length; i++)
-        {
-            var c = list[i];
-            EventCommand[] clear;
-            if (c.PartyTarget is { } to && to.Map != map) clear = [Cleared(c.Indent)];
-            else if (c.PartyMapVariable > 0)
-                clear =
-                [
-                    new(Cmd.Branch, c.Indent, [], [1, c.PartyMapVariable, 0, map, 5, 0]), Cleared(c.Indent + 1),
-                    new(Cmd.End, c.Indent + 1, [], []), new(Cmd.EndBranch, c.Indent, [], []),
-                ];
-            else continue;
-            if (i >= clear.Length && Enumerable.Range(0, clear.Length).All(k => list[i - clear.Length + k].Same(clear[k]))) continue;
-            made ??= [];
-            made.AddRange(list.AsSpan(copied, i - copied));
-            made.AddRange(clear);
-            copied = i;
-        }
-        if (made == null) return null;
-        made.AddRange(list.AsSpan(copied));
-        return [.. made];
-
-        EventCommand Cleared(int indent) => new(Cmd.Variable, indent, [], [0, variable, variable, 0, 0, 0, 0]);
-    }
-
-    public static int[] CommonEventsToClear(Database db, int map, int variable, IReadOnlySet<int>? only = null) =>
-        [.. db.CommonEvents.Values.Where(e => (only?.Contains(e.Id) ?? true) && ClearBeforeLeaving(e.Commands, map, variable) != null).Select(e => e.Id)];
-
-    public static HashSet<int>? CommonEventsRunOn(Database db, Map map, IEnumerable<int> battleCalls)
-    {
-        var reached = new HashSet<int>();
-        var queue = new Queue<EventCommand[]>(map.Events.Values.SelectMany(e => e.Pages).Select(page => page.Commands));
-        void Reach(int id)
-        {
-            if (db.CommonEvents.TryGetValue(id, out var common) && reached.Add(id)) queue.Enqueue(common.Commands);
-        }
-        foreach (int id in db.CommonEvents.Values.Where(e => e.Trigger is 3 or 4).Select(e => e.Id).Concat(battleCalls)) Reach(id);
-        while (queue.TryDequeue(out var commands))
-            foreach (var c in commands)
-            {
-                if (c.Code == Cmd.CallCommand || c.Code == Cmd.CallEvent && c.Arg(0) > 2) return null;
-                if (c.Code == Cmd.CallEvent && c.Arg(0) == 0) Reach(c.Arg(1));
-            }
-        return reached;
-    }
-
-    public static (int Id, ChunkList? Before, ChunkList? After)[] ClearBeforeLeaving(Database db, int map, int variable, IEnumerable<int> commons)
-    {
-        var field = LcfSchema.Struct("CommonEvent").Field("event_commands")!;
-        var changed = new List<(int Id, ChunkList? Before, ChunkList? After)>();
-        foreach (int id in commons)
-        {
-            if (ClearBeforeLeaving(db.CommonEvents[id].Commands, map, variable) is not { } commands || db.Record(DbSections.CommonEvents, id) is not { } after) continue;
-            var before = new ChunkList(after);
-            LcfValue.SetCommands(after, field, commands);
-            changed.Add((id, before, after));
-        }
-        db.Restore(DbSections.CommonEvents, changed.Select(c => (c.Id, c.After)));
-        return [.. changed];
-    }
-
-    public static List<EventChange> MakeRare(Map map, MapEvent ev, int chance, int variable, out int cleared, out string? why)
-    {
-        (why, cleared) = (null, 0);
-        if (!ev.Pages.Exists(page => (page.Condition.Flags & PageCondition.UsesVariable) == 0))
-        {
-            why = $"EV{ev.Id:0000}: every page already has a variable condition, so it wasn't made rare.";
-            return [];
-        }
-        (int X, int Y)? spot = null;
-        for (int y = 0; y < map.Height && spot == null; y++)
-            for (int x = 0; x < map.Width && spot == null; x++)
-                if (Free(map, x, y)) spot = (x, y);
-        if (spot is not { } at)
-        {
-            why = $"Map {map.Id:0000} has no free square for the event that rolls the chance, so EV{ev.Id:0000} wasn't made rare.";
-            return [];
-        }
-        var before = ev.Clone();
-        foreach (var page in ev.Pages)
-        {
-            var c = page.Condition;
-            if ((c.Flags & PageCondition.UsesVariable) == 0)
-                page.Condition = c with { Flags = c.Flags | PageCondition.UsesVariable, Variable = variable, Value = chance, Operator = 1 };
-        }
-        var changes = new List<EventChange>();
-        foreach (var other in map.Events.Values.ToList())
-        {
-            var pages = other.Pages.Select(page => ClearBeforeLeaving(page.Commands, map.Id, variable)).ToList();
-            bool leaves = pages.Exists(commands => commands != null);
-            if (other != ev && !leaves) continue;
-            var was = other == ev ? before : other.Clone();
-            for (int i = 0; i < pages.Count; i++)
-                if (pages[i] is { } commands) other.Pages[i].Commands = commands;
-            if (leaves) cleared++;
-            map.Touch(other);
-            changes.Add(new EventChange(map, other.Id, was, other.Clone()));
-        }
-        var roll = map.AddEvent(at.X, at.Y);
-        roll.Name = $"Roll for EV{ev.Id:0000}";
-        roll.Pages[0].Trigger = 4;
-        roll.Pages[0].Commands =
-        [
-            new EventCommand(Cmd.Variable, 0, [], [0, variable, variable, 0, 3, 1, chance]),
-            new EventCommand(Cmd.EraseEvent, 0, [], []),
-            .. roll.Pages[0].Commands,
-        ];
-        changes.Add(Added(map, roll));
-        return changes;
-    }
-
-    public static EventChange MakeChaser(Map map, MapEvent ev, int toMap, int toX, int toY, bool is2003)
-    {
-        var before = ev.Clone();
-        var page = ev.Pages[0];
-        (page.Trigger, page.Layer, page.MoveType, page.MoveFrequency) = (2, 1, 4, Math.Max(page.MoveFrequency, 6));
-        page.Commands = FadedTeleport(toMap, toX, toY, is2003);
-        map.Touch(ev);
-        return new EventChange(map, ev.Id, before, ev.Clone());
     }
 
     public static byte[] TemplateBytes(Map map, MapEvent ev) => map.EventBytes(ev);

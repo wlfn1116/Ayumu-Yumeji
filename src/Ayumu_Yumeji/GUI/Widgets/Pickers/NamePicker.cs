@@ -89,10 +89,15 @@ internal static class NamePicker
                     picture == null ? null : row => row < none ? null : picture(row + first), first, names.Most);
     }
 
-    private static int Listed(RecordNames names, List<int> ids, int current) =>
-        List(ids.Count + 1, row => row == 0 ? Words.None : names.Line(ids[row - 1]), current);
+    private static int Listed(RecordNames names, List<int> ids, int current, string zero)
+    {
+        int none = zero.Length > 0 ? 1 : 0;
+        return List(ids.Count + none, row => row < none ? zero : names.Line(ids[row - none]), current);
+    }
 
     public static int Inside(RecordNames names) => Listed(names, -1, "") + 1;
+
+    public static int Inside(RecordNames names, List<int> ids) => Listed(names, ids, -1, "") is >= 0 and var row ? ids[row] : 0;
 
     public static int Pick(string id, string preview, int count, Func<int, string> label, int current, int around = -1)
     {
@@ -112,13 +117,14 @@ internal static class NamePicker
         return true;
     }
 
-    public static bool Among(string id, ref int value, RecordNames names, List<int> ids)
+    public static bool Among(string id, ref int value, RecordNames names, List<int> ids, string zero = Words.None)
     {
-        if (!Begin(id, names.Shown(value, Words.None))) return false;
-        int current = value <= 0 ? 0 : ids.IndexOf(value) is var at and >= 0 ? at + 1 : -1, picked = Listed(names, ids, current);
+        if (!Begin(id, names.Shown(value, zero))) return false;
+        int none = zero.Length > 0 ? 1 : 0;
+        int current = value <= 0 ? none - 1 : ids.IndexOf(value) is var at and >= 0 ? at + none : -1, picked = Listed(names, ids, current, zero);
         ImGui.EndCombo();
         if (picked < 0 || picked == current) return false;
-        value = picked == 0 ? 0 : ids[picked - 1];
+        value = picked < none ? 0 : ids[picked - none];
         return true;
     }
 

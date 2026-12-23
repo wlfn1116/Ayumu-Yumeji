@@ -122,7 +122,7 @@ internal sealed partial class DatabaseTab
         var stage = new AnimationStage(at + new Vector2(MathF.Floor(size.X * 0.5f), MathF.Floor(size.Y * 0.5f)),
                                        MathF.Max(1f, MathF.Floor(MathF.Min((size.X - 2f) / GameArt.Screen.X, (size.Y - 2f) / GameArt.Screen.Y))), side);
         var dl = ImGui.GetWindowDrawList();
-        dl.PushClipRect(at + Vector2.One, at + size - Vector2.One, true);
+        GameArt.ClipInside(dl, at, size);
         DrawAnimationStage(dl, game, db, animation, stage, moment);
         if (sheet != null && shownCells != null) GameArt.AnimationFrame(dl, sheet, shownCells, large, stage.Middle, stage.Scale);
         Sampling.Smooth(dl);

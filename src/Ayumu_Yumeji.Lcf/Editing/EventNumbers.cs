@@ -35,7 +35,7 @@ internal static class EventNumbers
         void Put(int line, int[] args)
         {
             var c = commands[line];
-            (renumbered ??= [.. commands])[line] = new EventCommand(c.Code, c.Indent, c.RawText, args);
+            (renumbered ??= [.. commands])[line] = c.With(args);
         }
     }
 

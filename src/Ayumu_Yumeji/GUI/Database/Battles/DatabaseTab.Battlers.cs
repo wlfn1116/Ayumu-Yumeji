@@ -229,10 +229,10 @@ internal sealed partial class DatabaseTab
         ImGui.EndPopup();
     }
 
-    private static void PickBattlerLine(Bound data, string key, string[] lines)
+    private static void PickBattlerLine(Bound data, string key, string[] lines, float width = Fill)
     {
         int value = data.Int(key);
-        ImGui.SetNextItemWidth(Fill);
+        ImGui.SetNextItemWidth(width);
         int picked = NamePicker.Pick(Id("##", key), Words.Named(lines, value), lines.Length, i => lines[i], value);
         if (picked >= 0 && picked != value) data.Set(key, picked);
     }

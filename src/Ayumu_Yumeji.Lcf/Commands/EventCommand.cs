@@ -17,6 +17,12 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
 
     public int Arg(int index) => (uint)index < (uint)Args.Length ? Args[index] : 0;
 
+    internal EventCommand With(int[] args) => new(Code, Indent, RawText, args);
+
+    internal bool TurnsOrTests => Code is Cmd.Switch or Cmd.Branch or Cmd.End or Cmd.EndBranch;
+
+    internal int TakenItem => Code == Cmd.Item && Arg(0) == 1 && Arg(1) == 0 ? Arg(2) : 0;
+
     public bool SetsVariableToNumber => Code == Cmd.Variable && Arg(0) == 0 && Arg(3) == 0 && Arg(4) == 0;
 
     public bool MovesPartyAsVehicle => Code == Cmd.SetVehicleLocation && Arg(0) == -1;
@@ -55,6 +61,11 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
         list.Clear();
         return commands;
     }
+
+    public EventCommand Moved(int depth) => depth == 0 ? this : new(Code, Indent + depth, RawText, Args);
+
+    public static ArraySegment<EventCommand> Body(EventCommand[] commands) =>
+        new(commands, 0, commands is [.., { Code: Cmd.EmptyLine, Indent: 0 }] ? commands.Length - 1 : commands.Length);
 
     public static EventCommand[] Ended(EventCommand[] commands) =>
         commands is [.., { Code: Cmd.EmptyLine, Indent: 0 }] ? commands : [.. commands, new EventCommand(Cmd.EmptyLine, 0, [], [])];

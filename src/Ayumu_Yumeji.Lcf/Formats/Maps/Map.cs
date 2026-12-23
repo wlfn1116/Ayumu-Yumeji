@@ -118,7 +118,7 @@ public sealed partial class Map
         return backup;
     }
 
-    public static byte[] NewFile(int chipset, int width, int height)
+    public static byte[] NewFile(int chipset, int width, int height, int ground = 0)
     {
         (width, height) = (FileLimits.Side(width), FileLimits.Side(height));
         var top = new ChunkList();
@@ -127,6 +127,7 @@ public sealed partial class Map
         if (height != 15) top.SetInt(3, height);
         top.SetInt(0x0B, 0);
         var tiles = new ushort[width * height];
+        Array.Fill(tiles, (ushort)ground);
         top.Set(0x47, LcfIO.NumberBytes<ushort>(tiles));
         Array.Fill(tiles, (ushort)TileId.Upper);
         top.Set(0x48, LcfIO.NumberBytes<ushort>(tiles));
@@ -341,7 +342,7 @@ public sealed partial class Map
         Put(raw, 0x17, page.Direction, 2);
         Put(raw, 0x18, page.Pattern, 1);
         Put(raw, 0x19, page.Translucent ? 1 : 0, 0);
-        Put(raw, 0x1F, page.MoveType, 1);
+        raw.SetInt(0x1F, page.MoveType);
         Put(raw, 0x20, page.MoveFrequency, 3);
         Put(raw, 0x21, page.Trigger, 0);
         Put(raw, 0x22, page.Layer, 0);

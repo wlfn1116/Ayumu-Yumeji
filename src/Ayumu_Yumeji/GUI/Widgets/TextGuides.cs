@@ -8,11 +8,11 @@ namespace Ayumu_Yumeji.GUI;
 
 internal readonly struct TextGuides
 {
-    private const int FaceColumns = 38, PlainColumns = 50, ChoiceIndent = 2;
+    private const int FaceColumns = 38, ChoiceIndent = 2;
     private const string Fifty = "00000000000000000000000000000000000000000000000000";
 
-    public static readonly int[] Message = [FaceColumns, PlainColumns], Choice = [FaceColumns - ChoiceIndent, PlainColumns - ChoiceIndent],
-                                 Description = [PlainColumns];
+    public static readonly int[] Message = [FaceColumns, GameText.BoxColumns], Choice = [FaceColumns - ChoiceIndent, GameText.BoxColumns - ChoiceIndent],
+                                 Description = [GameText.BoxColumns];
 
     private readonly int[]? _columns;
     private readonly bool _fixed;

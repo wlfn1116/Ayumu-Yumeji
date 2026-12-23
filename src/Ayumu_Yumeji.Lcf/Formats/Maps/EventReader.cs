@@ -9,6 +9,7 @@ internal sealed class EventReader
     private readonly LcfIO.ItemReader<EventPage> _page;
     private byte[] _graphicFrom = [];
     private string _graphic = "";
+    private bool _lacksMoveType;
 
     public EventReader(Encoding encoding) => (_encoding, _event, _page) = (encoding, Event, Page);
 
@@ -18,10 +19,11 @@ internal sealed class EventReader
     {
         int start = pos;
         var fields = new StructView(data, ref pos);
+        _lacksMoveType = false;
         return new MapEvent(new StoredFields(data[start..pos]))
         {
             Id = id, Name = fields.Str(1, _encoding), X = fields.Int(2), Y = fields.Int(3),
-            Pages = LcfIO.ReadItems(fields.Get(5), _page, static page => page.Number),
+            Pages = LcfIO.ReadItems(fields.Get(5), _page, static page => page.Number), Changed = _lacksMoveType,
         };
     }
 
@@ -29,7 +31,8 @@ internal sealed class EventReader
     {
         int start = pos, at = 0;
         var fields = new StructView(data, ref pos);
-        var condition = new StructView(fields.Get(2) ?? default, ref at);
+        var condition = new StructView(fields.Get(2), ref at);
+        _lacksMoveType |= !fields.Has(0x1F);
         return new EventPage(new StoredFields(data[start..pos]))
         {
             Number = number,
@@ -40,7 +43,7 @@ internal sealed class EventReader
             Direction = fields.Int(0x17, 2),
             Pattern = fields.Int(0x18, 1),
             Translucent = fields.Flag(0x19),
-            MoveType = fields.Int(0x1F, 1),
+            MoveType = fields.Int(0x1F, EventPage.Wandering),
             MoveFrequency = fields.Int(0x20, 3),
             Trigger = fields.Int(0x21),
             Layer = fields.Int(0x22),

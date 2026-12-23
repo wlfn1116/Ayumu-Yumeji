@@ -21,7 +21,7 @@ internal sealed partial class ItemCompare
         public void Show(ImDrawListPtr dl, Vector2 at, Vector2 size, float zoom)
         {
             if (Pixels() is not { } pixels) return;
-            dl.PushClipRect(at + Vector2.One, at + size - Vector2.One, true);
+            GameArt.ClipInside(dl, at, size);
             Draw(dl, Snap(at + (size - pixels * zoom) * 0.5f), zoom);
             dl.PopClipRect();
         }

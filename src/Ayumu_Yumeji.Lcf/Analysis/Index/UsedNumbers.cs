@@ -1,28 +1,8 @@
 namespace Ayumu_Yumeji.Lcf;
 
-public sealed class NumberAllocator
+internal static class UsedNumbers
 {
-    private readonly HashSet<int> _variables = [];
-
-    public int Variable(Database db, GameIndex index, IEnumerable<Map> unsaved, NumberRange? range = null) => Free(db, switches: false, index, unsaved, range, _variables);
-
-    public void UseVariable(int id) => _variables.Add(id);
-
-    public static int Free(Database db, bool switches, GameIndex index, IEnumerable<Map> unsaved, NumberRange? range, params IEnumerable<int> given)
-    {
-        string[] names = switches ? db.SwitchNames : db.VariableNames;
-        var live = GameIndex.Of(unsaved, db.CommonEvents, db.Encoding, db.Is2003, db.Raw.Get(DbSections.Troops.Chunk));
-        HashSet<int> taken = [.. Used(index, db, switches), .. Used(live, db, switches), .. given];
-        bool Open(int id) => names.At(id, "").Length == 0 && !taken.Contains(id);
-        if (range?.Of(switches) is var (from, to))
-            for (int own = Math.Max(1, from); own <= to; own++)
-                if (Open(own)) return own;
-        int free = 1;
-        while (!Open(free)) free++;
-        return free;
-    }
-
-    internal static HashSet<int> Used(GameIndex index, DatabaseLists db, bool switches)
+    public static HashSet<int> Of(GameIndex index, DatabaseLists db, bool switches)
     {
         var taken = new HashSet<int>(switches ? index.Switches.Keys : index.Variables.Keys);
         if (switches) taken.UnionWith(RecordUses.Switches(db).Select(use => use.Switch));

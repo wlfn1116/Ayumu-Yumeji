@@ -50,8 +50,8 @@ public sealed partial class DeltaMerge
         _turned = new(() => RecordUses.Switches(game.Database).ToLookup(use => use.Switch, use => use.By));
         _originals = new Originals(game, under, over, meta?.Originals);
         if (index == null) return;
-        _used[Switches] = NumberAllocator.Used(index, game.Database, switches: true);
-        _used[Variables] = NumberAllocator.Used(index, game.Database, switches: false);
+        _used[Switches] = UsedNumbers.Of(index, game.Database, switches: true);
+        _used[Variables] = UsedNumbers.Of(index, game.Database, switches: false);
     }
 
     public static DeltaMerge Plan(Game game, string delta, string? baseFolder = null, GameIndex? index = null,

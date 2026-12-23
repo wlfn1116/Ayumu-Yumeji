@@ -4,8 +4,12 @@ public sealed partial class SaveFile
 {
     public const int MostParty = 4;
 
+    private const int Fps = 60, ShownX = 20, ShownY = 15, LeftOfParty = 9, AboveParty = 7, SquareSize = 256;
+
     private bool _systemDirty, _inventoryDirty, _locationDirty, _actorsDirty, _mapStateDropped;
     private int _panX, _panY;
+    private Arrival? _arrival;
+    private readonly SortedDictionary<int, int> _timers = [];
 
     private bool[] _fileSwitches = [false];
     private int[] _fileVariables = [0];
@@ -14,7 +18,7 @@ public sealed partial class SaveFile
     private int _fileGold;
     private int[] _fileParty = [];
     private (int Map, int X, int Y) _filePlace;
-    private readonly Dictionary<int, (string? Name, int Level, int HpBonus, int Hp, short[] Skills)> _fileActors = [];
+    private readonly Dictionary<int, (string? Name, int Level, int HpBonus, int Hp, short[] Skills, short[] Equipment)> _fileActors = [];
 
     public bool Dirty => _systemDirty || _inventoryDirty || _locationDirty || _actorsDirty || _mapStateDropped;
 
@@ -23,8 +27,9 @@ public sealed partial class SaveFile
         (_fileSwitches, _fileVariables) = ([.. Switches], [.. Variables]);
         (_fileItems, _fileUses, _fileGold, _fileParty) = (new(Items), new(_itemUses), Gold, [.. Party]);
         _filePlace = (MapId, X, Y);
+        _timers.Clear();
         _fileActors.Clear();
-        foreach (var (id, actor) in Actors) _fileActors[id] = (actor.Name, actor.Level, actor.HpBonus, actor.Hp, [.. actor.Skills]);
+        foreach (var (id, actor) in Actors) _fileActors[id] = (actor.Name, actor.Level, actor.HpBonus, actor.Hp, [.. actor.Skills], actor.Equipment);
     }
 
     private static bool Same<T>(T[] now, T[] file) where T : struct, IEquatable<T>
@@ -47,13 +52,13 @@ public sealed partial class SaveFile
     }
 
     private void InventoryChanged() =>
-        _inventoryDirty = Gold != _fileGold || !Items.SequenceEqual(_fileItems) || !Party.SequenceEqual(_fileParty) ||
+        _inventoryDirty = Gold != _fileGold || _timers.Count > 0 || !Items.SequenceEqual(_fileItems) || !Party.SequenceEqual(_fileParty) ||
                           Items.Keys.Any(id => _itemUses.GetValueOrDefault(id) != _fileUses.GetValueOrDefault(id));
 
     private void ActorsChanged() =>
         _actorsDirty = Actors.Any(a => !_fileActors.TryGetValue(a.Key, out var file) || a.Value.Name != file.Name ||
                                        a.Value.Level != file.Level || a.Value.HpBonus != file.HpBonus || a.Value.Hp != file.Hp ||
-                                       !a.Value.Skills.SequenceEqual(file.Skills));
+                                       !a.Value.Skills.SequenceEqual(file.Skills) || !a.Value.Equipment.AsSpan().SequenceEqual(file.Equipment));
 
     public bool SetInParty(int actor, bool on)
     {
@@ -147,11 +152,28 @@ public sealed partial class SaveFile
         ActorsChanged();
     }
 
-    public void MoveParty(int mapId, int x, int y, int mapWidth, int mapHeight)
+    private void SetTimer(int timer, int seconds)
     {
-        (MapId, X, Y) = (mapId, x, y);
-        _locationDirty = _mapStateDropped = (MapId, X, Y) != _filePlace;
-        _panX = Math.Clamp(x - 9, 0, Math.Max(0, mapWidth - 20)) * 256;
-        _panY = Math.Clamp(y - 7, 0, Math.Max(0, mapHeight - 15)) * 256;
+        _timers[timer] = seconds;
+        InventoryChanged();
     }
+
+    private void Unequip(int item)
+    {
+        foreach (int id in Party)
+            if (Actors.TryGetValue(id, out var actor)) actor.Equipment = [.. actor.Equipment.Select(equipped => equipped == item ? (short)0 : equipped)];
+        ActorsChanged();
+    }
+
+    public void MoveParty(MapTree tree, Map map, int x, int y)
+    {
+        (MapId, X, Y) = (map.Id, x, y);
+        _locationDirty = _mapStateDropped = (MapId, X, Y) != _filePlace;
+        _arrival = map.Id == _filePlace.Map ? null : new Arrival(tree.MusicOf(map.Id), tree.Allows(map.Id, static info => info.Teleport),
+                                                                           tree.Allows(map.Id, static info => info.Escape), tree.Allows(map.Id, static info => info.Save));
+        _panX = Camera(x - LeftOfParty, map.Width, ShownX, map.LoopsHorizontally);
+        _panY = Camera(y - AboveParty, map.Height, ShownY, map.LoopsVertically);
+    }
+
+    private static int Camera(int at, int size, int shown, bool loops) => (loops ? (at % size + size) % size : Math.Clamp(at, 0, Math.Max(0, size - shown))) * SquareSize;
 }

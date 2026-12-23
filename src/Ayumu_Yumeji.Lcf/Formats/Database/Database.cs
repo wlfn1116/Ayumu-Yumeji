@@ -7,8 +7,7 @@ public sealed class Database : DatabaseLists
     private LcfFile _lcf = null!;
     private Encoding _encoding = Encoding.UTF8;
     private readonly Dictionary<int, ChunkList> _singles = [];
-    private readonly HashSet<int> _changed = [];
-    private bool _stale;
+    private readonly HashSet<int> _changed = [], _unread = [];
     private readonly Dictionary<int, FilePart> _fromFile = [];
     private readonly Dictionary<int, (DbSection Section, ReadOnlyMemory<byte>? Bytes)> _before = [];
     private bool _recording;
@@ -23,6 +22,7 @@ public sealed class Database : DatabaseLists
 
     public string[] BattleCommandNames { get; private set; } = [""];
     public IPageState NewGame { get; private set; } = null!;
+    internal int Leader { get; private set; } = 1;
 
     public static int[] InitialParty(ReadOnlyMemory<byte>? field) => field is { } party ? [.. LcfIO.Numbers<short>(party).Select(id => (int)id)] : [1];
 
@@ -36,7 +36,7 @@ public sealed class Database : DatabaseLists
     {
         byte[] data = ProjectFiles.Read(path, LcfPart.Database, encoding, false, out var stamp);
         var db = new Database { File = new StoredFile(path, null, stamp), _encoding = encoding, _lcf = LcfFile.Read(data, "LcfDataBase", Path.GetFileName(path)) };
-        db.Read();
+        db.ReadAll();
         return db;
     }
 
@@ -44,6 +44,12 @@ public sealed class Database : DatabaseLists
     {
         Transcode.Database(Raw, _encoding, to, lost);
         _encoding = to;
+        ReadAll();
+    }
+
+    private void ReadAll()
+    {
+        foreach (var section in DbSections.All) _unread.Add(section.Chunk);
         Read();
     }
 
@@ -51,36 +57,14 @@ public sealed class Database : DatabaseLists
     private void Read()
     {
         var enc = _encoding;
-        SwitchNames = Names(Raw.Get(0x17), enc);
-        VariableNames = Names(Raw.Get(0x18), enc);
-
-        var items = new SortedDictionary<int, ItemInfo>();
-        foreach (var (id, c) in LcfIO.ReadItems(Raw.Get(0x0D)))
-            items[id] = new ItemInfo(id, c.Str(1, enc), c.Str(2, enc), c.Int(3));
-        Items = items;
-        var actors = new SortedDictionary<int, ActorInfo>();
-        foreach (var (id, c) in LcfIO.ReadItems(Raw.Get(0x0B)))
-            actors[id] = new ActorInfo(id, c.Str(1, enc), c.Int(7, 1), LcfIO.Numbers<short>(c.Get(0x33)));
-        Actors = actors;
-        var skills = new SortedDictionary<int, string>();
-        foreach (var (id, c) in LcfIO.ReadItems(Raw.Get(0x0C)))
-            skills[id] = c.Str(1, enc);
-        Skills = skills;
-        var events = new SortedDictionary<int, CommonEvent>();
-        foreach (var (id, c) in LcfIO.ReadItems(Raw.Get(0x19)))
-            events[id] = new CommonEvent
-            {
-                Id = id,
-                Name = c.Str(1, enc),
-                Trigger = c.Int(0x0B, 5),
-                UsesSwitch = c.Flag(0x0C),
-                SwitchId = c.Int(0x0D, 1),
-                Commands = EventCommand.ReadList(c.Get(0x16)),
-            };
-        CommonEvents = events;
-        var chipsets = new SortedDictionary<int, Chipset>();
-        foreach (var (id, c) in LcfIO.ReadItems(Raw.Get(0x14)))
-            chipsets[id] = new Chipset
+        if (Unread(DbSections.Switches)) SwitchNames = Names(Raw.Get(DbSections.Switches.Chunk), enc);
+        if (Unread(DbSections.Variables)) VariableNames = Names(Raw.Get(DbSections.Variables.Chunk), enc);
+        if (Unread(DbSections.Items)) Items = List(DbSections.Items, (id, c) => new ItemInfo(id, c.Str(1, enc), c.Str(2, enc), c.Int(3)));
+        if (Unread(DbSections.Actors)) Actors = List(DbSections.Actors, (id, c) => new ActorInfo(id, c.Str(1, enc), c.Int(7, 1), LcfIO.Numbers<short>(c.Get(0x33))));
+        if (Unread(DbSections.Skills)) Skills = List(DbSections.Skills, (_, c) => c.Str(1, enc));
+        if (Unread(DbSections.CommonEvents)) CommonEvents = List(DbSections.CommonEvents, ReadCommonEvent);
+        if (Unread(DbSections.Tilesets))
+            Chipsets = List(DbSections.Tilesets, (id, c) => new Chipset
             {
                 Id = id,
                 Name = c.Str(1, enc),
@@ -90,14 +74,43 @@ public sealed class Database : DatabaseLists
                 PassUpper = UpperPass(c.Get(5)),
                 AnimationType = c.Int(0x0B),
                 AnimationSpeed = c.Int(0x0C),
-            };
-        Chipsets = chipsets;
+            });
 
-        var system = LcfIO.ReadStruct(Raw.Get(0x16));
-        Is2003 = system.Int(0x0A) == 2003;
-        NewGame = PageRules.NewGame(InitialParty(system.Get(0x16)), actors, items);
-        BattleCommandNames = Names(LcfIO.ReadStruct(Raw.Get(DbSections.Battle.Chunk)).Get(0x0A), enc);
+        if (Unread(DbSections.System) || Unread(DbSections.Actors) || Unread(DbSections.Items))
+        {
+            var system = LcfIO.ReadStruct(Raw.Get(DbSections.System.Chunk));
+            Is2003 = system.Int(0x0A) == 2003;
+            int[] party = InitialParty(system.Get(0x16));
+            NewGame = PageRules.NewGame(party, Actors, Items);
+            Leader = party.FirstOrDefault(Actors.ContainsKey, 1);
+        }
+        if (Unread(DbSections.Battle)) BattleCommandNames = Names(LcfIO.ReadStruct(Raw.Get(DbSections.Battle.Chunk)).Get(0x0A), enc);
+        _unread.Clear();
         Version = Versions.Next();
+    }
+
+    private bool Unread(DbSection section) => _unread.Contains(section.Chunk);
+
+    private SortedDictionary<int, T> List<T>(DbSection section, Func<int, ChunkList, T> read)
+    {
+        var list = new SortedDictionary<int, T>();
+        foreach (var (id, record) in LcfIO.ReadItems(Raw.Get(section.Chunk))) list[id] = read(id, record);
+        return list;
+    }
+
+    private CommonEvent ReadCommonEvent(int id, ChunkList record)
+    {
+        var source = record.Get(CommonCommands.Id) ?? default;
+        return new CommonEvent
+        {
+            Id = id,
+            Name = record.Str(1, _encoding),
+            Trigger = record.Int(0x0B, 5),
+            UsesSwitch = record.Flag(0x0C),
+            SwitchId = record.Int(0x0D, 1),
+            Source = source,
+            Commands = CommonEvents.TryGetValue(id, out var was) && was.Source.Span.SequenceEqual(source.Span) ? was.Commands : EventCommand.ReadList(source),
+        };
     }
 
     private static byte[] UpperPass(ReadOnlyMemory<byte>? data)
@@ -201,8 +214,8 @@ public sealed class Database : DatabaseLists
         if (Damaged(section)) return;
         if (_recording) _before.TryAdd(section.Chunk, (section, Raw.Get(section.Chunk)));
         _changed.Add(section.Chunk);
+        _unread.Add(section.Chunk);
         if (!_fromFile.ContainsKey(section.Chunk)) _fromFile[section.Chunk] = new FilePart(section, Raw.Get(section.Chunk));
-        _stale = true;
         Version = Versions.Next();
     }
 
@@ -253,6 +266,41 @@ public sealed class Database : DatabaseLists
         record.Set(1, _encoding.GetBytes(name));
         Touch(section);
     }
+
+    public void Set(DbSection section, int id, string key, int value)
+    {
+        LcfValue.SetInt(Table(section)[id], LcfSchema.Struct(section.Struct).Field(key)!, value);
+        Touch(section);
+    }
+
+    public int Find(DbSection section, string name)
+    {
+        foreach (int id in Table(section).Keys)
+            if (Name(section, id) == name) return id;
+        return 0;
+    }
+
+    private static readonly FieldDef CommonCommands = LcfSchema.Struct("CommonEvent").Field("event_commands")!;
+
+    public EventCommand[] Commands(int commonEvent)
+    {
+        if (!Unread(DbSections.CommonEvents)) return CommonEvents.TryGetValue(commonEvent, out var read) ? read.Commands : [];
+        return Table(DbSections.CommonEvents).TryGetValue(commonEvent, out var record) ? EventCommand.ReadList(record.Get(CommonCommands.Id)) : [];
+    }
+
+    public void SetCommands(int commonEvent, params ReadOnlySpan<EventCommand> commands)
+    {
+        LcfValue.SetCommands(Table(DbSections.CommonEvents)[commonEvent], CommonCommands, commands.ToArray());
+        Touch(DbSections.CommonEvents);
+    }
+
+    internal void SetCommand(int commonEvent, int line, EventCommand command)
+    {
+        var list = Commands(commonEvent);
+        SetCommands(commonEvent, [.. list[..line], command, .. list[(line + 1)..]]);
+    }
+
+    internal void AddCommands(int commonEvent, EventCommand[] commands) => SetCommands(commonEvent, EventCommand.Ended([.. EventCommand.Body(Commands(commonEvent)), .. commands]));
 
     public void Clear(DbSection section, IEnumerable<int> ids)
     {
@@ -318,8 +366,7 @@ public sealed class Database : DatabaseLists
 
     public bool Refresh()
     {
-        if (!_stale) return false;
-        _stale = false;
+        if (_unread.Count == 0) return false;
         Commit();
         Read();
         return true;

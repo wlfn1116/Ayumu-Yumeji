@@ -1,0 +1,81 @@
+using Hexa.NET.ImGui;
+using static Ayumu_Yumeji.GUI.UI;
+
+using Ayumu_Yumeji.Lcf;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed partial class MapsTab
+{
+    private const string NoPages = "The event has no pages.";
+
+    private EventDialog? _making;
+
+    private void MakeItems(Map map, MapEvent? ev)
+    {
+        bool events = work.Settings.Experiment("rare_and_chaser"), several = _chosen.Count > 1;
+        if (events && ev != null)
+        {
+            bool pages = ev.Pages.Count > 0;
+            List<MapEvent> chosen = several ? Chosen(map) : [ev];
+            if (MakeItem(several ? "Make the events rare...###make_rare" : "Make the event rare...###make_rare", "Lets chance decide when the event appears or what it does.", chosen.Exists(one => one.Pages.Count > 0)))
+                _making = new RareDialog(work, map, chosen, work.NewRecords(work.FullIndex!).Free(switches: false));
+            if (MakeItem("Make the event a chaser...", "The event chases the player. You pick when it starts, what stops it, and what happens when it touches them.", pages))
+                _making = new ChaserDialog(work, map, ev, Shown(ev));
+            if (MakeItem("Make the event react...", $"Changes what the event does while a switch is ON{(work.EffectsOn ? ", an item is held, or an effect is equipped" : " or an item is held")}.", pages))
+                _making = new ReactionDialog(work, map, ev, Shown(ev), work.EffectsOn ? work.EffectSystem.WithSwitch.FirstOrDefault() : 0);
+            if (MakeItem("Make the event an ending...", "You pick what the player needs for it, the credits, and what comes afterwards.", pages)) _making = new EndingDialog(work, map, ev, Shown(ev));
+        }
+        if (ev != null) return;
+        if (events && MakeItem("New ending...", "Makes an event here that starts an ending. You pick what the player needs for it, the credits, and what comes afterwards."))
+            _making = new EndingDialog(work, map, _menuTile.X, _menuTile.Y);
+        if (work.EffectsOn && work.EffectSystem.Items is [var first, ..] && MakeItem("New event that gives an effect...", "Makes an event here that gives the player an effect."))
+            _making = new GiverDialog(work, map, _menuTile.X, _menuTile.Y, first);
+    }
+
+    private EventPage Shown(MapEvent ev) => ShownPage(ev, PageRules.Active(ev, work.Pages, work.Game!.Database.Is2003));
+
+    private bool MakeItem(string label, string help, bool pages = true)
+    {
+        bool read = work.FullIndex != null, pressed = ImGui.MenuItem(label, "", false, !Locked && read && pages);
+        Tip(!read ? work.MapsUnread : pages ? help : NoPages, disabled: true);
+        return pressed;
+    }
+
+    private void AskEffect(Map map, EffectAsk asked)
+    {
+        var (item, target, x, y) = asked;
+        if (target != map.Id) return;
+        if (EventsAt(map, (x, y)).FirstOrDefault() is not { } here) _making = new GiverDialog(work, map, x, y, item);
+        else
+        {
+            Select(here.Id);
+            if (here.Pages.Count > 0) _making = new ReactionDialog(work, map, here, Shown(here), item);
+        }
+    }
+
+    private void Make(Game game, Map map, EventDialog making)
+    {
+        if (Locked || work.FullIndex is not { } index) return;
+        var db = game.Database;
+        var records = work.NewRecords(index);
+        List<EventChange> changes = [];
+        List<RecordEdit> edits;
+        try { edits = work.Edits.Apart(db, () => changes = making.Make(records)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            work.Log.LogError($"Could not finish {making.Making}: {ex.Message}");
+            return;
+        }
+        if (edits.Count > 0)
+        {
+            db.Refresh();
+            work.GameChanged();
+        }
+        Record(making.Making, changes, records: edits);
+        EventsChanged(map);
+        if (changes is [{ Before: null } made]) Select(made.Id);
+        if (making.Opens is var (page, line)) (_selectedPage, _markLine) = (page, line);
+        work.WarnOutside(records, making.Making);
+    }
+}

@@ -27,7 +27,13 @@ internal readonly ref struct StructView
         }
     }
 
-    public ReadOnlyMemory<byte>? Get(int id) => _places[id] is (> 0 and var at, var end) ? _data[at..end] : null;
+    public bool Has(int id) => _places[id].At > 0;
+
+    public ReadOnlyMemory<byte> Get(int id)
+    {
+        var (at, end) = _places[id];
+        return _data[at..end];
+    }
 
     public int Int(int id, int fallback = 0)
     {
@@ -37,11 +43,7 @@ internal readonly ref struct StructView
 
     public bool Flag(int id) => Int(id) != 0;
 
-    public ReadOnlySpan<byte> Bytes(int id)
-    {
-        var (at, end) = _places[id];
-        return _data.Span[at..end];
-    }
+    public ReadOnlySpan<byte> Bytes(int id) => Get(id).Span;
 
     public string Str(int id, Encoding encoding) => encoding.GetString(Bytes(id));
 }

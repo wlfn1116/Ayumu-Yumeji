@@ -30,6 +30,7 @@ public sealed partial class GameIndex
     public List<Assignment> Assignments { get; } = [];
     public HashSet<int> BattleCalls { get; } = [];
     public HashSet<int> PointMaps { get; } = [];
+    public HashSet<int> MapPictures { get; } = [];
     public Dictionary<int, (int Events, int Width, int Height)> MapSizes { get; } = [];
     public Dictionary<int, int> MapChipsets { get; } = [];
 

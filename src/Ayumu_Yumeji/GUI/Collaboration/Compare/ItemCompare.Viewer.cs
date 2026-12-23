@@ -131,7 +131,7 @@ internal sealed partial class ItemCompare
         var dl = ImGui.GetWindowDrawList();
         dl.AddRectFilled(at, at + pane, GameArt.Back);
         dl.AddOutline(at, at + pane, GameArt.Edge);
-        dl.PushClipRect(at + Vector2.One, at + pane - Vector2.One, true);
+        GameArt.ClipInside(dl, at, pane);
         Vector2 topLeft = lens.View(at, pane, layout.Extent).TopLeft;
         foreach (var (i, sight) in cell.Sights.Index())
         {

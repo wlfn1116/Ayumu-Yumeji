@@ -64,7 +64,7 @@ public static partial class LcfSchema
 41|exp_base|I||300|||||Experience curve
 42|exp_inflation|I||300|||||+Experience curve, extra value
 43|exp_correction|I||0|||||+Experience curve, acceleration
-62|battler_animation|R|BattlerAnimation|0|||||Battler animation
+62|battler_animation|R|BattlerAnimation|1|||||Battler animation
 80|battle_commands|V|Int32|||||BattleCommand|Battle commands
 =Statistics by level
 31|parameters|P|||||||Parameter curves
@@ -237,7 +237,7 @@ public static partial class LcfSchema
 15|maniac_unarmed_animation|R|Animation|1|||||Attack animation
 #EnemyAction
 1|kind|E|EnemyAction_Kind|0|||||Behaviour
-2|basic|E|EnemyAction_Basic|1|||||Basic action
+2|basic|E|EnemyAction_Basic|0|||||Basic action
 3|skill_id|R|Skill|1|||||Skill
 4|enemy_id|R|Enemy|1|||||Transform
 13|rating|I||50|||||Rating
@@ -330,7 +330,7 @@ public static partial class LcfSchema
 36|avoid_attacks|B||0|||1||100% dodge
 37|reflect_magic|B||0|||1||Reflect magic
 38|cursed|B||0|||1||Fixed equipment
-39|battler_animation_id|R|Animation|100|||1||Animation
+39|battler_animation_id|R|BattlerAnimationPose|6|||1||Pose
 41|restrict_skill|B||0|||||Unable to use skill: Physical rate
 42|restrict_skill_level|I||0|||||+Unable to use skill: Physical rate, at least
 43|restrict_magic|B||0|||||Unable to use skill: Magical rate
@@ -520,12 +520,12 @@ public static partial class LcfSchema
 94|battletest_terrain|R|Terrain|0|||||Battle test: Terrain
 95|battletest_formation|E|System_BattleFormation|0|||||Battle test: Formation
 96|battletest_condition|E|System_BattleCondition|0|||||Battle test: Condition
-98|battletest_alt_terrain|R|Terrain|-1|||1||Battle test: Second terrain
+98|battletest_alt_terrain|R|Terrain|0|||1||Battle test: Second terrain
 =Kept by the editor
-10|ldb_id|I||0|||||RPG Maker version
+10|ldb_id|I||2000|||||RPG Maker version
 91|save_count|I||0|||||Times saved
-81|selected_condition|I||0|||||State last shown
-82|selected_hero|R|Actor|0|||||Actor last shown
+81|selected_condition|I||1|||||State last shown
+82|selected_hero|R|Actor|1|||||Actor last shown
 =EasyRPG Player
 200|easyrpg_alternative_exp|E|System_Experience|0|||||EXP formula
 201|easyrpg_battle_options|V|Int16|[0,1,2]||||System_BattleOption|Battle options
@@ -728,7 +728,7 @@ public static partial class LcfSchema
 4|death_handler_unused|B||0|||1||Unused flag 1
 9|unused_display_normal_parameters|B||1|||||Unused flag 2
 =EasyRPG Player
-200|easyrpg_default_atb_mode|E|SaveSystem_AtbMode|0|||1||ATB mode
+200|easyrpg_default_atb_mode|E|SaveSystem_AtbMode|-1|||1||ATB mode
 201|easyrpg_enable_battle_row_command|B||1|||1||Row command
 202|easyrpg_sequential_order|B||0|||1||Take turns in order
 203|easyrpg_disable_row_feature|B||0|||1||Disable rows
@@ -1036,6 +1036,7 @@ public static partial class LcfSchema
 1|Always flipped
 2|Never flipped
 %SaveSystem_AtbMode
+-1|Default
 0|Active
 1|Wait
 %BattleCommand_Type

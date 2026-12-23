@@ -4,7 +4,8 @@ public readonly record struct RecordUse(DbSection Section, int Id, string What);
 
 public static class RecordUses
 {
-    private const int SwitchItem = 10, SwitchSkill = 3, WhenSwitchOn = 1, CastsSkill = 1, UsualRate = 2;
+    internal const int SwitchItem = 10, SwitchSkill = 3;
+    private const int WhenSwitchOn = 1, CastsSkill = 1, UsualRate = 2;
 
     private static int Int(ChunkList record, DbSection section, string key, bool is2003) => Int(record, section.Struct, key, is2003);
 

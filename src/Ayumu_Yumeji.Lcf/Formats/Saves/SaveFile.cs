@@ -4,7 +4,8 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class SaveFile : IPageState
 {
-    private const int TitleChunk = 0x64, SystemChunk = 0x65, LocationChunk = 0x68, ActorsChunk = 0x6C,
+    private const string Header = "LcfSaveData";
+    private const int TitleChunk = 0x64, SystemChunk = 0x65, PicturesChunk = 0x67, LocationChunk = 0x68, ActorsChunk = 0x6C,
                       InventoryChunk = 0x6D, MapInfoChunk = 0x6F, EventStateChunk = 0x71, EasyRpgChunk = 0xC8;
 
     private Parts _parts = null!;
@@ -34,7 +35,7 @@ public sealed partial class SaveFile : IPageState
     {
         byte[] data = FileStamp.Read(path, out var stamp);
         var save = new SaveFile { File = new StoredFile(path, null, stamp), _gameEncoding = gameEncoding };
-        save.Read(LcfFile.Read(data, "LcfSaveData", Path.GetFileName(path)));
+        save.Read(LcfFile.Read(data, Header, Path.GetFileName(path)));
         return save;
     }
 
@@ -137,5 +138,7 @@ public sealed partial class SaveFile : IPageState
 
     public bool InParty(int actor) => Party.Contains(actor);
 
-    public int TimerSeconds(int timer) => _parts.Inventory.Int(timer == 2 ? 0x1B : 0x17) / 60;
+    public int TimerSeconds(int timer) => _timers.TryGetValue(timer, out int seconds) ? seconds : _parts.Inventory.Int(TimerField(timer)) / Fps;
+
+    private static int TimerField(int timer) => timer == 2 ? 0x1B : 0x17;
 }

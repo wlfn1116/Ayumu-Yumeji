@@ -8,4 +8,5 @@ public sealed class CommonEvent
     public bool UsesSwitch { get; init; }
     public int SwitchId { get; init; }
     public EventCommand[] Commands { get; init; } = [];
+    internal ReadOnlyMemory<byte> Source { get; init; }
 }

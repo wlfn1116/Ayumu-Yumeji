@@ -33,6 +33,28 @@ internal sealed class GraphicPicker
         return true;
     }
 
+    public bool Field(Game game, Workspace work, uint field, string title, GraphicKind kind, ref string name, ref int index)
+    {
+        string folder = kind == GraphicKind.Face ? "FaceSet" : "CharSet";
+        Vector2 size = kind == GraphicKind.Face ? new(Em(4f)) : new(Em(3f), Em(4f));
+        ImGui.PushID((int)field);
+        Vector2 at = GameArt.Box("##preview", size);
+        bool ask = !work.ReadOnly && DoubleClicked();
+        if (work.Previews.Get(game, folder, name, keyed: kind == GraphicKind.Character) is { } sheet) GameArt.Fit(ImGui.GetWindowDrawList(), GameArt.Frame(sheet, kind, index, ImGui.GetTime()), at, size);
+        ImGui.SameLine();
+        ImGui.BeginGroup();
+        ImGui.BeginDisabled(work.ReadOnly);
+        ask |= ImGui.Button("Set...");
+        ImGui.EndDisabled();
+        NotedText(kind == GraphicKind.Character ? work.Previews.CharSetNote(game, name) : null, Gray, name.Length == 0 ? Words.None : $"{name}, number {index + 1}");
+        ImGui.EndGroup();
+        ImGui.PopID();
+        if (ask) Ask(field, title, folder, name, index, kind);
+        if (!Took(field, out string picked, out int place) || picked == name && place == index) return false;
+        (name, index) = (picked, place);
+        return true;
+    }
+
     public void Draw(Game game, Workspace work)
     {
         if (OpenAsked("###graphic_picker", ref _open)) _files = game.FileNames(_folder, fresh: true);

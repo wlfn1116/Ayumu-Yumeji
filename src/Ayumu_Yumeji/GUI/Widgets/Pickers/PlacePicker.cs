@@ -11,6 +11,7 @@ internal sealed class PlacePicker
     private uint _for, _doneFor;
     private bool _open, _dialog;
     private string _title = "";
+    private const string NoMap = "Pick a map from the list.";
     private static int _made;
     private readonly string _id = "###place_picker" + ++_made;
 
@@ -21,6 +22,7 @@ internal sealed class PlacePicker
     private string[] _directions = [];
     private bool _tree;
     private bool _areas;
+    private bool? _onEvent;
     private bool _bounds, _dragging;
     private (int X, int Y) _from, _to;
     private readonly GridCursor _cursor = new();
@@ -50,7 +52,7 @@ internal sealed class PlacePicker
     private void Set(int node, int x, int y, bool tree, bool areas, string[]? directions, int direction)
     {
         (Node, X, Y, _tree, _areas) = (node, x, y, tree, areas);
-        (_bounds, _dragging) = (false, false);
+        (_bounds, _dragging, _onEvent) = (false, false, null);
         _directions = directions ?? [];
         Direction = _directions.Length > 0 ? Math.Clamp(direction, 0, _directions.Length - 1) : -1;
         (_filter, _applied, _reveal, _moved, TookEnter) = ("", "\0", true, false, false);
@@ -59,10 +61,11 @@ internal sealed class PlacePicker
     }
 
     public void Ask(uint field, string title, int node, int x, int y, bool tree = true, bool areas = false,
-                    string[]? directions = null, int direction = 0)
+                    string[]? directions = null, int direction = 0, bool? onEvent = null)
     {
         (_for, _title, _open, _dialog) = (field, title, true, true);
         Set(node, x, y, tree, areas, directions, direction);
+        _onEvent = onEvent;
     }
 
     public void Start(int node, int x, int y, string[]? directions = null, int direction = 0)
@@ -110,7 +113,12 @@ internal sealed class PlacePicker
         ImGui.Spacing();
         var io = ImGui.GetIO();
         bool enter = EnterKey() && ImGui.IsWindowFocused() && (io.WantTextInput || !io.NavVisible) && !TookEnter;
-        if (Theme.PrimaryButton("OK", DialogButton) || accept || enter)
+        string? wrong = WrongSquare;
+        ImGui.BeginDisabled(wrong != null);
+        accept |= Theme.PrimaryButton("OK", DialogButton) || enter;
+        ImGui.EndDisabled();
+        if (wrong != null) Tip(wrong, disabled: true);
+        else if (accept)
         {
             _doneFor = _for;
             ImGui.CloseCurrentPopup();
@@ -119,6 +127,11 @@ internal sealed class PlacePicker
         CancelButton();
         ImGui.EndPopup();
     }
+
+    private string? WrongSquare => _onEvent is not { } wanted ? null
+        : _scene is not { } scene ? _problem ?? NoMap
+        : MapEdits.Free(scene.Map, X, Y) != wanted ? null
+        : wanted ? "There's no event on this square." : "There's already an event on this square.";
 
     public bool Body(Game game, Workspace work, Vector2? room = null)
     {
@@ -289,7 +302,7 @@ internal sealed class PlacePicker
         if (Scene(game, work) is not { } scene)
         {
             dl.PushClipRect(origin, origin + size, true);
-            dl.AddText(origin + ImGui.GetStyle().WindowPadding, ImGui.GetColorU32(ImGuiCol.TextDisabled), _problem ?? "Pick a map from the list.");
+            dl.AddText(origin + ImGui.GetStyle().WindowPadding, ImGui.GetColorU32(ImGuiCol.TextDisabled), _problem ?? NoMap);
             dl.PopClipRect();
             return false;
         }

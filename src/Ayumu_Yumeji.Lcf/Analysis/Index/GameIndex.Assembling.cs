@@ -5,7 +5,7 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed partial class GameIndex
 {
     private sealed record PartInfo(int Map, bool Failed, int Teleports, int Called, int Assignments, int CommandTexts, TextPart? Text,
-                                   int Events, int Commands, Guard[] Guards, int[] Arrived, int[] PointMaps, int[] BattleCalls);
+                                   int Events, int Commands, Guard[] Guards, int[] Arrived, int[] PointMaps, int[] BattleCalls, int[] MapPictures);
 
     private readonly record struct Slot(int Map, Part? Fresh, int Old);
 
@@ -147,6 +147,7 @@ public sealed partial class GameIndex
             {
                 _index.BattleCalls.UnionWith(info.BattleCalls);
                 _index.PointMaps.UnionWith(info.PointMaps);
+                _index.MapPictures.UnionWith(info.MapPictures);
                 _index.EventCount += info.Events;
                 _index.CommandCount += info.Commands;
                 _index.CommandTexts += info.CommandTexts;

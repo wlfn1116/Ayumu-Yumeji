@@ -31,6 +31,20 @@ internal sealed partial class Workspace
         SaveVersion++;
     }
 
+    public void SaveDatabase(bool force = false)
+    {
+        if (Game is not { Database: { Dirty: true } database }) return;
+        TrySave($"save {database.File.Name}", force, () =>
+        {
+            LogSaved(database.File.Path, database.Save(Settings.SaveBackups, force));
+            GameChanged();
+            Reindex();
+        }, () =>
+        {
+            if (ReferenceEquals(Game?.Database, database)) SaveDatabase(force: true);
+        });
+    }
+
     public void WriteSave(string? path = null, bool force = false)
     {
         if (Save is not { } save) return;

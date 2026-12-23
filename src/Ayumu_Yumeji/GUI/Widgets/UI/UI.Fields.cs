@@ -138,6 +138,16 @@ internal static partial class UI
         return value != before;
     }
 
+    public static bool Dropdown(string id, ref int value, int[] values, Func<int, string> name)
+    {
+        int before = value;
+        if (!FittedCombo(id, name(value))) return false;
+        foreach (int other in values)
+            if (ComboRow(name(other), other == before)) value = other;
+        ImGui.EndCombo();
+        return value != before;
+    }
+
     public static bool Pick(string id, ref string key, string[] names, string[] keys, float width)
     {
         int at = Math.Max(0, Array.IndexOf(keys, key));

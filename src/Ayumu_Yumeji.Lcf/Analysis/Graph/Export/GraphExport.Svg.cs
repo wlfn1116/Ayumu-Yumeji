@@ -294,22 +294,10 @@ public static partial class GraphExport
 
     private static List<string> Wrap(string text)
     {
-        int total = 0;
-        foreach (char c in text) total += GameText.Width(c);
-        if (total <= NameLimit) return [text];
-        int fits = 0, used = 0;
-        while (fits < text.Length && used + GameText.Width(text[fits]) <= NameLimit) used += GameText.Width(text[fits++]);
+        int fits = GameText.Fits(text, NameLimit);
+        if (fits == text.Length) return [text];
         var (first, rest) = Words.Broken(text, fits);
-        used = 0;
-        for (int i = 0; i < rest.Length; i++) used += GameText.Width(rest[i]);
-        if (used > NameLimit)
-        {
-            int keep = 0;
-            used = 0;
-            while (keep < rest.Length && used + GameText.Width(rest[keep]) <= NameLimit - 3) used += GameText.Width(rest[keep++]);
-            if (keep > 0 && char.IsHighSurrogate(rest[keep - 1])) keep--;
-            rest = rest[..keep].TrimEnd(Words.Blanks) + "...";
-        }
+        if (GameText.Fits(rest, NameLimit) < rest.Length) rest = rest[..GameText.Fits(rest, NameLimit - 3)].TrimEnd(Words.Blanks) + "...";
         return rest.Length == 0 ? [first] : [first, rest];
     }
 }

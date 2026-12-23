@@ -24,6 +24,8 @@ public sealed class LcfFile
         };
     }
 
+    internal static LcfFile New(string header) => new() { Header = header };
+
     internal LcfFile Copy() => new() { Header = Header, Top = [.. Top], _terminated = _terminated, _tail = _tail };
 
     public byte[] ToBytes()

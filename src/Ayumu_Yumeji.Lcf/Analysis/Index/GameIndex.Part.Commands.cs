@@ -75,6 +75,7 @@ public sealed partial class GameIndex
             }
             if (c.Code == Cmd.EscapeTarget) PointMaps.Add(c.Arg(0));
             else if (c.Code == Cmd.TeleportTargets && c.Arg(0) == 0) PointMaps.Add(c.Arg(1));
+            else if (c.Code == Cmd.ShowPicture && at.Map > 0) MapPictures.Add(c.Arg(0));
             else if (c.Code == Cmd.ShowStringPicture) StringPictureUses(c, at);
             else if (c.Code == Cmd.Script) ScriptResultUses(c, at);
             TextUses(c, at);

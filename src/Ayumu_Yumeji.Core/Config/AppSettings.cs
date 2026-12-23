@@ -89,7 +89,7 @@ internal sealed partial class AppSettings
 
     public bool StartedOver, Locked;
     private TomlTable _file = new();
-    public List<string> ExperimentsOn = [], ExperimentsOff = [];
+    public List<string> ExperimentsOff = [];
     public Dictionary<string, (float W, float H)> DialogSizes = [];
     public Dictionary<string, (string Column, bool Down)> TableSorts = [];
 
@@ -105,8 +105,7 @@ internal sealed partial class AppSettings
                 foreach (var key in keys) key.Read(s, table);
         if (t.TryGetValue("performance", out var perf) && perf is TomlTable performance) s.LoadPerformance(performance);
         s.KeepPerformance();
-        if (t.TryGetValue("experimental", out var x) && x is TomlTable experimental)
-            (s.ExperimentsOn, s.ExperimentsOff) = (StrList(experimental, "on"), StrList(experimental, "off"));
+        if (t.TryGetValue("experimental", out var x) && x is TomlTable experimental) s.ExperimentsOff = StrList(experimental, "off");
         if (t.TryGetValue("dialogs", out var d) && d is TomlTable dialogs)
             foreach (var (name, value) in dialogs)
                 if (value is TomlArray { Count: 2 } size && AsDouble(size[0]) is > 0 and double wide && AsDouble(size[1]) is > 0 and double tall)
@@ -118,14 +117,12 @@ internal sealed partial class AppSettings
         return s;
     }
 
-    private static readonly string[] OffAtFirst = ["effects"];
-    public bool Experiment(string key) => ExperimentsOn.Contains(key) || (!ExperimentsOff.Contains(key) && !OffAtFirst.Contains(key));
+    public bool Experiment(string key) => !ExperimentsOff.Contains(key);
 
     public void SetExperiment(string key, bool on)
     {
-        ExperimentsOn.Remove(key);
         ExperimentsOff.Remove(key);
-        (on ? ExperimentsOn : ExperimentsOff).Add(key);
+        if (!on) ExperimentsOff.Add(key);
     }
 
     private TomlTable DialogsTable()
@@ -154,8 +151,7 @@ internal sealed partial class AppSettings
         StorePerformance(Held("performance"));
         _file["dialogs"] = DialogsTable();
         _file["sorted"] = SortedTable();
-        var experimental = Held("experimental");
-        (experimental["on"], experimental["off"]) = (StringArray(ExperimentsOn), StringArray(ExperimentsOff));
+        Held("experimental")["off"] = StringArray(ExperimentsOff);
         return Toml.FromModel(_file);
     }
 

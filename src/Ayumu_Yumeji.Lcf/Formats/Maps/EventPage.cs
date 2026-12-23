@@ -11,6 +11,23 @@ public readonly record struct PageCondition(int Flags, int SwitchA, int SwitchB,
     public static PageCondition None => new(0, 1, 1, 1, 0, 1, 1, 0, 0, 1);
 
     public bool Any => Flags != 0;
+
+    public bool TakesVariable => (Flags & UsesVariable) == 0;
+
+    public bool TakesSwitch => (Flags & (UsesSwitchA | UsesSwitchB)) != (UsesSwitchA | UsesSwitchB);
+
+    public PageCondition WithVariable(int id, int least) =>
+        this with { Flags = Flags | UsesVariable, Variable = id, Value = least, Operator = 1 };
+
+    public PageCondition WithSwitch(int id) =>
+        (Flags & UsesSwitchA) == 0 ? this with { Flags = Flags | UsesSwitchA, SwitchA = id } : this with { Flags = Flags | UsesSwitchB, SwitchB = id };
+
+    public PageCondition With(Test test) =>
+        test.OnSwitch > 0 ? WithSwitch(test.OnSwitch) : test.Item > 0 ? this with { Flags = Flags | UsesItem, Item = test.Item }
+        : test.Least is var (variable, value) ? WithVariable(variable, value) : this;
+
+    public bool Takes(Test test) =>
+        test.OnSwitch > 0 ? TakesSwitch : test.Item > 0 ? (Flags & UsesItem) == 0 : test.Least != null && TakesVariable;
 }
 
 public sealed class EventPage
@@ -30,7 +47,7 @@ public sealed class EventPage
     public int Direction { get; set; } = 2;
     public int Pattern { get; set; } = 1;
     public bool Translucent { get; set; }
-    public int MoveType { get; set; } = 1;
+    public int MoveType { get; set; }
     public int MoveFrequency { get; set; } = 3;
     public int Trigger { get; set; }
     public int Layer { get; set; }
@@ -90,8 +107,9 @@ public sealed class EventPage
     public bool UsesTile => CharSet.Length == 0;
 
     public static readonly string[] TriggerNames = ["Action button", "Player touch", "Event touch", "Autorun", "Parallel process"];
-    public const int Autorun = 3, Parallel = 4;
+    public const int ActionButton = 0, PlayerTouch = 1, EventTouch = 2, Autorun = 3, Parallel = 4, CallOnly = 5;
     public static readonly string[] LayerNames = ["Below characters", "Same as characters", "Above characters"];
+    public const int SameLayer = 1;
     public static readonly string[] MoveTypeNames = ["Fixed", "Random", "Vertical", "Horizontal", "Approach player", "Away from player", "Custom"];
     public static readonly string[] AnimationNames =
         ["Standing animation", "Walking animation", "Direction fix/inanimate", "Direction fix/animated", "Fixed graphic", "Spin"];
@@ -102,8 +120,6 @@ public sealed class EventPage
     public string TriggerName => Words.Named(TriggerNames, Trigger);
     public string LayerName => Words.Named(LayerNames, Layer);
 
-    public static EventPage New() => new() { MoveType = 0 };
-
     public string GraphicText() => !UsesTile ? $"{CharSet} {CharIndex + 1}" : CharIndex > 0 ? $"Tile {CharIndex}" : Words.None;
 
     public EventPage Clone() => new(new StoredFields([.. Raw]))
@@ -113,7 +129,7 @@ public sealed class EventPage
         NoOverlap = NoOverlap, AnimationType = AnimationType, MoveSpeed = MoveSpeed, Commands = [.. Commands],
     };
 
-    public const int CustomRoute = 6;
+    public const int Still = 0, Wandering = 1, Approaching = 4, Fleeing = 5, CustomRoute = 6;
     private static readonly int[] Fields = [2, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, RouteField, 0x33, 0x34];
 
     public bool Same(EventPage other) => ReferenceEquals(this, other) || Contents().AsSpan().SequenceEqual(other.Contents());
@@ -139,7 +155,7 @@ public sealed class EventPage
                  [CharIndex, Direction, Pattern, Translucent ? 1 : 0, MoveType, MoveFrequency, Trigger, Layer, NoOverlap ? 1 : 0, AnimationType, MoveSpeed])
             Number(value);
         if (MoveType == CustomRoute) ms.Write(RouteContents());
-        Bytes(EventCommand.WriteList(Commands is [.. var lines, { Code: Cmd.EmptyLine, Indent: 0 }] ? lines : Commands));
+        Bytes(EventCommand.WriteList(EventCommand.Body(Commands)));
         ms.Write(LcfIO.StructBytes(Rest));
         return ms.ToArray();
     }

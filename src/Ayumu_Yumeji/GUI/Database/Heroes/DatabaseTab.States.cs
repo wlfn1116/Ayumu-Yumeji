@@ -14,7 +14,6 @@ internal sealed partial class DatabaseTab
     private static readonly (string Key, string Name)[] StateEffects =
         [("avoid_attacks", "100% dodge"), ("reflect_magic", "Reflect magic"), ("cursed", "Fixed equipment")];
     private static readonly (string, string) StateImmune = ("easyrpg_immune_states", "Removes states");
-    private Func<int, string>? _statePose;
     private static readonly string[] StateRemovals = LcfSchema.Choices("State_Persistence");
     private static readonly string[] StateRestrictions = LcfSchema.Choices("State_Restriction");
     private static readonly string[] StateChanges = LcfSchema.Choices("State_ChangeType");
@@ -164,25 +163,14 @@ internal sealed partial class DatabaseTab
         }
         EndBox();
         Box("Animation", says ? 5 : 3, row, says ? 1 : 3);
-        DrawStatePose(db, state, says ? Fill : EasyRest);
+        ImGui.BeginDisabled(work.ReadOnly);
+        PickBattlerLine(state, "battler_animation_id", BattlerLines(db, 1, weapons: false), says ? Fill : EasyRest);
+        ImGui.EndDisabled();
         if (!says) DrawEasyButton(state, [], StateImmune);
         EndBox();
     }
 
     private bool StateSaysMessages(Bound state) => StateMessages.Any(message => state.Str(message.Key).Length > 0);
-
-    private void DrawStatePose(Database db, Bound state, float width)
-    {
-        const int own = 100;
-        string[] poses = BattlerLines(db, 1, weapons: false);
-        _statePose ??= i => i == 0 ? "(default)" : _poseLines[i - 1];
-        int value = state.Int("battler_animation_id"), current = value == own ? 0 : value >= 0 && value < poses.Length ? value + 1 : -1;
-        ImGui.SetNextItemWidth(width);
-        ImGui.BeginDisabled(work.ReadOnly);
-        int picked = NamePicker.Pick("##battler_animation_id", current < 0 ? value.ToString() : _statePose(current), poses.Length + 1, _statePose, current);
-        ImGui.EndDisabled();
-        if (picked >= 0 && picked != current) state.Set("battler_animation_id", picked == 0 ? own : picked - 1);
-    }
 
     private void DrawStateColor(Game game, Database db, Bound state)
     {

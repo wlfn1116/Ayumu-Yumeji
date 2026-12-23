@@ -22,6 +22,8 @@ internal static class GameArt
         return at;
     }
 
+    public static void ClipInside(ImDrawListPtr dl, Vector2 at, Vector2 size) => dl.PushClipRect(at + Vector2.One, at + size - Vector2.One, true);
+
     private static readonly int[] Walk = [1, 2, 1, 0], Turns = [2, 3, 0, 1], PoseSteps = [0, 1, 2, 1];
 
     public static Cut Frame(Texture sheet, GraphicKind kind, int index = 0, double time = 0.0, int speed = 0)

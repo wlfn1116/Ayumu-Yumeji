@@ -26,7 +26,7 @@ public sealed partial class PoEntry
     private (int Event, int Page, int Line)[]? _places;
     private int _command = -1;
 
-    [GeneratedRegex(@"\\(?:[A-Za-z](?:\[[^\]]*\])?|.)")]
+    [GeneratedRegex(@"\\(?:[A-Za-z](?:\[(?:[^\[\]]|\[[^\]]*\])*\])?|.)")]
     internal static partial Regex ControlCode();
 
     internal static bool HasText(string original, bool plainNeedsNone)

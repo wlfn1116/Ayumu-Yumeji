@@ -56,7 +56,7 @@ public sealed partial class MapMerge
         if (Takes(MapEventChange.Rest)) ev.TakeRest(there);
         var pages = change.Pages.Result(at => ev.Pages[at], Theirs, Mixed).ToList();
         ev.Pages.Clear();
-        ev.Pages.AddRange(pages.Count > 0 ? pages : [EventPage.New()]);
+        ev.Pages.AddRange(pages.Count > 0 ? pages : [new EventPage()]);
         map.Touch(ev);
 
         EventPage Theirs(int at)

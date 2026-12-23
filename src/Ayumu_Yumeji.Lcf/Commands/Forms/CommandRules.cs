@@ -84,7 +84,7 @@ public static class CommandRules
                         Warn($"({value}, {command.Arg(param.Index + 1)}) is outside this map, which is {wide} x {high}.");
                     break;
                 case ParamKind.Event or ParamKind.Target:
-                    if (value is >= MapEvent.Player and <= MapEvent.This) break;
+                    if (param.Maniac && param.At(args) >= args.Length || value is >= MapEvent.Player and <= MapEvent.This) break;
                     if (value <= 0) Warn($"{label} is {value}, which is no event.");
                     else if (context.Events is { } events && !events.Contains(value) && !CommandEdit.Extended(command.Code)) Warn($"This map has no event EV{value:0000}.");
                     break;

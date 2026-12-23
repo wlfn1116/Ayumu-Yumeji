@@ -13,6 +13,8 @@ internal struct StoredFields(ReadOnlyMemory<byte> data)
     {
         if (_all != null) return _all.Get(id);
         int pos = 0;
-        return new StructView(_data, ref pos).Get(id);
+        var fields = new StructView(_data, ref pos);
+        if (!fields.Has(id)) return null;
+        return fields.Get(id);
     }
 }

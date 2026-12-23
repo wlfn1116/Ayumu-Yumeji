@@ -16,6 +16,14 @@ public static class TileId
         _ => Math.Min(id / 1000, 2),
     };
 
+    public static int OfLowerKind(int kind) => kind switch
+    {
+        >= 18 => Lower + kind - 18,
+        >= 6 => Terrain + (kind - 6) * 50,
+        >= 3 => Animated + (kind - 3) * 50,
+        _ => kind * 1000,
+    };
+
     public static int UpperIndex(int id) => Math.Clamp(id - Upper, 0, UpperCount - 1);
 }
 

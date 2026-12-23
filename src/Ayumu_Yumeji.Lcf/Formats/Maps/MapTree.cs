@@ -41,6 +41,12 @@ public sealed class MapTree
 
     private static int StartField(int who) => 1 + 10 * Math.Clamp(who, 0, 3);
 
+    public MapInfo? MusicOf(int map) => Deciding(map, static info => info.MusicType) is { MusicType: MapInfo.OwnMusic } info ? info : null;
+
+    internal bool Allows(int map, Func<MapInfo, int> access) => Deciding(map, access) is not { } info || access(info) != MapInfo.Disabled;
+
+    private MapInfo? Deciding(int map, Func<MapInfo, int> setting) => Maps.Upwards(map).TakeWhile(static info => info.IsMap).FirstOrDefault(info => setting(info) != MapInfo.AsParent);
+
     public string Name(int id) => Maps.TryGetValue(id, out var info) ? info.Name : "";
 
     public static MapTree Load(string path, Encoding encoding, bool is2003 = false)
@@ -123,7 +129,7 @@ public sealed class MapTree
         info.Save = c.Int(0x21);
         info.BackgroundType = c.Int(0x15);
         info.Background = c.Str(0x16, encoding);
-        info.Encounters = c.Get(0x29) is { Length: > 1 } met ? [.. LcfIO.ReadArray(met).Values.Select(e => e.Int(1))] : [];
+        info.Encounters = c.Get(0x29) is { Length: > 1 } met ? [.. LcfIO.ReadArray(met).Values.Select(e => e.Int(1, 1))] : [];
         info.EncounterSteps = c.Int(0x2C, DefaultSteps);
         info.Area = LcfIO.Numbers<int>(c.Get(0x33)) is [int left, int top, int right, int bottom] ? (left, top, right, bottom) : default;
     }

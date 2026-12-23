@@ -5,7 +5,7 @@ namespace Ayumu_Yumeji.Lcf;
 public static partial class GameText
 {
     public const string NewPage = "<easyrpg:new_page>", DeletePage = "<easyrpg:delete_page>";
-    public const int BoxLines = 4;
+    public const int BoxLines = 4, BoxColumns = 50;
 
     public static List<List<string>> Boxes(string text)
     {
@@ -28,7 +28,7 @@ public static partial class GameText
             or >= '\uFE30' and <= '\uFE4F' or >= '\uFF01' and <= '\uFF60' or >= '\uFFE0' and <= '\uFFE6' || char.IsHighSurrogate(c) ? 2
         : char.IsLowSurrogate(c) ? 0 : 1;
 
-    [GeneratedRegex(@"\$\$|\$[A-Za-z]")]
+    [GeneratedRegex(@"\$\$|\$(?:[A-Za-z]|\[[^\]]*\])")]
     private static partial Regex Symbol();
 
     public static int Width(string line)
@@ -37,6 +37,31 @@ public static partial class GameText
         int width = 0;
         foreach (char c in Symbol().Replace(plain, symbol => symbol.Value == "$$" ? "$" : "  ")) width += Width(c);
         return width;
+    }
+
+    private static int Piece(string line, int at)
+    {
+        if (line[at] is not ('\\' or '$')) return char.IsSurrogatePair(line, at) ? 2 : 1;
+        var code = (line[at] == '$' ? Symbol() : PoEntry.ControlCode()).Match(line, at);
+        return code.Success && code.Index == at ? code.Length : 1;
+    }
+
+    internal static int FitsInBox(string line)
+    {
+        int at = 0;
+        for (int used = 0, piece; at < line.Length; at += piece)
+        {
+            piece = Piece(line, at);
+            if ((used += Width(line.Substring(at, piece))) > BoxColumns) break;
+        }
+        return at;
+    }
+
+    public static int Fits(string text, int columns)
+    {
+        int fits = 0;
+        for (int used = 0; fits < text.Length && (used += Width(text[fits])) <= columns;) fits++;
+        return fits;
     }
 
     public static bool FaceShown(EventCommand[] commands, int line)

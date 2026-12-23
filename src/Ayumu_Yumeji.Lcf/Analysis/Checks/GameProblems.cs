@@ -170,8 +170,8 @@ public static class GameProblems
     {
         const string unused = "Has a name, but nothing in the game uses it.";
         var db = game.Database;
-        foreach (int id in Unused(db.SwitchNames, NumberAllocator.Used(index, db, switches: true))) problems.Add(new GameProblem(ProblemKind.UnusedSwitch, _ => unused, Switch: id));
-        foreach (int id in Unused(db.VariableNames, NumberAllocator.Used(index, db, switches: false))) problems.Add(new GameProblem(ProblemKind.UnusedVariable, _ => unused, Variable: id));
+        foreach (int id in Unused(db.SwitchNames, UsedNumbers.Of(index, db, switches: true))) problems.Add(new GameProblem(ProblemKind.UnusedSwitch, _ => unused, Switch: id));
+        foreach (int id in Unused(db.VariableNames, UsedNumbers.Of(index, db, switches: false))) problems.Add(new GameProblem(ProblemKind.UnusedVariable, _ => unused, Variable: id));
     }
 
     private static IEnumerable<int> Unused(string[] names, HashSet<int> used)

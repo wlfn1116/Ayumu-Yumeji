@@ -22,6 +22,7 @@ internal sealed partial class GameTab(Workspace work) : ITab
     private (int Game, int Translation) _infoFor = (-1, -1);
     private readonly string[] _starts = ["", "", "", ""];
     private readonly PlacePicker _places = new();
+    private readonly TemplateDialog _template = new(work);
 
     public void Draw()
     {
@@ -63,7 +64,7 @@ internal sealed partial class GameTab(Workspace work) : ITab
         if (work.Settings.RecentGames.Count > 0) DrawRecent();
         ImGui.Spacing();
         DrawFolderButtons();
-        DrawDreamStart();
+        _template.Draw();
         DrawNewGame();
         DrawImport();
         DrawRename();
@@ -125,23 +126,12 @@ internal sealed partial class GameTab(Workspace work) : ITab
         if (ImGui.Button("Rename...") && work.Game is { } named) AskRename(named);
         ImGui.EndDisabled();
         Tip("Changes the open game's title and the name of its folder.", disabled: true);
-        if (!work.Settings.Experiment("dream_start")) return;
+        if (!work.Settings.Experiment("ynfg_template")) return;
         ImGui.SameLine();
         ImGui.BeginDisabled(work.Game == null || work.ReadOnly);
-        if (ImGui.Button("Add a dream start...")) ImGui.OpenPopup("Add a dream start");
+        if (ImGui.Button("Add a YNFG template...") && work.Game is { } game) work.Guard(() => _template.Ask(game));
         ImGui.EndDisabled();
-        Tip("Adds a bedroom, a dream room, a nexus, and a first world, connected by doors, like the start of Yume Nikki.", disabled: true);
-    }
-
-    private void DrawDreamStart()
-    {
-        if (!BeginDialog("Add a dream start")) return;
-        ImGui.PushTextWrapPos(Em(30f));
-        ImGui.TextUnformatted("Adds four maps to the top of the map tree: a bedroom with a bed to fall asleep in and a diary to save with, " +
-                              "a dream room whose bed wakes the player up, a nexus, and a first world, connected by doors. New games will start in the bedroom.");
-        ImGui.PopTextWrapPos();
-        if (DialogButtons("Add") && work.Game is { } dreaming) work.Guard(() => DreamStart.Add(work, dreaming));
-        ImGui.EndPopup();
+        Tip("Adds the start of a Yume Nikki fangame: a bedroom, a dream room, a nexus, and worlds connected by doors. You pick what goes in it.", disabled: true);
     }
 
     private void DrawInfo(Game game, float width)

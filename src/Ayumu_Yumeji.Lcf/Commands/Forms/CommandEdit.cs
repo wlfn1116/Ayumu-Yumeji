@@ -36,7 +36,7 @@ public static class CommandEdit
     {
         int head = Head(list, line), end = End(list, head), depth = list[head].Indent;
         var block = new EventCommand[end - head];
-        for (int i = head; i < end; i++) block[i - head] = new EventCommand(list[i].Code, list[i].Indent - depth, list[i].RawText, list[i].Args);
+        for (int i = head; i < end; i++) block[i - head] = list[i].Moved(-depth);
         return block;
     }
 
@@ -47,16 +47,21 @@ public static class CommandEdit
         return [.. list[..head], .. list[end..]];
     }
 
+    internal static bool StandsAt(EventCommand[] list, int at, EventCommand[] block) =>
+        at + block.Length <= list.Length && block.Index().All(own => list[at + own.Index].Same(own.Item));
+
     public static int InsertPoint(EventCommand[] list, int line) =>
         list.Length == 0 ? 0 : Head(list, Math.Clamp(line, 0, list.Length - 1));
 
     public static EventCommand[] Insert(EventCommand[] list, int line, IReadOnlyList<EventCommand> block)
     {
         if (block.Count == 0) return list;
-        int at = InsertPoint(list, line), depth = list.Length == 0 ? 0 : list[at].Indent;
-        var moved = block.Select(c => new EventCommand(c.Code, c.Indent + depth, c.RawText, c.Args));
-        return [.. list[..at], .. moved, .. list[at..]];
+        int at = InsertPoint(list, line);
+        return InsertAt(list, at, list.Length == 0 ? 0 : list[at].Indent, block);
     }
+
+    internal static EventCommand[] InsertAt(EventCommand[] list, int at, int depth, IEnumerable<EventCommand> block) =>
+        [.. list[..at], .. block.Select(c => c.Moved(depth)), .. list[at..]];
 
     internal static int FurtherLine(int code) => code switch { Cmd.ShowMessage => Cmd.MessageLine, Cmd.Comment => Cmd.CommentLine, Cmd.Script => Cmd.ScriptLine, _ => 0 };
 

@@ -110,6 +110,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         TakeTabs(game);
         TakeAsksAndKeys(game);
         DrawPanes(game);
+        if (Map is { } open && work.Asks.Take(out EffectAsk effect)) AskEffect(open, effect);
     }
 
     private void FollowVersions(Game game)

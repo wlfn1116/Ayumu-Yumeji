@@ -132,11 +132,35 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
 
     public bool IsPlaying(string folder, string name, (int Volume, int Tempo, int Balance) how, Game? from = null) => IsPlaying(folder, name, from) && Player(folder).Playback == how;
 
-    public NumberAllocator Numbers { get; private set; } = new();
-
     public GameProfile Profile { get; private set; } = GameProfile.Unknown;
 
     public bool IsYume2kki => ReferenceEquals(Profile, Yume2kki.Yume2kkiGame.Profile);
+
+    private DatabaseEdits? _edits;
+
+    public DatabaseEdits Edits => _edits ??= new DatabaseEdits(this);
+
+    private EffectSystem? _effectSystem;
+    private int _effectsOf;
+
+    public bool EffectsOn => Settings.Experiment("effects");
+
+    public EffectSystem EffectSystem
+    {
+        get
+        {
+            var db = Game!.Database;
+            if (_effectSystem?.Database != db || _effectsOf != db.Version) (_effectSystem, _effectsOf) = (new EffectSystem(db), db.Version);
+            return _effectSystem;
+        }
+    }
+
+    public NewRecords NewRecords(GameIndex index) => new(Game!.Database, index, ChangedMaps(), Data.OwnRange());
+
+    public void WarnOutside(NewRecords records, string what)
+    {
+        if (records.Outside) Log.LogWarning($"Numbers outside your number range were used for {what}.");
+    }
 
     public GameData Data { get; private set; } = new(DataFolder.Path, "none");
 
@@ -201,7 +225,6 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
             CloseGame();
             (Game, Data, _pages, Profile, Translation, Text) = (game, data, pages, profile, translation, text);
             TranslationVersion++;
-            Numbers = new NumberAllocator();
             if (game.Delta != null)
                 try { PlayFolder.Seed(game, data.Play(game.Folder)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.LogWarning($"Could not copy the saves to play with: {ex.Message}"); }
@@ -255,6 +278,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         Save = null;
         _pages = null;
         _records.Clear();
+        (_edits, _effectSystem) = (null, null);
         _treeRefused = default;
         Translation = null;
         Profile = GameProfile.Unknown;

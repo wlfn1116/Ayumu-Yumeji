@@ -9,7 +9,7 @@ public sealed partial class RuntimeLimits
         [(Measure.Variable, 999_999_999), (Measure.Money, 9_999_999), (Measure.Hp, 99_999), (Measure.Mp, 9_999), (Measure.Parameter, 9_999)];
 
     private const string LeastVariable = "easyrpg_variable_min_value";
-    private const int OldManiac = 200128, RewrittenManiac = 211010;
+    private const int OldManiac = 200128, RewrittenManiac = 211010, ManiacWithUsualLimits = 2;
 
     private enum Build { Legacy, Updated, English }
 
@@ -94,7 +94,7 @@ public sealed partial class RuntimeLimits
             if (Setting(database, field) is var raised && raised != -1 && (measure != Measure.Variable || raised != 0)) _easy.Most[measure] = raised;
         if (probe?.StatDelimiter == true) _easy.Raise(StatDelimiter);
         if (probe?.Italian == true) _easy.Raise(ItalianPatch);
-        if (maniac > 0) (_easy.Most[Measure.Variable], _easy.Least) = (PlayerLimits.MostInt, -PlayerLimits.MostInt);
+        if (maniac is > 0 and not ManiacWithUsualLimits) (_easy.Most[Measure.Variable], _easy.Least) = (PlayerLimits.MostInt, -PlayerLimits.MostInt);
     }
 
     internal static int[] Settings(Database database) =>

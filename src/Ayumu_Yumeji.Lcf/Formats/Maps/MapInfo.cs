@@ -2,6 +2,8 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed class MapInfo : ITreeEntry
 {
+    internal const int AsParent = 0, OwnMusic = 2, Disabled = 2;
+
     public int Id { get; init; }
     public string Name { get; internal set; } = "";
     public int Parent { get; internal set; }

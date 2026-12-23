@@ -40,3 +40,4 @@ internal readonly record struct ZoomAsk(float Zoom);
 internal readonly record struct PaneAsk(string Pane);
 internal readonly record struct SectionAsk(string Key);
 internal readonly record struct CommandAsk(int Line);
+internal readonly record struct EffectAsk(int Item, int Map, int X, int Y);

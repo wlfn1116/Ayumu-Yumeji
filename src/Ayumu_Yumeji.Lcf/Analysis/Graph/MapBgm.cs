@@ -56,7 +56,7 @@ public sealed class MapBgm(Game game, GameIndex index)
         if (clash) return (true, null);
         if (start != null) return (true, start);
         if (stops) return (true, songs.Count switch { 0 => Silence, 1 => songs[0], _ => null });
-        if (Tree(game, map.Id) is { } tree) return (true, tree);
+        if (game.Tree.MusicOf(map.Id) is { Music.Length: > 0 } info) return (true, Heard(info.Music, info.MusicVolume, info.MusicTempo, info.MusicBalance));
         return songs.Count switch { 0 => (false, null), 1 => (true, songs[0]), _ => (true, null) };
     }
 
@@ -128,17 +128,6 @@ public sealed class MapBgm(Game game, GameIndex index)
              ev.Page(command.Arg(2))?.Commands.Any(Touches) == true,
         _ => false
     };
-
-    private static (string Name, int Volume, int Tempo, int Balance)? Tree(Game game, int id)
-    {
-        for (int depth = 0; depth < 64 && game.Tree.Maps.TryGetValue(id, out var info) && info.IsMap; depth++)
-        {
-            if (info.MusicType == 2) return info.Music.Length == 0 ? null : Heard(info.Music, info.MusicVolume, info.MusicTempo, info.MusicBalance);
-            if (info.MusicType != 0) return null;
-            id = info.Parent;
-        }
-        return null;
-    }
 
     private static bool Moves(EventCommand command) =>
         command.PartyTarget != null || command.PartyMapVariable != 0 || command.Code is Cmd.GameOver or Cmd.ReturnToTitle;

@@ -37,16 +37,16 @@ A view of all the maps and their links/connections styled like the Yume 2kki Exp
 
 ## Experimental new features
 
-These can be turned on or off in Settings -> Experimental. All of them are on by default except the Effects tab.
+These can be turned on or off in Settings -> Experimental. All of them are on by default.
 
 - Collaboration tab: described under [Collaboration](#collaboration)
 - Problems tab: checks for broken teleports, doors with no way back, missing files, and unused switches and variables
-- Effects tab: finds the game's effects, shows where each is given and checked, changes their names and graphics, and makes new ones
+- Effects tab: shows what each of the game's effects looks like and does, where it's given and which events react to it, changes all of that, and makes new ones
 - Yume 2kki tab: shows a save's progress the way the game counts it, what is missing and where, and unlocks or locks it
-- Add a dream start: template for quickly starting a new YNFG; a Game tab button that adds a bedroom, a dream room, a nexus and a first world
+- YNFG template: for quickly starting a new YNFG; a Game tab button that adds a bedroom, a dream room, a nexus and worlds, with waking up, effects, an ending and whatever else you pick
 - Commands as TKcode: an "As TKcode" button above every command list for reading and editing commands as TkoolBridge's TKcode
 - Load savegame with changes: a play mode that plays a copy of a save with some switches, variables and the party's position changed
-- Rare events and chasers: makes an event rare or a chaser from the Editor's right-click menu
+- Rare events, chasers and endings: makes an event rare, a chaser or an ending, or makes it react to a switch, an item or an effect, from the Editor's right-click menu
 
 ## Collaboration
 

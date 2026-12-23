@@ -32,6 +32,12 @@ internal static partial class UI
         ImGui.PopStyleColor();
     }
 
+    public static void Unit(string unit)
+    {
+        ImGui.SameLine(0, InnerGap);
+        ColoredText(Gray, unit);
+    }
+
     public static void InlineLabel(string text, float gap = -1f)
     {
         ImGui.AlignTextToFramePadding();

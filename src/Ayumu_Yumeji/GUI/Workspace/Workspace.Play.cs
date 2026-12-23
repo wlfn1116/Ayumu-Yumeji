@@ -8,7 +8,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class Workspace
 {
-    public void Play((int Map, int X, int Y)? at, bool testMode)
+    public void Play(PlayPlace? at, bool testMode)
     {
         if (Playing() is not var (game, root, player, own)) return;
         bool easy = player != null;

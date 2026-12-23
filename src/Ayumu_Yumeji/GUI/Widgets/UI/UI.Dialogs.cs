@@ -115,12 +115,14 @@ internal static partial class UI
         return true;
     }
 
-    public static bool DialogButtons(string accept = "OK", bool ready = true, bool accepted = false)
+    public static bool DialogButtons(string accept = "OK", bool ready = true, bool accepted = false, string? problem = null)
     {
+        ready &= problem == null;
         ImGui.Spacing();
         ImGui.BeginDisabled(!ready);
         accepted |= Theme.PrimaryButton(accept, DialogButton) | EnterInBox();
         ImGui.EndDisabled();
+        if (problem != null) Tip(problem, disabled: true);
         accepted &= ready;
         ImGui.SameLine();
         CancelButton();

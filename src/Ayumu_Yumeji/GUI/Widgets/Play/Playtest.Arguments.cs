@@ -2,9 +2,11 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
+internal readonly record struct PlayPlace(int Map, int X, int Y, bool Conditions = false);
+
 internal sealed partial class Playtest
 {
-    public static List<string>? Arguments(Workspace work, Game game, bool easy, (int Map, int X, int Y)? at, bool testMode, string root, out string folder, out string problem)
+    public static List<string>? Arguments(Workspace work, Game game, bool easy, PlayPlace? at, bool testMode, string root, out string folder, out string problem)
     {
         var s = work.Settings;
         (problem, folder) = ("", root);
@@ -12,12 +14,14 @@ internal sealed partial class Playtest
 
         var arguments = new List<string>();
         var starters = new List<Starter>();
-        if (at == null && s.PlayMode == ChangedSave && work.Settings.Experiment("changed_save"))
+        bool changed = at == null && s.PlayMode == ChangedSave && s.Experiment("changed_save"), loads = at == null && !changed && s.PlayMode is LoadSave or ChangedSave;
+        var start = loads ? null : at ?? (s.PlayStart ? new PlayPlace(s.PlayStartMap, s.PlayStartX, s.PlayStartY) : null);
+        if (start is { } place && !game.MapFiles.ContainsKey(place.Map))
         {
-            if (Changed(work, game, out problem) is not { } saves) return null;
-            arguments.AddRange(["--save-path", saves, "--load-game-id", "1"]);
+            problem = $"The playtest's starting position is on map {place.Map:0000}, which {(game.HasMap(place.Map) ? "has no file" : "doesn't exist")}.";
+            return null;
         }
-        else if (at == null && s.PlayMode is LoadSave or ChangedSave)
+        if (loads)
         {
             if (!Game.SaveFiles(work.SaveFolder(game)).Any(save => save.Slot == s.PlaySave))
             {
@@ -26,20 +30,15 @@ internal sealed partial class Playtest
             }
             arguments.AddRange(["--load-game-id", s.PlaySave.ToString()]);
         }
+        else if (changed || at is { Conditions: true })
+        {
+            if ((changed ? Changed(work, game, start, out problem) : WithConditions(work, game, start, starters, out problem)) is not { } saves) return null;
+            arguments.AddRange(["--save-path", saves, "--load-game-id", "1"]);
+        }
         else
         {
             if (at != null || s.PlayMode == NewGame) arguments.Add("--new-game");
-            var start = at;
-            if (start == null && s.PlayStart) start = (s.PlayStartMap, s.PlayStartX, s.PlayStartY);
-            if (start is { } place)
-            {
-                if (!game.MapFiles.ContainsKey(place.Map))
-                {
-                    problem = $"The playtest's starting position is on map {place.Map:0000}, which {(game.HasMap(place.Map) ? "has no file" : "doesn't exist")}.";
-                    return null;
-                }
-                arguments.AddRange(["--start-map-id", place.Map.ToString(), "--start-position", place.X.ToString(), place.Y.ToString()]);
-            }
+            if (start is { } from) arguments.AddRange(["--start-map-id", from.Map.ToString(), "--start-position", from.X.ToString(), from.Y.ToString()]);
             int actors = game.Database.Count(DbSections.Actors);
             var party = s.PlayParty ? s.PlayPartyActors.Where(id => id >= 1 && id <= actors).ToList() : [];
             if (party.Count > 0)
@@ -71,7 +70,7 @@ internal sealed partial class Playtest
         return arguments;
     }
 
-    private static string? Changed(Workspace work, Game game, out string problem)
+    private static string? Changed(Workspace work, Game game, PlayPlace? start, out string problem)
     {
         var s = work.Settings;
         problem = "";
@@ -97,17 +96,41 @@ internal sealed partial class Playtest
             }
             values.Add((id, value));
         }
-        try
+        return Written(work, game, start, () =>
         {
             var save = SaveFile.Load(path, game.Encoding);
             foreach (int id in on) save.SetSwitch(id, true);
             foreach (int id in off) save.SetSwitch(id, false);
             foreach (var (id, value) in values) save.SetVariable(id, value);
-            if (s.PlayStart && game.MapFiles.ContainsKey(s.PlayStartMap))
-            {
-                var size = work.Index?.MapSizes.GetValueOrDefault(s.PlayStartMap) ?? default;
-                save.MoveParty(s.PlayStartMap, s.PlayStartX, s.PlayStartY, size.Width, size.Height);
-            }
+            return save;
+        }, out problem);
+    }
+
+    private static string? WithConditions(Workspace work, Game game, PlayPlace? start, List<Starter> starters, out string problem)
+    {
+        var pages = work.Pages;
+        var facts = pages.Facts.ToList();
+        return Written(work, game, start, () =>
+        {
+            var save = SaveFile.Of(pages, game);
+            foreach (var (kind, id, value) in facts)
+                if (kind == NeedKind.Actor && value != 0 && !save.InParty(id)) work.Log.LogWarning($"{game.Database.ActorName(id)} isn't in the party, because it only has room for {SaveFile.MostParty}.");
+            if (PageRules.SaveBeneath(pages) != null) return save;
+            foreach (var kit in save.Party.Select(actor => Initial(game, actor)).Where(kit => kit.Worn.Any(TakenAway)))
+                starters.Add(kit with { Worn = [.. kit.Worn.Select(item => TakenAway(item) ? 0 : item)] });
+            return save;
+        }, out problem);
+
+        bool TakenAway(int item) => facts.Contains((NeedKind.Item, item, 0));
+    }
+
+    private static string? Written(Workspace work, Game game, PlayPlace? start, Func<SaveFile> make, out string problem)
+    {
+        problem = "";
+        try
+        {
+            var save = make();
+            if (start is { } at) save.MoveParty(game.Tree, game.LoadMap(at.Map), at.X, at.Y);
             string folder = work.Data.Playtest;
             Directory.CreateDirectory(folder);
             File.WriteAllBytes(Path.Combine(folder, "Save01.lsd"), save.ToBytes());
@@ -115,7 +138,7 @@ internal sealed partial class Playtest
         }
         catch (Exception ex) when (LcfIO.Failed(ex))
         {
-            problem = $"Could not write the changed save: {ex.Message}";
+            problem = $"Could not write the save for the playtest: {ex.Message}";
             return null;
         }
     }

@@ -52,7 +52,7 @@ internal sealed partial class DatabaseTab
         _form.Touched = was;
         ImGui.EndPopup();
         if (!start) return;
-        Save();
+        work.SaveDatabase();
         if (!db.Dirty) work.BattleTest(_testTroop);
     }
 

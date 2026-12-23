@@ -117,7 +117,8 @@ public sealed partial class MapGraph
 
         private (int Low, int High)? VisitRoll(CommandPlace set, int variable) =>
             LcfIO.Readable(() => _game.LoadMap(set.Map))?.Events.GetValueOrDefault(set.Event) is { Pages: [{ Trigger: EventPage.Parallel, Condition.Flags: 0 } page] }
-            && page.Commands is [{ Code: Cmd.Variable } roll, { Code: Cmd.EraseEvent }, ..]
+            && page.Commands is [{ Code: Cmd.Variable } roll, .. var others]
+            && Array.Find(others, c => !c.TurnsOrTests) is { Code: Cmd.EraseEvent, Indent: 0 }
             && roll.Arg(0) == 0 && roll.Arg(1) == variable && roll.Arg(3) == 0 && roll.Arg(4) == 3 && roll.Arg(6) > roll.Arg(5)
                 ? (roll.Arg(5), roll.Arg(6)) : null;
 
