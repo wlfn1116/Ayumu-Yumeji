@@ -127,9 +127,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, rid: osx-arm64, runner: macos-latest }
-          - { arch: x86_64, rid: osx-x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
+          - { arch: arm64, rid: osx-arm64 }
+          - { arch: x86_64, rid: osx-x64 }
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
 
@@ -170,7 +170,7 @@ jobs:
 
   release:
     name: Release
-    if: github.ref == 'refs/heads/master' || github.ref_type == 'tag'
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' && (github.ref == 'refs/heads/master' || github.ref_type == 'tag') }}
     needs: [windows, linux, macos]
     runs-on: ubuntu-latest
     permissions:
