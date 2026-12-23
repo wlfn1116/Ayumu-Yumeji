@@ -122,14 +122,13 @@ jobs:
 
   macos:
     name: macOS ${{ matrix.arch }}
-    needs: resources
     strategy:
       fail-fast: false
       matrix:
         include:
           - { arch: arm64, rid: osx-arm64 }
           - { arch: x86_64, rid: osx-x64 }
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -137,41 +136,61 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Publish
+        run: dotnet publish src/Ayumu_Yumeji/Ayumu_Yumeji.csproj -r ${{ matrix.rid }} $PUBLISH -p:IncludeNativeLibrariesForSelfExtract=false -o out
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos-${{ matrix.arch }}
+          path: out
+          retention-days: 1
+
+  macos-apps:
+    name: macOS apps
+    needs: [resources, macos]
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v7
         with:
           name: resources
           path: resources
 
-      - name: Publish
-        run: |
-          contents="package/Ayumu Yumeji.app/Contents"
-          mkdir -p "$contents/Resources"
-          dotnet publish src/Ayumu_Yumeji/Ayumu_Yumeji.csproj -r ${{ matrix.rid }} $PUBLISH -p:IncludeNativeLibrariesForSelfExtract=false -o "$contents/MacOS"
-          cp packaging/macos/Info.plist "$contents/"
-          cp packaging/macos/icon.icns "$contents/Resources/"
-          rm resources/Licences/TimGM6mb*
-          cp -R resources/Fonts resources/Licences "$contents/Resources/"
-          plutil -insert CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$contents/Info.plist"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then plutil -insert CFBundleShortVersionString -string "$GITHUB_REF_NAME" "$contents/Info.plist"; fi
-          chmod 755 "$contents/MacOS/Ayumu_Yumeji"
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: macos-*
+          path: programs
 
       - name: Sign and pack
         run: |
-          app="package/Ayumu Yumeji.app"
-          codesign --force --sign - "$app"/Contents/MacOS/*.dylib
-          codesign --force --sign - "$app"
-          ditto -c -k --keepParent "$app" "$NAME-macOS-${{ matrix.arch }}.zip"
+          rm resources/Licences/TimGM6mb*
+          for arch in arm64 x86_64; do
+            app="$arch/Ayumu Yumeji.app"
+            contents="$app/Contents"
+            mkdir -p "$contents/Resources"
+            mv "programs/macos-$arch" "$contents/MacOS"
+            cp packaging/macos/Info.plist "$contents/"
+            cp packaging/macos/icon.icns "$contents/Resources/"
+            cp -R resources/Fonts resources/Licences "$contents/Resources/"
+            plutil -insert CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$contents/Info.plist"
+            if [ "$GITHUB_REF_TYPE" = tag ]; then plutil -insert CFBundleShortVersionString -string "$GITHUB_REF_NAME" "$contents/Info.plist"; fi
+            chmod 755 "$contents/MacOS/Ayumu_Yumeji"
+            codesign --force --sign - "$contents"/MacOS/*.dylib
+            codesign --force --sign - "$app"
+            ditto -c -k --keepParent "$app" "$NAME-macOS-$arch.zip"
+          done
 
       - uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.NAME }}-macOS-${{ matrix.arch }}
-          path: ${{ env.NAME }}-macOS-${{ matrix.arch }}.zip
+          name: ${{ env.NAME }}-macOS
+          path: ${{ env.NAME }}-macOS-*.zip
           compression-level: 0
 
   release:
     name: Release
     if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' && (github.ref == 'refs/heads/master' || github.ref_type == 'tag') }}
-    needs: [windows, linux, macos]
+    needs: [windows, linux, macos-apps]
     runs-on: ubuntu-latest
     permissions:
       contents: write
