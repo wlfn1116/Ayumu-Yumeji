@@ -1,0 +1,108 @@
+using System.Buffers;
+
+namespace Ayumu_Yumeji.Lcf;
+
+public sealed partial class PoFile
+{
+    public StoredFile File { get; internal set; } = null!;
+    public List<PoEntry> Entries { get; } = [];
+    private ReadOnlyMemory<byte> _header;
+    private bool _returns, _spaced = true;
+    private readonly List<(int Before, ReadOnlyMemory<byte> Block)> _kept = [];
+    private Lazy<Dictionary<string, string>> _translated;
+
+    private static readonly byte[] NewHeader = Replaced("""
+        msgid ""
+        msgstr ""
+        "Project-Id-Version: GAME_NAME 1.0\n"
+        "Language-Team: YOUR NAME <mail@your.address>\n"
+        "Language: \n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: text/plain; charset=UTF-8\n"
+        "Content-Transfer-Encoding: 8bit\n"
+        "X-CreatedBy: LcfTrans"
+        """u8, "\r\n"u8, "\n"u8);
+
+    private PoFile() => _translated = new(Translated);
+
+    public bool Dirty => Entries.Any(e => e.Edited);
+    public int Wanted => Entries.Count(e => e.Wanted);
+    public int Done => Entries.Count(e => e.Done);
+
+    internal static PoFile Fresh(string name, IEnumerable<PoEntry> entries)
+    {
+        var file = new PoFile { File = new StoredFile(name, null, FileStamp.None), _header = NewHeader };
+        file.Entries.AddRange(entries);
+        return file;
+    }
+
+    internal byte[] ToBytes()
+    {
+        var text = new ArrayBufferWriter<byte>();
+        if (!_header.IsEmpty) Add(_header.Span);
+        int kept = 0;
+        for (int i = 0; i <= Entries.Count; i++)
+        {
+            for (; kept < _kept.Count && (_kept[kept].Before <= i || i == Entries.Count); kept++) Add(_kept[kept].Block.Span);
+            if (i < Entries.Count) Add(Entries[i].Stored());
+        }
+        byte[] body = [.. text.WrittenSpan.TrimEnd((byte)'\n'), .. _spaced ? "\n\n"u8 : "\n"u8];
+        return _returns ? Replaced(body, "\n"u8, "\r\n"u8) : body;
+
+        void Add(ReadOnlySpan<byte> block)
+        {
+            text.Write(block);
+            text.Write("\n\n"u8);
+        }
+    }
+
+    private static byte[] Replaced(ReadOnlySpan<byte> text, ReadOnlySpan<byte> what, ReadOnlySpan<byte> with)
+    {
+        var result = new ArrayBufferWriter<byte>(text.Length + text.Length / 16 + 1);
+        while (text.IndexOf(what) is >= 0 and var at)
+        {
+            result.Write(text[..at]);
+            result.Write(with);
+            text = text[(at + what.Length)..];
+        }
+        result.Write(text);
+        return result.WrittenSpan.ToArray();
+    }
+
+    public void Save(bool force = false)
+    {
+        byte[] bytes = ToBytes();
+        if (File.Under == null)
+        {
+            string backup = File.Path + ".bak";
+            if (System.IO.File.Exists(File.Path) && !System.IO.File.Exists(backup)) OnDisk.CopyWritable(File.Path, backup);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(File.Path))!);
+        }
+        File.Write(bytes, keep: 0, force);
+        foreach (var entry in Entries)
+            if (entry.Edited || entry.Raw.IsEmpty) entry.Written();
+        Forget();
+    }
+
+    internal static string StaleName(string name) => Path.ChangeExtension(name, ".stale.po");
+
+    internal void Reheader(PoFile from)
+    {
+        if (!from._header.IsEmpty) _header = from._header;
+        (_returns, _spaced) = (from._returns, from._spaced);
+    }
+
+    internal void Keep(PoFile from) => _kept.AddRange(from._kept.Select(kept => (Math.Min(kept.Before, Entries.Count), kept.Block)));
+
+    private Dictionary<string, string> Translated()
+    {
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in Entries)
+            if (entry.Translated) texts.TryAdd(entry.Original, entry.Text);
+        return texts;
+    }
+
+    public string? Lookup(string original) => _translated.Value.GetValueOrDefault(original);
+
+    public void Forget() => _translated = new(Translated);
+}

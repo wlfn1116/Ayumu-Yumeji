@@ -1,0 +1,157 @@
+namespace Ayumu_Yumeji.Lcf;
+
+public sealed partial class SaveFile
+{
+    public const int MostParty = 4;
+
+    private bool _systemDirty, _inventoryDirty, _locationDirty, _actorsDirty, _mapStateDropped;
+    private int _panX, _panY;
+
+    private bool[] _fileSwitches = [false];
+    private int[] _fileVariables = [0];
+    private SortedDictionary<int, int> _fileItems = [];
+    private Dictionary<int, byte> _fileUses = [];
+    private int _fileGold;
+    private int[] _fileParty = [];
+    private (int Map, int X, int Y) _filePlace;
+    private readonly Dictionary<int, (string? Name, int Level, int HpBonus, int Hp, short[] Skills)> _fileActors = [];
+
+    public bool Dirty => _systemDirty || _inventoryDirty || _locationDirty || _actorsDirty || _mapStateDropped;
+
+    private void Keep()
+    {
+        (_fileSwitches, _fileVariables) = ([.. Switches], [.. Variables]);
+        (_fileItems, _fileUses, _fileGold, _fileParty) = (new(Items), new(_itemUses), Gold, [.. Party]);
+        _filePlace = (MapId, X, Y);
+        _fileActors.Clear();
+        foreach (var (id, actor) in Actors) _fileActors[id] = (actor.Name, actor.Level, actor.HpBonus, actor.Hp, [.. actor.Skills]);
+    }
+
+    private static bool Same<T>(T[] now, T[] file) where T : struct, IEquatable<T>
+    {
+        int shared = Math.Min(now.Length, file.Length);
+        if (!now.AsSpan(0, shared).SequenceEqual(file.AsSpan(0, shared))) return false;
+        foreach (var past in now.AsSpan(shared))
+            if (!past.Equals(default)) return false;
+        foreach (var past in file.AsSpan(shared))
+            if (!past.Equals(default)) return false;
+        return true;
+    }
+
+    private void SystemChanged()
+    {
+        _systemDirty = !Same(Switches, _fileSwitches) || !Same(Variables, _fileVariables);
+        if (_systemDirty) return;
+        if (Switches.Length != _fileSwitches.Length) Switches = [.. _fileSwitches];
+        if (Variables.Length != _fileVariables.Length) Variables = [.. _fileVariables];
+    }
+
+    private void InventoryChanged() =>
+        _inventoryDirty = Gold != _fileGold || !Items.SequenceEqual(_fileItems) || !Party.SequenceEqual(_fileParty) ||
+                          Items.Keys.Any(id => _itemUses.GetValueOrDefault(id) != _fileUses.GetValueOrDefault(id));
+
+    private void ActorsChanged() =>
+        _actorsDirty = Actors.Any(a => !_fileActors.TryGetValue(a.Key, out var file) || a.Value.Name != file.Name ||
+                                       a.Value.Level != file.Level || a.Value.HpBonus != file.HpBonus || a.Value.Hp != file.Hp ||
+                                       !a.Value.Skills.SequenceEqual(file.Skills));
+
+    public bool SetInParty(int actor, bool on)
+    {
+        if (actor <= 0 || InParty(actor) == on) return true;
+        if (on && Party.Count >= MostParty) return false;
+        if (on) Party.Add(actor);
+        else Party.Remove(actor);
+        InventoryChanged();
+        return true;
+    }
+
+    private static T[] Grown<T>(T[] values, int id)
+    {
+        if (id < values.Length) return values;
+        var grown = new T[id + 1];
+        values.CopyTo(grown, 0);
+        return grown;
+    }
+
+    public void SetSwitch(int id, bool on)
+    {
+        if (id <= 0 || Switch(id) == on) return;
+        Switches = Grown(Switches, id);
+        Switches[id] = on;
+        SystemChanged();
+    }
+
+    public void SetVariable(int id, int value)
+    {
+        if (id <= 0 || Variable(id) == value) return;
+        Variables = Grown(Variables, id);
+        Variables[id] = value;
+        SystemChanged();
+    }
+
+    public void SetItem(int id, int count)
+    {
+        count = Math.Clamp(count, 0, PlayerLimits.MostByte);
+        if (id <= 0 || ItemCount(id) == count) return;
+        if (count == 0)
+        {
+            Items.Remove(id);
+            _itemUses.Remove(id);
+        }
+        else
+        {
+            if (!Items.ContainsKey(id) && _fileUses.TryGetValue(id, out byte uses)) _itemUses[id] = uses;
+            Items[id] = count;
+        }
+        InventoryChanged();
+    }
+
+    public void SetGold(int gold)
+    {
+        gold = Math.Max(0, gold);
+        if (gold == Gold) return;
+        Gold = gold;
+        InventoryChanged();
+    }
+
+    public void SetActorLevel(int id, int level)
+    {
+        if (!Actors.TryGetValue(id, out var actor) || actor.Level == level) return;
+        actor.Level = level;
+        ActorsChanged();
+    }
+
+    public void SetActorName(int id, string? name)
+    {
+        if (!Actors.TryGetValue(id, out var actor) || actor.Name == name) return;
+        actor.Name = name;
+        ActorsChanged();
+    }
+
+    public void SetActorHp(int id, int bonus, int hp)
+    {
+        if (!Actors.TryGetValue(id, out var actor) || (actor.HpBonus, actor.Hp) == (bonus, hp)) return;
+        (actor.HpBonus, actor.Hp) = (bonus, hp);
+        ActorsChanged();
+    }
+
+    public void SetSkill(int actorId, int skill, bool learned)
+    {
+        if (!Actors.TryGetValue(actorId, out var actor) || actor.Skills.Contains((short)skill) == learned) return;
+        if (learned)
+        {
+            actor.Skills.Add((short)skill);
+            actor.Skills.Sort();
+        }
+        else actor.Skills.Remove((short)skill);
+        ActorsChanged();
+    }
+
+    public void MoveParty(int mapId, int x, int y, int mapWidth, int mapHeight)
+    {
+        (MapId, X, Y) = (mapId, x, y);
+        _locationDirty = _mapStateDropped = (MapId, X, Y) != _filePlace;
+        _panX = Math.Clamp(x - 9, 0, Math.Max(0, mapWidth - 20)) * 256;
+        _panY = Math.Clamp(y - 7, 0, Math.Max(0, mapHeight - 15)) * 256;
+    }
+}

@@ -1,0 +1,217 @@
+using System.Numerics;
+using System.Text;
+using Hexa.NET.ImGui;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal static partial class UI
+{
+    public static float NumberWidth => Em(7f);
+
+    public static float ShortNumberWidth => Em(4.5f);
+
+    private static uint _typeInto, _pressed;
+    private static double _pressedFrom;
+
+    public static float NumberFits(float width, long least, long most) =>
+        MathF.Max(width, MathF.Max(TextWidth(least.ToString()), TextWidth(most.ToString())) + ImGui.GetStyle().FramePadding.X * 2f);
+
+    public static bool NumberInput(string id, ref int value, string? note)
+    {
+        BeginNote(note);
+        bool typed = ImGui.InputInt(id, ref value, 0, 0);
+        EndNote(note);
+        return typed;
+    }
+
+    public static void BeginNote(string? note)
+    {
+        if (note != null) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Beyond);
+    }
+
+    public const int LongText = 1 << 16;
+
+    public static nuint Room(string label, string value, int more = 1024)
+    {
+        // ImGui takes the size of a box when it becomes active and must see the same size until it isn't any more.
+        var context = ImGui.GetCurrentContext();
+        return context.ActiveId != 0 && context.InputTextState.ID == context.ActiveId && ImGui.GetID(label) == context.ActiveId
+            ? (nuint)context.InputTextState.BufCapacity : (nuint)(Encoding.UTF8.GetByteCount(value) + more);
+    }
+
+    public static bool Input(string label, ref string value, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None, int more = 1024)
+    {
+        value ??= "";
+        return ImGui.InputText(label, ref value, Room(label, value, more), flags);
+    }
+
+    public static bool InputLines(string label, ref string value, Vector2 size, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None) =>
+        ImGui.InputTextMultiline(label, ref value, Room(label, value, LongText), size, flags);
+
+    public static float LinesTall(int lines) => ImGui.GetTextLineHeight() * lines + ImGui.GetStyle().FramePadding.Y * 2f;
+
+    public static bool SliderBox(string id, ref int value, int least, int most, float width)
+    {
+        ImGui.SetNextItemWidth(width - NumberWidth - InnerGap);
+        bool moved = ImGui.SliderInt(Id("##slide", id), ref value, least, most, "");
+        ImGui.SameLine(0, InnerGap);
+        ImGui.SetNextItemWidth(NumberWidth);
+        return ImGui.InputInt(id, ref value, 0, 0) || moved;
+    }
+
+    public static bool SliderInt(string label, ref int value, int min, int max, string format = "%d")
+    {
+        uint id = BeforeTyping(label);
+        int before = value;
+        bool changed = ImGui.SliderInt(label, ref value, min, max, format);
+        if (AfterSlider(id, before) is double back)
+        {
+            value = (int)back;
+            changed = true;
+        }
+        TypeMenu(id);
+        return changed;
+    }
+
+    private static uint BeforeTyping(string label)
+    {
+        uint id = ImGui.GetID(label);
+        if (_typeInto == id)
+        {
+            _typeInto = 0;
+            ImGui.SetKeyboardFocusHere();
+        }
+        return id;
+    }
+
+    private static double? AfterSlider(uint id, double before)
+    {
+        bool twice = ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
+        if (ImGui.IsItemActivated() && !twice)
+        {
+            _pressed = id;
+            _pressedFrom = before;
+        }
+        if (!twice || !ImGui.IsItemHovered()) return null;
+        _typeInto = id;
+        return _pressed == id ? _pressedFrom : before;
+    }
+
+    private static void TypeMenu(uint id)
+    {
+        if (!ImGui.BeginPopupContextItem()) return;
+        if (ImGui.MenuItem("Type in value")) _typeInto = id;
+        ImGui.EndPopup();
+    }
+
+    public static string FittingHint(params ReadOnlySpan<string> hints) =>
+        Fitting(ImGui.CalcItemWidth() - ImGui.GetStyle().FramePadding.X * 2f, hints);
+
+    public static bool FittedCombo(string id, string preview, ImGuiComboFlags flags = ImGuiComboFlags.None)
+    {
+        float padding = ImGui.GetStyle().FramePadding.X, room = ImGui.CalcItemWidth() - ImGui.GetFrameHeight() - padding;
+        string shown = ImGui.CalcTextSize(preview).X <= room ? preview : Fit(preview, room - padding);
+        if (ImGui.BeginCombo(id, shown, flags)) return true;
+        if (!ReferenceEquals(shown, preview) && ImGui.IsItemHovered()) WrappedTooltip(preview);
+        return false;
+    }
+
+    private const int RowsAboveCurrent = 4;
+
+    public static bool ComboRow(string label, bool current)
+    {
+        float top = ImGui.GetCursorPosY();
+        bool picked = ImGui.Selectable(label, current);
+        if (!current || !ImGui.IsWindowAppearing()) return picked;
+        ImGui.SetItemDefaultFocus();
+        ImGui.SetScrollY(MathF.Max(0f, top - ImGuiP.GetCurrentWindow().WindowPadding.Y - RowsAboveCurrent * ImGui.GetTextLineHeightWithSpacing()));
+        return picked;
+    }
+
+    public static bool Dropdown(string id, ref int value, string[] names, int first = 0)
+    {
+        int before = value, at = value - first;
+        if (!FittedCombo(id, at >= 0 && at < names.Length ? names[at] : value.ToString())) return false;
+        for (int i = 0; i < names.Length; i++)
+            if (ComboRow(names[i], i == at)) value = i + first;
+        ImGui.EndCombo();
+        return value != before;
+    }
+
+    public static bool Pick(string id, ref string key, string[] names, string[] keys, float width)
+    {
+        int at = Math.Max(0, Array.IndexOf(keys, key));
+        ImGui.SetNextItemWidth(width);
+        if (!Dropdown(id, ref at, names)) return false;
+        key = keys[at];
+        return true;
+    }
+
+    public static float ComboWidth(string[] names)
+    {
+        float widest = 0f;
+        foreach (string name in names) widest = MathF.Max(widest, TextWidth(name));
+        return widest + ImGui.GetStyle().FramePadding.X * 2f + ImGui.GetFrameHeight();
+    }
+
+    public static string Fitting(float room, params ReadOnlySpan<string> labels)
+    {
+        foreach (string label in labels)
+            if (TextWidth(label) <= room) return label;
+        return labels[^1];
+    }
+
+    public static bool PlayButton(string id, bool playing)
+    {
+        float side = ImGui.GetFrameHeight();
+        bool clicked = ImGui.Button(id, new Vector2(side, side));
+        Vector2 min = ImGui.GetItemRectMin(), middle = min + new Vector2(side * 0.5f);
+        uint color = ImGui.GetColorU32(ImGuiCol.Text);
+        float half = MathF.Round(side * 0.2f);
+        var dl = ImGui.GetWindowDrawList();
+        if (playing) dl.AddRectFilled(middle - new Vector2(half), middle + new Vector2(half), color);
+        else dl.AddTriangleFilled(middle + new Vector2(-half, -half * 1.2f), middle + new Vector2(-half, half * 1.2f), middle + new Vector2(half * 1.2f, 0f), color);
+        return clicked;
+    }
+
+    public static float ClearButtonSize => ImGui.GetFrameHeight();
+
+    // ImGui pins a label larger than the padded box to its top left, so the padding leaves the label just its own room to keep the glyph centred.
+    public static bool GlyphButton(string label, float size)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(0f, MathF.Max(0f, (size - ImGui.GetFontSize()) * 0.5f)));
+        bool clicked = ImGui.Button(label, new Vector2(size, size));
+        ImGui.PopStyleVar();
+        return clicked;
+    }
+
+    public static bool ClearButton(string clearId, string clearTooltip, ref string value)
+    {
+        ImGui.BeginDisabled(string.IsNullOrEmpty(value));
+        bool clicked = GlyphButton(clearId, ClearButtonSize);
+        if (clicked) value = "";
+        bool hovered = HelpHovered();
+        ImGui.EndDisabled();
+        if (hovered) ImGui.SetTooltip(clearTooltip);
+        return clicked;
+    }
+
+    public static float BrowseWidth => Glyphs.Width("Browse...", Glyph.Browse);
+
+    public static bool BrowseButton(string id, ref string folder, string? from = null)
+    {
+        if (!Glyphs.Button(Id("Browse...##", id), Glyph.Browse) || !NativeDialogs.PickFolder(folder.Length > 0 ? folder : from, out string picked)) return false;
+        folder = picked;
+        return true;
+    }
+
+    public static bool AskField(string id, string line, float width)
+    {
+        float inner = InnerGap;
+        ImGui.SetNextItemWidth(width - ButtonWidth("...") - inner);
+        Input(id, ref line, ImGuiInputTextFlags.ReadOnly);
+        bool ask = DoubleClicked();
+        ImGui.SameLine(0, inner);
+        return ImGui.Button("...") || ask;
+    }
+}

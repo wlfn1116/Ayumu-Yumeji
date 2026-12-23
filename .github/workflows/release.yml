@@ -45,7 +45,7 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
           $crt = Get-ChildItem "$vs/VC/Redist/MSVC" -Recurse -Filter vcruntime140.dll | Where-Object { $_.FullName -match '\\${{ matrix.cpu }}\\Microsoft\.VC\d+\.CRT\\' -and $_.FullName -notmatch 'onecore' } | Select-Object -First 1
           if (-not $crt) { throw 'The Visual C++ runtime was not found.' }
-          dotnet publish Ayumu_Yumeji/Ayumu_Yumeji.csproj -r win-${{ matrix.cpu }} ($env:PUBLISH -split ' ') "-p:VCRuntimeDir=$($crt.DirectoryName)" -o out
+          dotnet publish src/Ayumu_Yumeji/Ayumu_Yumeji.csproj -r win-${{ matrix.cpu }} ($env:PUBLISH -split ' ') "-p:VCRuntimeDir=$($crt.DirectoryName)" -o out
           7z a -t7z -mx=9 -ms=on -mqs=on "$env:NAME-Windows-${{ matrix.arch }}.7z" ./out/Ayumu_Yumeji.exe
 
       - uses: actions/upload-artifact@v6
@@ -110,7 +110,7 @@ jobs:
 
       - name: Publish
         run: |
-          dotnet publish Ayumu_Yumeji/Ayumu_Yumeji.csproj -r ${{ matrix.rid }} $PUBLISH -o out
+          dotnet publish src/Ayumu_Yumeji/Ayumu_Yumeji.csproj -r ${{ matrix.rid }} $PUBLISH -o out
           install -m 755 out/Ayumu_Yumeji package/Ayumu_Yumeji/
           tar -C package -czf "$NAME-Linux-${{ matrix.arch }}.tar.gz" Ayumu_Yumeji
 
@@ -146,9 +146,9 @@ jobs:
         run: |
           contents="package/Ayumu Yumeji.app/Contents"
           mkdir -p "$contents/Resources"
-          dotnet publish Ayumu_Yumeji/Ayumu_Yumeji.csproj -r ${{ matrix.rid }} $PUBLISH -p:IncludeNativeLibrariesForSelfExtract=false -o "$contents/MacOS"
-          cp macos/Info.plist "$contents/"
-          cp macos/icon.icns "$contents/Resources/"
+          dotnet publish src/Ayumu_Yumeji/Ayumu_Yumeji.csproj -r ${{ matrix.rid }} $PUBLISH -p:IncludeNativeLibrariesForSelfExtract=false -o "$contents/MacOS"
+          cp packaging/macos/Info.plist "$contents/"
+          cp packaging/macos/icon.icns "$contents/Resources/"
           rm resources/Licences/TimGM6mb*
           cp -R resources/Fonts resources/Licences "$contents/Resources/"
           plutil -insert CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$contents/Info.plist"

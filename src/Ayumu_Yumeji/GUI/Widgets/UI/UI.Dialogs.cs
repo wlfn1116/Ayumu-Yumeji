@@ -1,0 +1,141 @@
+using System.Numerics;
+using Hexa.NET.ImGui;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal static partial class UI
+{
+    public static Dictionary<string, (float W, float H)> DialogSizes { get; set; } = [];
+
+    public static bool BeginResizable(string title, string name, Vector2 first, Vector2 least, Dictionary<string, (float W, float H)>? sizes = null)
+    {
+        sizes ??= DialogSizes;
+        var size = PlaceResizable(name, first, least, sizes);
+        if (!ImGui.BeginPopupModal(title)) return false;
+        KeepSize(name, size, sizes);
+        return true;
+    }
+
+    public static bool BeginResizable(string title, string name, Vector2 first, Vector2 least, Dictionary<string, (float W, float H)> sizes, ref bool open)
+    {
+        var size = PlaceResizable(name, first, least, sizes);
+        if (!ImGui.BeginPopupModal(title, ref open)) return false;
+        KeepSize(name, size, sizes);
+        return true;
+    }
+
+    private static Vector2 PlaceResizable(string name, Vector2 first, Vector2 least, Dictionary<string, (float W, float H)> sizes)
+    {
+        var viewport = ImGui.GetMainViewport();
+        var most = Vector2.Max(viewport.WorkSize, least);
+        var size = Vector2.Clamp(sizes.TryGetValue(name, out var kept) ? new Vector2(kept.W, kept.H) : first, least, most);
+        ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize * 0.5f, ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
+        ImGui.SetNextWindowSize(size, ImGuiCond.Appearing);
+        ImGui.SetNextWindowSizeConstraints(least, most);
+        return size;
+    }
+
+    private static void KeepSize(string name, Vector2 size, Dictionary<string, (float W, float H)> sizes)
+    {
+        var now = ImGui.GetWindowSize();
+        if (now != size) sizes[name] = (now.X, now.Y);
+    }
+
+    private static readonly Dictionary<string, Vector2> Held = [];
+
+    public static bool BeginGrowing(string title, string name, out Vector2 grown)
+    {
+        grown = Vector2.Zero;
+        bool known = Held.TryGetValue(name, out var held);
+        if (!BeginResizable(title, name, Vector2.Zero, known ? DialogAround(held) : Vector2.Zero)) return false;
+        if (known) grown = Vector2.Max(Vector2.Zero, ImGui.GetContentRegionAvail() - held);
+        ImGui.BeginGroup();
+        return true;
+    }
+
+    public static void EndGrowing(string name, Vector2 grown)
+    {
+        ImGui.EndGroup();
+        Held[name] = ImGui.GetItemRectSize() - grown;
+    }
+
+    public static Vector2 DialogAround(Vector2 inside) => inside + ImGui.GetStyle().WindowPadding * 2f + new Vector2(0f, ImGui.GetFrameHeight());
+
+    private static readonly Dictionary<uint, int> DialogOpenedAt = [];
+
+    public static bool BeginDialog(string title)
+    {
+        var viewport = ImGui.GetMainViewport();
+        uint id = ImGui.GetID(title);
+        int frame = ImGui.GetFrameCount();
+        bool settling = DialogOpenedAt.TryGetValue(id, out int openedAt) && frame - openedAt <= 1;
+        ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize * 0.5f, settling ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
+        if (!ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            DialogOpenedAt.Remove(id);
+            return false;
+        }
+        if (ImGui.IsWindowAppearing()) DialogOpenedAt[id] = frame;
+        return true;
+    }
+
+    public static Vector2 DialogButton => new(Em(6f), 0f);
+
+    private const int MostListed = 12;
+
+    public static void DialogList(IReadOnlyList<string> names)
+    {
+        ImGui.Indent();
+        NameLines(names);
+        ImGui.Unindent();
+    }
+
+    public static void NameLines(IReadOnlyList<string> names)
+    {
+        for (int i = 0; i < Math.Min(names.Count, MostListed); i++) ImGui.TextUnformatted(names[i]);
+        if (names.Count > MostListed) ImGui.TextUnformatted($"and {names.Count - MostListed} more");
+    }
+
+    public static bool DialogOpen => !ImGuiP.GetTopMostAndVisiblePopupModal().IsNull;
+
+    public static bool AnyPopup => ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+
+    public static bool OpenAsked(string popup, ref bool asked)
+    {
+        if (!asked) return false;
+        asked = false;
+        ImGui.OpenPopup(popup);
+        return true;
+    }
+
+    public static bool CancelButton()
+    {
+        if (!ImGui.Button("Cancel", DialogButton) && !EscapePressed()) return false;
+        ImGui.CloseCurrentPopup();
+        return true;
+    }
+
+    public static bool DialogButtons(string accept = "OK", bool ready = true, bool accepted = false)
+    {
+        ImGui.Spacing();
+        ImGui.BeginDisabled(!ready);
+        accepted |= Theme.PrimaryButton(accept, DialogButton) | EnterInBox();
+        ImGui.EndDisabled();
+        accepted &= ready;
+        ImGui.SameLine();
+        CancelButton();
+        if (accepted) ImGui.CloseCurrentPopup();
+        return accepted;
+    }
+
+    public static bool DangerButtons(string accept)
+    {
+        ImGui.Spacing();
+        bool accepted = Theme.DangerButton(accept, DialogButton);
+        ImGui.SameLine();
+        CancelButton();
+        ImGui.SetItemDefaultFocus();
+        if (accepted) ImGui.CloseCurrentPopup();
+        return accepted;
+    }
+}

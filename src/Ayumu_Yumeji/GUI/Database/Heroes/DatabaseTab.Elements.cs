@@ -1,0 +1,43 @@
+using System.Numerics;
+using Hexa.NET.ImGui;
+using static Ayumu_Yumeji.GUI.UI;
+
+using Ayumu_Yumeji.Lcf;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed partial class DatabaseTab
+{
+    private static readonly string[] ElementTypes = LcfSchema.Choices("Attribute_Type");
+    private static readonly string[] ElementRates = ["a_rate", "b_rate", "c_rate", "d_rate", "e_rate"];
+
+    private void DrawElement(Game game, ChunkList record)
+    {
+        var element = _form.On(LcfSchema.Struct("Attribute"), record);
+        BeginPage(40f, 1f);
+
+        Panel([1f, 1f], [0f, 0f, 1f], 8f);
+        Box("Name", 0, 0);
+        element.TextBox("name");
+        EndBox();
+        Box("Attribute type", 1, 0);
+        element.Radios("type", ElementTypes);
+        EndBox();
+        Box("Damage multiplier", 0, 1, 2);
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(Em(0.75f), ImGui.GetStyle().CellPadding.Y));
+        if (ImGui.BeginTable("##rates", RecordFields.Ranks.Length, ImGuiTableFlags.SizingStretchSame))
+        {
+            for (int rank = 0; rank < RecordFields.Ranks.Length; rank++)
+            {
+                ImGui.TableNextColumn();
+                Labelled(RecordFields.Ranks[rank]);
+                UnitNumber(element, ElementRates[rank], -PlayerLimits.MostInt, PlayerLimits.MostInt, "%");
+            }
+            ImGui.EndTable();
+        }
+        ImGui.PopStyleVar();
+        EndBox();
+        UsesBox(game, 0, 2, 2);
+        EndPage();
+    }
+}

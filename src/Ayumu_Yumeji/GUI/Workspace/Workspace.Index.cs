@@ -1,0 +1,102 @@
+using Hexa.NET.ImGui;
+
+using Ayumu_Yumeji.Lcf;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed partial class Workspace
+{
+    private readonly Background<GameIndex> _indexer = new();
+
+    public bool IndexBuilding => _indexer.Running;
+
+    public GameIndex? FullIndex => IndexBuilding ? null : Index;
+
+    public string MapsUnread => IndexBuilding ? "The game's maps are still being read." : "The game's maps could not be read.";
+
+    private readonly Background<MapGraph> _grapher = new();
+    private (GameIndex Index, int Version)? _graphFor;
+    private object? _progressBy;
+    private readonly HashSet<int> _changedMaps = [];
+    private bool _readAll = true, _maniacLoops;
+
+    public void Frame(bool look)
+    {
+        Looking = look && Game != null;
+        if (Looking) FollowOutside(Game!);
+        Data.Frame();
+        if (!ImGui.GetIO().WantTextInput && Game?.Database.Refresh() == true) GameChanged();
+        if (Game is { Tree.Dirty: true } edited && !UI.Editing) WriteTree(edited);
+        if (_indexer.TryTake(out var index, out var error)) IndexBuilt(index, error);
+        else if (_indexer.Progress is var (done, total)) ShowProgress(_indexer, done, total, "Reading maps");
+        if (Game is not { } game || Index is not { } indexed) return;
+        if (!_indexer.Running && _maniacLoops != game.Runtime.ManiacLoops) Reindex([]);
+        MakeGraph(game, indexed);
+    }
+
+    private void MakeGraph(Game game, GameIndex index)
+    {
+        int version = GameVersion;
+        if (_graphFor is not { } making || !ReferenceEquals(making.Index, index) || making.Version != version)
+        {
+            var snapshot = GameSnapshot.Take(game);
+            (_graphFor, making, GraphFailed) = ((index, version), (index, version), false);
+            _grapher.Start((cancel, _) => MapGraph.Build(snapshot, index, cancel));
+        }
+        if (!_grapher.TryTake(out var graph, out var error)) return;
+        if (graph != null) (Graph, GraphIndex) = (graph, making.Index);
+        else
+        {
+            GraphFailed = true;
+            Log.LogError("Could not make the map graph: " + error);
+        }
+    }
+
+    public WorkProgress? Progress { get; private set; }
+
+    public void ShowProgress(object by, int done, int total, string label) => (_progressBy, Progress) = (by, new WorkProgress(done, total, label));
+
+    public void EndProgress(object by)
+    {
+        if (ReferenceEquals(_progressBy, by)) (_progressBy, Progress) = (null, null);
+    }
+
+    public void Reindex()
+    {
+        _readAll = true;
+        if (Game is { } game) BuildIndex(GameSnapshot.Take(game));
+    }
+
+    public void Reindex(IEnumerable<int> maps)
+    {
+        _changedMaps.UnionWith(maps);
+        if (Game is { } game) BuildIndex(GameSnapshot.Take(game));
+    }
+
+    private void BuildIndex(GameSnapshot snapshot)
+    {
+        var before = _readAll ? null : Index;
+        int[] changed = [.. _changedMaps];
+        _maniacLoops = snapshot.ManiacLoops;
+        _indexer.Start((cancel, progress) => GameIndex.Update(snapshot, before, changed, progress, cancel));
+    }
+
+    private void IndexBuilt(GameIndex? index, Exception? error)
+    {
+        EndProgress(_indexer);
+        if (error != null)
+        {
+            GameChanged();
+            Log.LogError("Could not read the maps: " + error);
+            return;
+        }
+        if (index == null || Game == null) return;
+        (_readAll, Index) = (false, index);
+        _changedMaps.Clear();
+        GameChanged();
+        Log.Log($"Read {Words.Counted(index.MapCount, "map")}: {Words.Counted(index.EventCount, "event")}, {Words.Counted(index.CommandCount, "command")}.");
+        if (index.Failed.Count > 0)
+            Log.LogWarning($"{index.Failed.Count} maps could not be read: {string.Join(", ", index.Failed.Take(8).Select(f => f.ToString("0000")))}" +
+                           (index.Failed.Count > 8 ? "..." : ""));
+    }
+}

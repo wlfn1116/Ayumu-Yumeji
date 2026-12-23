@@ -1,4 +1,4 @@
-# Ayumu Yumeji
+# <img src="docs/icon.png" width="40" height="40" align="absmiddle" alt=""> Ayumu Yumeji
 
 An alternate editor for RPG Maker 2000 and 2003 games with various extra adjustments and QoL features mainly focused on making the creation of Yume Nikki fangames and other similar games more pleasant. It runs on Windows, Linux and macOS.
 
@@ -61,7 +61,7 @@ What else it does:
 
 - A patch holds only the files that differ from the game's, so it can also be pasted over the game and played without Ayumu Yumeji
 - The tab lists everything your own patch changes so far, with the old and new values, and can compare each change with the original game
-- Each contributor can have their own range of switches and variables, which merges keep to, and the tab warns you when you use numbers outside yours
+- Everyone can have their own range of switches and variables, which merges keep to, and the tab warns you when you use numbers outside yours
 - Patches made in other ways and whole copies of the game can be merged too, so not everyone has to use Ayumu Yumeji; with the original game picked as the Base game, the tab can tell which side changed what
 - If the game already uses the number of a new map, switch, variable, item, actor or common event, the new one gets a free number and everything in the patch that uses it is changed to match
 - Compares both versions of a map, with added events in green, removed ones in red, moved ones joined to where they were, changed tiles outlined, and each event's pages and commands side by side
@@ -76,7 +76,7 @@ What else it does:
 - Maps can also be imported from another copy of the game as new maps, with the files they need
 - The files a merge replaces are kept as backups
 
-<img src="docs/collaboration-mode.png" width="49%" alt="Collaboration mode turned on for Yume 2kki, with the changes saved so far and the number ranges of three contributors"> <img src="docs/collaboration-merge.png" width="49%" alt="The changes in another contributor's patch for Yume 2kki, with two maps that both sides changed">
+<img src="docs/collaboration-mode.png" width="49%" alt="Collaboration mode turned on for Yume 2kki, with the changes saved so far and the number ranges of three people"> <img src="docs/collaboration-merge.png" width="49%" alt="The changes in someone else's patch for Yume 2kki, with two maps that both sides changed">
 
 ![Both versions of the Nexus in Yume 2kki compared before a merge, with added, removed, moved and changed events marked on the map and one event's commands side by side](docs/collaboration-nexus.png)
 

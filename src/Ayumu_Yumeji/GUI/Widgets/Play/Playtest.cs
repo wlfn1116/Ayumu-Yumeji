@@ -1,0 +1,207 @@
+using Hexa.NET.ImGui;
+using static Ayumu_Yumeji.GUI.UI;
+
+using Ayumu_Yumeji.Lcf;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed partial class Playtest
+{
+    public const string Normal = "normal", NewGame = "new", LoadSave = "load", ChangedSave = "changed";
+    private static readonly string[] ModeKeys = [Normal, NewGame, LoadSave, ChangedSave];
+    private static readonly string[] ModeNames = ["Normal", "New game", "Load savegame", "Load savegame with changes"];
+
+    private const string NeedsPlayer = $"Needs EasyRPG Player. {GetPlayer}";
+    private const string NotForSave = "A loaded save keeps its own position and party.";
+    private const string StartTick = "Replace party starting position", PartyTick = "Replace initial party";
+    private const uint StartField = 1;
+
+    private static (string Folder, string Chosen, bool Has, long At) _player = ("", "", false, 0);
+
+    private readonly PlacePicker _place = new();
+    private (int Map, int X, int Y, int Version, int Translation) _lineOf = (-1, 0, 0, -1, -1);
+    private string _line = "";
+    private readonly List<int> _slots = [];
+    private (int Slot, string Text) _save = (0, "");
+
+    private static float TickColumn => MathF.Max(OptionRow.ControlWidth(StartTick, null), OptionRow.ControlWidth(PartyTick, null));
+
+    private static float MemberWidth => Em(8f);
+
+    private static bool HasPlayer(Workspace work, Game game)
+    {
+        long now = Environment.TickCount64;
+        if (_player.Folder != game.Folder || _player.Chosen != work.Settings.EasyRpgPlayer || now - _player.At > 1000)
+            _player = (game.Folder, work.Settings.EasyRpgPlayer, Player(work, game) != null, now);
+        return _player.Has;
+    }
+
+    public static void Forget(Config.AppSettings s)
+    {
+        (s.PlayStart, s.PlayStartMap, s.PlayStartX, s.PlayStartY, s.PlayParty) = (false, 0, 0, 0, false);
+        s.PlaySwitchesOn = s.PlaySwitchesOff = s.PlayVariables = "";
+        s.PlayPartyActors.Clear();
+        s.PlayPartyKits.Clear();
+    }
+
+    public void Rows(Workspace work, Game game, bool wraps)
+    {
+        var s = work.Settings;
+        bool easy = HasPlayer(work, game);
+
+        FactName("Playtest", framed: true);
+        var screen = new OptionRow(OptionGap, wraps);
+        screen.Checkbox("Fullscreen", ref s.PlayFullscreen);
+        screen.Checkbox("Display title screen", ref s.PlayTitle);
+        Tip("When off, the title screen shows its menu without the title picture.");
+
+        BeginRow("Play mode", easy);
+        DrawMode(s, easy);
+        DrawSlot(work, game);
+        EndRow(easy ? null : NeedsPlayer);
+
+        BeginRow("Options", easy);
+        DrawOptions(s, easy, wraps);
+        EndRow(easy ? null : NeedsPlayer);
+
+        if (s.Experiment("changed_save")) DrawChanges(s, easy);
+
+        bool starts = easy && s.PlayMode != LoadSave, joins = starts && s.PlayMode != ChangedSave;
+        string unmet = easy ? NotForSave : NeedsPlayer;
+        BeginRow("", starts);
+        DrawStart(work, game);
+        EndRow(starts ? null : unmet);
+        if (_place.Took(StartField, out int map, out int x, out int y)) (s.PlayStartMap, s.PlayStartX, s.PlayStartY) = (map, x, y);
+
+        BeginRow("", joins);
+        DrawParty(work, game);
+        EndRow(joins ? null : unmet);
+        if (!joins) WrappedText(Gray, unmet);
+    }
+
+    private static void BeginRow(string name, bool ready)
+    {
+        FactName(name, framed: true);
+        ImGui.BeginGroup();
+        ImGui.BeginDisabled(!ready);
+    }
+
+    private static void EndRow(string? tip)
+    {
+        ImGui.EndDisabled();
+        ImGui.EndGroup();
+        if (tip != null) Tip(tip, disabled: true);
+    }
+
+    private static void DrawMode(Config.AppSettings s, bool easy)
+    {
+        bool changes = s.Experiment("changed_save");
+        int mode = Math.Max(0, Array.IndexOf(ModeKeys, s.PlayMode));
+        ImGui.SetNextItemWidth(changes ? ComboWidth(ModeNames) : Em(11f));
+        if (ImGui.BeginCombo("##play_mode", ModeNames[mode]))
+        {
+            for (int i = 0; i < ModeNames.Length; i++)
+                if ((ModeKeys[i] != ChangedSave || changes) && ComboRow(ModeNames[i], i == mode)) s.PlayMode = ModeKeys[i];
+            ImGui.EndCombo();
+        }
+        if (easy)
+            Tip("Normal starts at the title screen.\nNew game starts a new game at once.\nLoad savegame loads the save picked beside it.\n" +
+                "Load savegame with changes loads a copy of that save with the changes below. The copy is kept outside the game folder.");
+    }
+
+    private void DrawSlot(Workspace work, Game game)
+    {
+        var s = work.Settings;
+        ImGui.SameLine(0, OptionGap);
+        ImGui.BeginDisabled(s.PlayMode is not (LoadSave or ChangedSave));
+        InlineLabel("Save game", InnerGap);
+        ImGui.SetNextItemWidth(Em(5f));
+        if (_save.Slot != s.PlaySave) _save = (s.PlaySave, s.PlaySave.ToString("00"));
+        if (ImGui.BeginCombo("##play_save", _save.Text))
+        {
+            if (ImGui.IsWindowAppearing())
+            {
+                _slots.Clear();
+                _slots.AddRange(Game.SaveFiles(work.SaveFolder(game)).Select(save => save.Slot));
+            }
+            if (_slots.Count == 0) ColoredText(Gray, "No saves");
+            foreach (int slot in _slots)
+                if (ComboRow(slot.ToString("00"), slot == s.PlaySave)) s.PlaySave = slot;
+            ImGui.EndCombo();
+        }
+        ImGui.EndDisabled();
+    }
+
+    private static void DrawOptions(Config.AppSettings s, bool easy, bool wraps)
+    {
+        var options = new OptionRow(OptionGap, wraps);
+        options.Checkbox("Disable music", ref s.PlayNoMusic);
+        options.Checkbox("Disable sound effects", ref s.PlayNoSound);
+        options.Checkbox("Disable RTP", ref s.PlayNoRtp);
+        if (easy) Tip("Plays without the pictures and sounds of the Runtime Package.");
+        options.Checkbox("Disable encounters", ref s.PlayNoEncounters);
+        if (easy) Tip("Random battles never start. The game runs from a copy kept outside the game folder.");
+    }
+
+    private static void DrawChanges(Config.AppSettings s, bool easy)
+    {
+        BeginRow("Changes", easy && s.PlayMode == ChangedSave);
+        ChangeBox("Switches on", "##play_switches_on", "12, 40-45", ref s.PlaySwitchesOn);
+        ImGui.SameLine(0, OptionGap);
+        ChangeBox("off", "##play_switches_off", "", ref s.PlaySwitchesOff);
+        ImGui.SameLine(0, OptionGap);
+        ChangeBox("Variables", "##play_variables", "3=10, 7=2", ref s.PlayVariables);
+        EndRow("Switches to turn on and off, as numbers or ranges like 40-45, and variables to set, as pairs like 3=10.");
+    }
+
+    private static void ChangeBox(string label, string id, string hint, ref string value)
+    {
+        InlineLabel(label, InnerGap);
+        ImGui.SetNextItemWidth(Em(8f));
+        InputHint(id, hint, ref value);
+    }
+
+    private void DrawStart(Workspace work, Game game)
+    {
+        var s = work.Settings;
+        float inner = InnerGap;
+        if (Replace(StartTick, ref s.PlayStart, inner) && s.PlayStart &&
+            !(game.Tree.Maps.TryGetValue(s.PlayStartMap, out var set) && set.IsMap))
+            (s.PlayStartMap, s.PlayStartX, s.PlayStartY) = game.Tree.StartOf(0);
+        var start = s.PlayStart ? (s.PlayStartMap, s.PlayStartX, s.PlayStartY) : game.Tree.StartOf(0);
+        var of = (start.Item1, start.Item2, start.Item3, work.GameVersion, work.TranslationVersion);
+        if (of != _lineOf) (_lineOf, _line) = (of, work.Text?.Place(start.Item1, start.Item2, start.Item3) ?? "");
+        ImGui.BeginDisabled(!s.PlayStart);
+        const string pick = "...##play_start_pick";
+        ImGui.SetNextItemWidth(MemberWidth * ActorIds.Length + inner * (ActorIds.Length - 2) - ButtonWidth(pick));
+        Input("##play_start", ref _line, ImGuiInputTextFlags.ReadOnly);
+        bool ask = DoubleClicked();
+        ImGui.SameLine(0, inner);
+        ask |= ImGui.Button(pick);
+        if (ask) _place.Ask(StartField, "Party starting position", s.PlayStartMap, s.PlayStartX, s.PlayStartY);
+        ImGui.EndDisabled();
+    }
+
+    private void DrawParty(Workspace work, Game game)
+    {
+        var s = work.Settings;
+        float inner = InnerGap;
+        if (Replace(PartyTick, ref s.PlayParty, inner) && s.PlayParty && s.PlayPartyActors.Count == 0)
+            s.PlayPartyActors.AddRange(InitialParty(game));
+        ImGui.BeginDisabled(!s.PlayParty);
+        DrawMembers(work, s.PlayParty ? s.PlayPartyActors : InitialParty(game), inner);
+        ImGui.EndDisabled();
+        if (s.PlayParty) DrawKits(work, game, s.PlayPartyActors, inner);
+    }
+
+    private static bool Replace(string label, ref bool value, float inner)
+    {
+        bool changed = ImGui.Checkbox(label, ref value);
+        ImGui.SameLine(0, inner + TickColumn - OptionRow.ControlWidth(label, null));
+        return changed;
+    }
+
+    public void Dialogs(Workspace work, Game game) => _place.Draw(game, work);
+
+    public void Release() => _place.Release();
+}

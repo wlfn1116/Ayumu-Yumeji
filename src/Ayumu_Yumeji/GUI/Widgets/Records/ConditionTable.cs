@@ -1,0 +1,187 @@
+using Hexa.NET.ImGui;
+using static Ayumu_Yumeji.GUI.UI;
+
+using Ayumu_Yumeji.Lcf;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal readonly record struct ConditionLine(NeedKind Kind, int Id, string Type, string Number, string Name, bool Opens);
+
+internal sealed class ConditionTable(string id)
+{
+    private const int ValueColumn = 3;
+
+    private static readonly string[] Types = ["Switch", "Variable", "Item", "Actor", "Timer"];
+
+    private string _filter = "";
+    private object? _listedOf;
+    private (bool All, string Filter, PageOverlay? Pages) _shown;
+    private readonly List<ConditionLine> _list = [], _rows = [], _boxes = [];
+    private int _most = 1, _ticked;
+
+    public static ConditionLine Line(Workspace work, Database db, NeedKind kind, int id) => ConditionValue.Section(kind) is { } section
+        ? new(kind, id, Types[(int)kind], id.ToString("0000"), work.Records(section).Name(id), db.Table(section).ContainsKey(id))
+        : new(kind, id, Types[(int)kind], id.ToString(), "Seconds left", false);
+
+    public static void Controls(Workspace work, HashSet<(NeedKind Kind, int Id)> listed, string resetHelp)
+    {
+        var settings = work.Settings;
+        var style = ImGui.GetStyle();
+        var pages = work.Pages;
+        float right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        var save = work.Save;
+        bool fromSave = settings.PagesFromSave && save != null;
+        float inner = style.ItemInnerSpacing.X, resets = ButtonWidth("Reset") + inner + ButtonWidth("Reset all") + inner + ButtonWidth("Write");
+        bool oneLine = OptionRow.ControlWidth("From the open save", null) + style.ItemSpacing.X + resets <= right - ImGui.GetCursorPosX();
+        ImGui.BeginDisabled(save == null);
+        if (ImGui.Checkbox("From the open save", ref fromSave)) settings.PagesFromSave = fromSave;
+        Tip("When this is on, the values start as in the open save. Otherwise they start as in a new game. Your changes go on top either way.", disabled: true);
+        ImGui.EndDisabled();
+        if (oneLine) ImGui.SameLine(0, 0);
+        ImGui.SetCursorPosX(right - resets);
+        ImGui.BeginDisabled(!listed.Any(fact => pages.Value(fact.Kind, fact.Id) != pages.Beneath(fact.Kind, fact.Id)));
+        if (ImGui.Button("Reset")) work.Pages = PageOverlay.From(pages.Under, pages.Facts.Where(fact => !listed.Contains((fact.Kind, fact.Id))));
+        Tip(resetHelp, disabled: true);
+        ImGui.EndDisabled();
+        ImGui.SameLine(0, inner);
+        ImGui.BeginDisabled(!pages.Changed);
+        if (ImGui.Button("Reset all")) work.Pages = new PageOverlay(pages.Under);
+        Tip("Undoes every change on every map of this game, right-clicks on event pages included.", disabled: true);
+        ImGui.EndDisabled();
+        ImGui.SameLine(0, inner);
+        ImGui.BeginDisabled(save == null || work.ReadOnly || !pages.Changed);
+        if (ImGui.Button("Write") && save != null) Write(work, save);
+        Tip(save == null ? "Writes your changes into the open save. Open a save on the Save tab first."
+            : work.ReadOnly ? "The game is open read-only."
+            : "Writes your changes into the open save, so they stop being changes here. Save it on the Save tab to keep them.", disabled: true);
+        ImGui.EndDisabled();
+    }
+
+    private static void Write(Workspace work, SaveFile save)
+    {
+        var pages = work.Pages;
+        int written = 0, left = 0;
+        foreach (var (kind, id, value) in pages.Facts.Where(fact => fact.Value != pages.Beneath(fact.Kind, fact.Id)).ToList())
+            switch (kind)
+            {
+                case NeedKind.Switch: save.SetSwitch(id, value != 0); written++; break;
+                case NeedKind.Variable: save.SetVariable(id, value); written++; break;
+                case NeedKind.Item: save.SetItem(id, value == 0 ? 0 : Math.Max(1, save.ItemCount(id))); written++; break;
+                case NeedKind.Actor when save.SetInParty(id, value != 0): written++; break;
+                default: left++; break;
+            }
+        work.SaveChanged();
+        var now = work.Pages;
+        work.Pages = PageOverlay.From(now.Under, now.Facts.Where(fact => fact.Value != now.Beneath(fact.Kind, fact.Id)));
+        work.Log.Log($"Wrote {Words.Counted(written, "change")} into {save.File.Name}; save it on the Save tab to keep them." +
+                     (left > 0 ? $" {Words.Counted(left, "change")} couldn't be written (timers, or a party that's already full), so they stay here." : ""));
+    }
+
+    public void FilterRow(Workspace work, ref bool all, string allHelp)
+    {
+        var style = ImGui.GetStyle();
+        float width = OptionRow.ControlWidth("Tick all", null) + OptionRow.ControlWidth("Show all", null) + style.ItemSpacing.X * 2f;
+        ImGui.SetNextItemWidth(-(ClearButtonSize + style.ItemInnerSpacing.X + width));
+        InputHint("##condition_filter", FittingHint("Filter by name or number", "Filter"), ref _filter);
+        ImGui.SameLine(0, style.ItemInnerSpacing.X);
+        ClearButton("×##clear_condition_filter", "Clear the filter", ref _filter);
+        ImGui.SameLine();
+        TickAll(work);
+        ImGui.SameLine();
+        ImGui.Checkbox("Show all", ref all);
+        Tip(allHelp);
+    }
+
+    private void TickAll(Workspace work)
+    {
+        bool on = _boxes.Count > 0 && _ticked == _boxes.Count;
+        ImGui.BeginDisabled(_boxes.Count == 0);
+        ImGui.PushItemFlag((ImGuiItemFlags)ImGuiItemFlagsPrivate.MixedValue, _ticked > 0 && !on);
+        if (ImGui.Checkbox("Tick all", ref on)) work.Pages = work.Pages.With(_boxes.Select(row => (row.Kind, row.Id, on ? 1 : 0)));
+        ImGui.PopItemFlag();
+        Tip("Ticks or unticks every switch, item, and actor in the list. Variables and timers keep their values.", disabled: true);
+        ImGui.EndDisabled();
+    }
+
+    public bool List(Workspace work, Database db, IEnumerable<(NeedKind Kind, int Id)> own, bool all, object of)
+    {
+        bool rebuilt = !Equals(_listedOf, (of, all));
+        if (rebuilt)
+        {
+            _listedOf = (of, all);
+            var facts = new SortedSet<(NeedKind Kind, int Id)>(own);
+            if (all)
+            {
+                for (int id = 1; id <= db.SwitchCount; id++) facts.Add((NeedKind.Switch, id));
+                for (int id = 1; id <= db.VariableCount; id++) facts.Add((NeedKind.Variable, id));
+                foreach (int id in db.Items.Keys) facts.Add((NeedKind.Item, id));
+                foreach (int id in db.Actors.Keys) facts.Add((NeedKind.Actor, id));
+                for (int id = 1; id <= (db.Is2003 ? 2 : 1); id++) facts.Add((NeedKind.Other, id));
+                foreach (var (kind, id, _) in work.Pages.Facts) facts.Add((kind, id));
+            }
+            _list.Clear();
+            foreach (var (kind, id) in facts) _list.Add(Line(work, db, kind, id));
+            _most = facts.Count == 0 ? 1 : facts.Max(fact => fact.Id);
+        }
+        string filter = _filter.Trim();
+        var pages = work.Pages;
+        if (!rebuilt && (all, filter, pages) == _shown) return false;
+        _shown = (all, filter, pages);
+        _rows.Clear();
+        foreach (var row in _list)
+            if (ListFilter.Matches(filter, row.Name, row.Number, row.Type)) _rows.Add(row);
+        _boxes.Clear();
+        _boxes.AddRange(_rows.Where(row => !ConditionValue.IsNumber(row.Kind)));
+        _ticked = _boxes.Count(row => pages.Value(row.Kind, row.Id) != 0);
+        return true;
+    }
+
+    public void Draw(Workspace work, bool fresh)
+    {
+        var pages = work.Pages;
+        if (!ImGui.BeginTable(NumberedTable("##" + id, _most), 4, Grid | ImGuiTableFlags.ScrollY)) return;
+        ImGui.TableSetupScrollFreeze(0, 1);
+        TextColumn("Type", Types.Max(TextWidth));
+        NumberColumn(_most);
+        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
+        ControlColumn("Value", NumberWidth);
+        HeadersRow(id, _rows, fresh, column => Order(column, pages));
+        foreach (int i in VisibleRows(_rows.Count))
+        {
+            var row = _rows[i];
+            ImGui.PushID((int)row.Kind);
+            ImGui.PushID(row.Id);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            if (row.Opens && ConditionValue.Section(row.Kind) is { } section)
+            {
+                RowSelectable("##row", framed: true, overlap: true);
+                if (RowDoubleClicked() && ImGui.TableGetHoveredColumn() != ValueColumn || EnterOnItem())
+                    work.OpenRecord(section, row.Id);
+                ImGui.SameLine(0, 0);
+            }
+            else ImGui.AlignTextToFramePadding();
+            TextFitted(row.Type);
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            TextFitted(row.Number);
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            TextFitted(row.Name);
+            ImGui.TableNextColumn();
+            ConditionValue.Draw(work, row.Kind, row.Id);
+            ImGui.PopID();
+            ImGui.PopID();
+        }
+        EndGrid();
+    }
+
+    private static Comparison<ConditionLine>? Order(string column, PageOverlay pages) => column switch
+    {
+        "Type" => (a, b) => a.Kind.CompareTo(b.Kind),
+        "No." => (a, b) => a.Id.CompareTo(b.Id),
+        "Name" => (a, b) => Natural.Compare(a.Name, b.Name),
+        "Value" => (a, b) => pages.Value(a.Kind, a.Id).CompareTo(pages.Value(b.Kind, b.Id)),
+        _ => null,
+    };
+}

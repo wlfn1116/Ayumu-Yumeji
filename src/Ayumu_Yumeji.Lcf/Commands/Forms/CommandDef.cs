@@ -1,0 +1,63 @@
+namespace Ayumu_Yumeji.Lcf;
+
+public sealed record CommandDef(int Code, string TextLabel, string TextFolder, bool Lines, ParamDef[] Params)
+{
+    public bool HasText { get; init; }
+    public int TextIndex { get; init; } = -1;
+    public int TextAfter { get; init; }
+    public Condition[][] TextWhen { get; init; } = [];
+
+    internal ParamDef[] Naming { get; } = Array.FindAll(Params, param => !param.Plain && !param.Ends && param.Kind is
+        ParamKind.Switch or ParamKind.Variable or ParamKind.StringVariable or ParamKind.Item or ParamKind.Actor or ParamKind.Skill or ParamKind.State or ParamKind.CommonEvent);
+
+    public bool Covered(ParamDef param, IReadOnlyList<int> args) =>
+        Array.Exists(Params, other => !other.Maniac && other.Used(args) && other.Index <= param.Index && param.Index < other.Index + other.Span);
+
+    public bool ManiacOnly(ParamDef param, IReadOnlyList<int> args) =>
+        param.Maniac && (param.Nibble > 0 || param.Mask != 0 || !Covered(param, args)) && param.ManiacHeld(args);
+
+    public bool HoldsManiac(IReadOnlyList<int> args) =>
+        Array.Exists(Params, param => param.Used(args) &&
+            (ManiacOnly(param, args)
+             || param.Kind == ParamKind.Choice && param.ChoiceManiac.ElementAtOrDefault(param.Read(args) - param.First)));
+
+    public bool TextAdded => TextLabel.Length == 0 && TextFolder.Length == 0 && !Lines;
+
+    public bool TextUsed(IReadOnlyList<int> args) => HasText && (TextWhen.Length == 0 || TextWhen.Any(when => CommandForms.Holds(when, args)));
+
+    public string FolderFor(IReadOnlyList<int> args) => Code == Cmd.AddMoveRoute ? CommandForms.RouteFolder(args) ?? TextFolder : TextFolder;
+
+    public bool HasPieces => Array.Exists(Params, param => param.Kind == ParamKind.Part);
+
+    public IEnumerable<ParamDef> Pieces(IReadOnlyList<int> args) => Params.Where(param => param.Kind == ParamKind.Part && param.Used(args));
+
+    public string[] PieceTexts(string text, IReadOnlyList<int> args) =>
+        TextPieces.Cut(text, [.. Pieces(args).Select(param => param.Reference >= 0 && param.Reference < args.Count ? args[param.Reference] : 0)]);
+
+    public int Count(IReadOnlyList<int> args)
+    {
+        int count = TextIndex + 1;
+        foreach (var param in Params)
+            if (param.Used(args)) count = Math.Max(count, param.At(args) + param.Length(args));
+        return count;
+    }
+
+    public int Absent(IReadOnlyList<int> args, int index)
+    {
+        foreach (var (code, echo, source) in CommandForms.Echoes)
+            if (code == Code && echo == index) return source < args.Count ? args[source] : 0;
+        return Array.Find(Params, param => param.Index == index && param.Absent != 0)?.Absent ?? 0;
+    }
+
+    public IEnumerable<int> Echoing(int source) =>
+        CommandForms.Echoes.Where(echo => echo.Code == Code && echo.Source == source).Select(echo => echo.Index);
+
+    public int Kept(IReadOnlyList<int> args, int original)
+    {
+        int end = Params.Select(param => param.Index + param.Span).Append(TextIndex + 1).Max();
+        if (args.Count > end || original >= args.Count) return args.Count;
+        for (int index = original; index < args.Count; index++)
+            if (args[index] != Absent(args, index)) return args.Count;
+        return original;
+    }
+}

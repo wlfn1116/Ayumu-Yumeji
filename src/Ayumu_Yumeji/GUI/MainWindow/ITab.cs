@@ -1,0 +1,14 @@
+namespace Ayumu_Yumeji.GUI;
+
+internal interface ITab
+{
+    string Title { get; }
+    void Draw();
+    void Frame() { }
+    bool Available => true;
+    int Unsaved => 0;
+    IEnumerable<string> UnsavedFiles => [];
+    void SaveAll() { }
+    void Discard() { }
+    void Dispose() { }
+}

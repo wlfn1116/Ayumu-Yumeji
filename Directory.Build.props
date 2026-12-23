@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <InformationalVersion Condition="'$(InformationalVersion)' == '' And '$(SourceRevisionId)' != ''">latest</InformationalVersion>
     <InformationalVersion Condition="'$(InformationalVersion)' == ''">dev</InformationalVersion>
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>

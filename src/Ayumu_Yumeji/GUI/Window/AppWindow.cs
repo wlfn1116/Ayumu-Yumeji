@@ -1,0 +1,182 @@
+using System.Runtime.InteropServices;
+using Hexa.NET.ImGui;
+using Hexa.NET.ImGui.Backends.OpenGL3;
+using Hexa.NET.ImGui.Backends.SDL3;
+using Hexa.NET.OpenGL;
+using Hexa.NET.SDL3;
+using SDLWindow = Hexa.NET.ImGui.Backends.SDL3.SDLWindow;
+using SDLWindowPtr = Hexa.NET.SDL3.SDLWindowPtr;
+
+using Ayumu_Yumeji.Core;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
+{
+    private const float MostStartScale = 1.5f;
+
+    private SDLGLContext _context;
+    private ImGuiContextPtr _gui;
+    private DrawDataRenderer? _renderer;
+    private bool _sdlBackend, _openGLBackend, _rounded;
+    private float _scale;
+
+    public SDLWindowPtr Handle { get; private set; }
+    public uint Id { get; private set; }
+    public GL Gl { get; private set; } = null!;
+
+    private SDLWindowFlags Flags => (SDLWindowFlags)SDL.GetWindowFlags(Handle);
+
+    public bool Minimized => (Flags & SDLWindowFlags.Minimized) != 0;
+
+    public void Restore()
+    {
+        if (Minimized) SDL.RestoreWindow(Handle);
+    }
+
+    public string? Open(int width, int height)
+    {
+        SDL.SetHint(SDL.SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+        if (!SDL.Init((uint)(SDLInitFlags.Events | SDLInitFlags.Video))) return "Could not initialize SDL: " + SDL.GetErrorS();
+        float primary = SDL.GetDisplayContentScale(SDL.GetPrimaryDisplay());
+        float scale = Platform.SizesOpenWindow || primary <= 0f ? 1f : MathF.Min(primary, MostStartScale);
+
+        _gui = ImGui.CreateContext();
+        ImGui.SetCurrentContext(_gui);
+        var io = ImGui.GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+        io.IniFilename = null;
+        Fonts.Setup(io, log);
+
+        using (var format = WindowPixelFormat.Find())
+            if (!Create(scale, format.Source, width, height) && (format.Source == 0 || !Create(scale, 0, width, height)))
+                return "Could not open the window: " + SDL.GetErrorS();
+        Id = SDL.GetWindowID(Handle);
+        AppIcon.Apply(Handle);
+        Platform.AfterStart();
+
+        float shown = DisplayScale();
+        if (Platform.SizesOpenWindow && width <= 0 && shown > 1f) Resize(MathF.Min(shown, MostStartScale));
+        Style(shown, rounded: false);
+        return StartDrawing();
+    }
+
+    private bool Create(float scale, nint source, int width, int height)
+    {
+        Platform.BeforeWindow();
+        uint props = SDL.CreateProperties();
+        SDL.SetStringProperty(props, SDL.SDL_PROP_WINDOW_CREATE_TITLE_STRING, AppInfo.Name);
+        SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width > 0 ? width : (int)(1320 * scale));
+        SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height > 0 ? height : (int)(880 * scale));
+        SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
+                              (long)(SDLWindowFlags.Resizable | SDLWindowFlags.Opengl | SDLWindowFlags.HighPixelDensity));
+        if (source != 0) SDL.SetPointerProperty(props, SDL.SDL_PROP_WINDOW_CREATE_WIN32_PIXEL_FORMAT_HWND_POINTER, (void*)source);
+        Handle = SDL.CreateWindowWithProperties(props);
+        SDL.DestroyProperties(props);
+        if (Handle.Handle == null) return false;
+        _context = SDL.GLCreateContext(Handle);
+        if (_context.Handle != 0) return true;
+        SDL.DestroyWindow(Handle);
+        Handle = default;
+        return false;
+    }
+
+    private string? StartDrawing()
+    {
+        // Some drivers busy-wait on vsync. DisplayVBlank paces the frames instead.
+        SDL.GLSetSwapInterval(0);
+
+        ImGuiImplSDL3.SetCurrentContext(_gui);
+        _sdlBackend = ImGuiImplSDL3.InitForOpenGL((SDLWindow*)Handle.Handle, (void*)_context.Handle);
+        if (!_sdlBackend) return "Could not initialize the ImGui SDL3 backend.";
+
+        Gl = new GL(new BindingsContext(Handle, _context));
+        LogGraphics();
+        _renderer = DrawDataRenderer.TryCreate(Gl, log);
+        if (_renderer != null)
+        {
+            CardTiles.Start(Gl, log);
+            return null;
+        }
+        ImGuiImplOpenGL3.SetCurrentContext(_gui);
+        _openGLBackend = ImGuiImplOpenGL3.Init(Platform.BackendShaderVersion);
+        return _openGLBackend ? null : "Could not initialize the ImGui OpenGL3 backend.";
+    }
+
+    private void LogGraphics()
+    {
+        string Text(GLStringName name) => Marshal.PtrToStringUTF8((nint)Gl.GetString(name)) ?? "?";
+        string marked = WindowPixelFormat.MarkedSrgb(Handle) switch
+        {
+            true => ", window marked sRGB",
+            false => ", linear window: dark colours turn grey if Windows' \"Automatically manage color for apps\" is on",
+            null => "",
+        };
+        log.Log($"Graphics: {Text(GLStringName.Renderer)} ({Text(GLStringName.Vendor)}), OpenGL {Text(GLStringName.Version)}{marked}.");
+    }
+
+    private float DisplayScale()
+    {
+        float scale = SDL.GetWindowDisplayScale(Handle), density = SDL.GetWindowPixelDensity(Handle);
+        return scale <= 0f ? 1f : density > 0f ? scale / density : scale;
+    }
+
+    private void Resize(float ratio)
+    {
+        if ((Flags & (SDLWindowFlags.Maximized | SDLWindowFlags.Fullscreen)) != 0) return;
+        int width = 0, height = 0;
+        if (SDL.GetWindowSize(Handle, ref width, ref height) && width > 0 && height > 0)
+            SDL.SetWindowSize(Handle, (int)MathF.Round(width * ratio), (int)MathF.Round(height * ratio));
+    }
+
+    private void Style(float scale, bool rounded)
+    {
+        (_scale, _rounded) = (scale, rounded);
+        Theme.Apply(ImGui.GetStyle(), scale, rounded);
+    }
+
+    public void Rescale()
+    {
+        float next = DisplayScale();
+        if (MathF.Abs(next - _scale) <= 0.01f) return;
+        Resize(next / _scale);
+        Style(next, _rounded);
+    }
+
+    public void Round(bool rounded)
+    {
+        if (rounded != _rounded) Style(_scale, rounded);
+    }
+
+    public void NewFrame()
+    {
+        // The theme's colours are already sRGB. A driver or overlay that enables this turns dark colours grey.
+        Gl.Disable(GLEnableCap.FramebufferSrgb);
+        Gl.ClearColor(0.082f, 0.090f, 0.114f, 1f);
+        Gl.Clear(GLClearBufferMask.ColorBufferBit);
+        if (_openGLBackend) ImGuiImplOpenGL3.NewFrame();
+        ImGuiImplSDL3.NewFrame();
+    }
+
+    public void Render(ImDrawDataPtr data) => Render(_renderer, data);
+
+    private static void Render(DrawDataRenderer? renderer, ImDrawDataPtr data)
+    {
+        if (renderer != null) renderer.Render(data);
+        else ImGuiImplOpenGL3.RenderDrawData(data);
+    }
+
+    public void Dispose()
+    {
+        CardTiles.Stop();
+        _renderer?.Dispose();
+        if (_openGLBackend) ImGuiImplOpenGL3.Shutdown();
+        if (_sdlBackend) ImGuiImplSDL3.Shutdown();
+        if (_gui.Handle != null) ImGui.DestroyContext(_gui);
+        Gl?.Dispose();
+        if (_context.Handle != 0) SDL.GLDestroyContext(_context);
+        if (Handle.Handle != null) SDL.DestroyWindow(Handle);
+        Platform.BeforeQuit();
+        SDL.Quit();
+    }
+}

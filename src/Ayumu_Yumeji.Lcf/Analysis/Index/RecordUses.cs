@@ -1,0 +1,128 @@
+namespace Ayumu_Yumeji.Lcf;
+
+public readonly record struct RecordUse(DbSection Section, int Id, string What);
+
+public static class RecordUses
+{
+    private const int SwitchItem = 10, SwitchSkill = 3, WhenSwitchOn = 1, CastsSkill = 1, UsualRate = 2;
+
+    private static int Int(ChunkList record, DbSection section, string key, bool is2003) => Int(record, section.Struct, key, is2003);
+
+    private static int Int(ChunkList record, string of, string key, bool is2003) => LcfValue.Int(record, LcfSchema.Struct(of).Field(key)!, is2003);
+
+    private static List<KeyValuePair<int, ChunkList>> Rows(ChunkList record, DbSection section, string key) =>
+        LcfIO.Readable(() => LcfIO.ReadItems(record.Get(LcfSchema.Struct(section.Struct).Field(key)!.Id))) ?? [];
+
+    public static IEnumerable<RecordUse> Of(Database db, DbSection section, int id)
+    {
+        var uses = section == DbSections.Switches ? Switches(db).Where(use => use.Switch == id).Select(use => use.By)
+            : section == DbSections.Elements || section == DbSections.States ? Marks(db, id, section == DbSections.Elements)
+            : section == DbSections.Skills ? Skills(db, id)
+            : section == DbSections.Items ? Items(db, id)
+            : section == DbSections.Actors ? Actors(db, id)
+            : section == DbSections.CommonEvents ? CommonEvents(db, id) : [];
+        return uses.Distinct();
+    }
+
+    internal static IEnumerable<(int Switch, RecordUse By)> Switches(DatabaseLists db)
+    {
+        foreach (var section in (DbSection[])[DbSections.Items, DbSections.Skills, DbSections.Enemies])
+            foreach (var (id, record) in db.Table(section))
+                foreach (var (held, what) in Switches(section, record, db.Is2003)) yield return (held, new RecordUse(section, id, what));
+    }
+
+    internal static IEnumerable<(int Switch, string What)> Switches(DbSection section, ChunkList record, bool is2003)
+    {
+        if (section == DbSections.Items && Int(record, section, "type", is2003) == SwitchItem ||
+            section == DbSections.Skills && Int(record, section, "type", is2003) == SwitchSkill)
+            yield return (Int(record, section, "switch_id", is2003), "turns ON");
+        if (section == DbSections.CommonEvents && Int(record, section, "switch_flag", is2003) != 0) yield return (Int(record, section, "switch_id", is2003), "if ON");
+        if (section != DbSections.Enemies) yield break;
+        var actions = Rows(record, section, "actions");
+        int Read(ChunkList action, string key) => Int(action, "EnemyAction", key, is2003);
+        foreach (var (_, action) in actions)
+            if (Read(action, "condition_type") == WhenSwitchOn) yield return (Read(action, "switch_id"), "if ON");
+        foreach (var (_, action) in actions)
+            if (Read(action, "switch_on") != 0) yield return (Read(action, "switch_on_id"), "turns ON");
+        foreach (var (_, action) in actions)
+            if (Read(action, "switch_off") != 0) yield return (Read(action, "switch_off_id"), "turns OFF");
+    }
+
+    private static IEnumerable<RecordUse> Marks(Database db, int id, bool element)
+    {
+        string set = element ? "attribute_set" : "state_set";
+        bool Marked(ChunkList record, FieldDef? field) =>
+            field != null && record.Get(field.Id) is { } marks && id - 1 < marks.Length && marks.Span[id - 1] != 0;
+
+        foreach (var section in (DbSection[])[DbSections.Skills, DbSections.Items, DbSections.Actors, DbSections.Classes, DbSections.Enemies, DbSections.States])
+        {
+            var def = LcfSchema.Struct(section.Struct);
+            var (marks, ranks) = (def.Field(section == DbSections.Skills ? element ? "attribute_effects" : "state_effects" : set), def.Field(element ? "attribute_ranks" : "state_ranks"));
+            var own = section == DbSections.States ? element ? null : def.Field("easyrpg_immune_states")
+                : def.Field((section == DbSections.Actors ? "easyrpg_unarmed_" : "easyrpg_") + set);
+            foreach (var (record, fields) in db.Table(section))
+            {
+                if (Marked(fields, marks)) yield return new RecordUse(section, record, Does(section, fields, marks!, element, db.Is2003));
+                if (ranks != null && LcfValue.Numbers(fields, ranks) is var held && id - 1 < held.Length && held[id - 1] != UsualRate)
+                    yield return new RecordUse(section, record, "rate " + RecordFields.Ranks[Math.Clamp(held[id - 1], 0, 4)]);
+                if (Marked(fields, own)) yield return new RecordUse(section, record, section == DbSections.States ? "removes" : element ? "attack element" : "inflicts");
+            }
+        }
+    }
+
+    private static string Does(DbSection section, ChunkList record, FieldDef marks, bool element, bool is2003)
+    {
+        int type = Int(record, section, "type", is2003);
+        if (!RecordFields.Used(section, marks.Key, type)) return element ? "element" : "state";
+        if (element) return section == DbSections.Items && type > 1 ? "resists" : section == DbSections.Skills && RecordFields.HelpsAllies(record, is2003) ? "elemental defense" : "attack element";
+        bool reversed = is2003 && Int(record, section, "reverse_state_effect", is2003) != 0;
+        return Words.Small(RecordFields.StateEffects(section, record, is2003)[reversed ? 1 : 0]) + "s";
+    }
+
+    private static IEnumerable<RecordUse> Skills(Database db, int id)
+    {
+        foreach (var section in (DbSection[])[DbSections.Actors, DbSections.Classes])
+            foreach (var (record, fields) in db.Table(section))
+                foreach (var (_, learned) in Rows(fields, section, "skills"))
+                    if (Int(learned, "Learning", "skill_id", db.Is2003) == id)
+                        yield return new RecordUse(section, record, $"learns at level {Int(learned, "Learning", "level", db.Is2003)}");
+        foreach (var (item, fields) in db.Table(DbSections.Items))
+        {
+            string? what = Int(fields, DbSections.Items, "type", db.Is2003) switch
+            {
+                >= 1 and <= 5 when db.Is2003 && Int(fields, DbSections.Items, "use_skill", db.Is2003) != 0 => "uses",
+                7 => "teaches",
+                9 => "uses",
+                _ => null,
+            };
+            if (what != null && Int(fields, DbSections.Items, "skill_id", db.Is2003) == id) yield return new RecordUse(DbSections.Items, item, what);
+        }
+        foreach (var (enemy, fields) in db.Table(DbSections.Enemies))
+            foreach (var (_, action) in Rows(fields, DbSections.Enemies, "actions"))
+                if (Int(action, "EnemyAction", "kind", db.Is2003) == CastsSkill && Int(action, "EnemyAction", "skill_id", db.Is2003) == id)
+                    yield return new RecordUse(DbSections.Enemies, enemy, "uses");
+    }
+
+    private static IEnumerable<RecordUse> Items(Database db, int id)
+    {
+        var worn = LcfSchema.Struct("Actor").Field("initial_equipment")!;
+        foreach (var (actor, fields) in db.Table(DbSections.Actors))
+            if (fields.Get(worn.Id) is { } held && LcfIO.Numbers<short>(held).Contains((short)id)) yield return new RecordUse(DbSections.Actors, actor, "starting equipment");
+        foreach (var (enemy, fields) in db.Table(DbSections.Enemies))
+            if (Int(fields, DbSections.Enemies, "drop_id", db.Is2003) == id) yield return new RecordUse(DbSections.Enemies, enemy, "drops");
+    }
+
+    private static IEnumerable<RecordUse> Actors(Database db, int id)
+    {
+        if (Database.InitialParty(db.Single(DbSections.System).Get(LcfSchema.Struct("System").Field("party")!.Id)).Contains(id))
+            yield return new RecordUse(DbSections.System, 0, "initial party");
+    }
+
+    private static IEnumerable<RecordUse> CommonEvents(Database db, int id)
+    {
+        if (!db.Is2003) yield break;
+        var battle = db.Single(DbSections.Battle);
+        if (Int(battle, DbSections.Battle, "death_handler", true) != 0 && Int(battle, DbSections.Battle, "death_event", true) == id)
+            yield return new RecordUse(DbSections.Battle, 0, "death handler");
+    }
+}

@@ -1,0 +1,49 @@
+using Ayumu_Yumeji.Core;
+using Ayumu_Yumeji.Lcf;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed partial class Workspace
+{
+    public void OpenSave(string path)
+    {
+        if (Game == null || ReadSave(path) is not { } save) return;
+        Save = save;
+        Settings.SaveFile = path;
+        SaveVersion++;
+        Log.Log($"Opened {LogColor.White(Path.GetFileName(path))}: {Term(save.HeroName)} level {save.HeroLevel}, " +
+                $"{save.Switches.Count(on => on)} switches on, on map {save.MapId:0000} at ({save.X}, {save.Y}).");
+    }
+
+    private SaveFile? ReadSave(string path)
+    {
+        try { return SaveFile.Load(path, Game!.Encoding); }
+        catch (Exception ex) when (LcfIO.Failed(ex))
+        {
+            Log.LogError($"Could not open {Path.GetFileName(path)}: {ex.Message}");
+            return null;
+        }
+    }
+
+    public void CloseSave()
+    {
+        Save = null;
+        SaveVersion++;
+    }
+
+    public void WriteSave(string? path = null, bool force = false)
+    {
+        if (Save is not { } save) return;
+        path ??= save.File.Path;
+        TrySave($"save {Path.GetFileName(path)}", force, () =>
+        {
+            if (ReadOnly) throw new ReadOnlyGameException();
+            LogSaved(path, save.Write(path, Settings.SaveBackups, force));
+            Settings.SaveFile = path;
+            SaveVersion++;
+        }, () =>
+        {
+            if (ReferenceEquals(Save, save)) WriteSave(path, force: true);
+        });
+    }
+}

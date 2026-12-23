@@ -3,13 +3,13 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayumu_Yumeji", "Ayumu_Yumeji\Ayumu_Yumeji.csproj", "{89ECF229-5752-4893-8132-83581C315763}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayumu_Yumeji", "src\Ayumu_Yumeji\Ayumu_Yumeji.csproj", "{89ECF229-5752-4893-8132-83581C315763}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayumu_Yumeji.Core", "Ayumu_Yumeji.Core\Ayumu_Yumeji.Core.csproj", "{3833766A-A731-4B1D-80EE-2D957F8E8E03}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayumu_Yumeji.Core", "src\Ayumu_Yumeji.Core\Ayumu_Yumeji.Core.csproj", "{3833766A-A731-4B1D-80EE-2D957F8E8E03}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayumu_Yumeji.Lcf", "Ayumu_Yumeji.Lcf\Ayumu_Yumeji.Lcf.csproj", "{3B36C22E-1B32-49C6-B204-EA5CE07623A5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayumu_Yumeji.Lcf", "src\Ayumu_Yumeji.Lcf\Ayumu_Yumeji.Lcf.csproj", "{3B36C22E-1B32-49C6-B204-EA5CE07623A5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayumu_Yumeji.2kki", "Ayumu_Yumeji.2kki\Ayumu_Yumeji.2kki.csproj", "{F9DA06B1-F4A8-4263-8A70-8E94E02A8311}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayumu_Yumeji.2kki", "src\Ayumu_Yumeji.2kki\Ayumu_Yumeji.2kki.csproj", "{F9DA06B1-F4A8-4263-8A70-8E94E02A8311}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

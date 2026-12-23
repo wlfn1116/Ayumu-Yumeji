@@ -1,0 +1,85 @@
+using Hexa.NET.ImGui;
+using static Ayumu_Yumeji.GUI.UI;
+
+using Ayumu_Yumeji.Lcf;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed partial class CollaborationTab(Workspace work) : ITab
+{
+    public const string Experiment = "collaboration";
+
+    public string Title => "Collaboration";
+    public bool Available => work.Settings.Experiment(Experiment);
+
+    private readonly ItemCompare _compare = new(work);
+    private Game? _comparedIn;
+    private DeltaMetadata? _comparedOwn;
+    private bool _saysPatch = Words.SaysPatch;
+
+    private static float LabelColumn => MathF.Max(LabelCol, LabelWidth(FolderLabel, "Base game", "Other copy"));
+
+    private static string FolderLabel => Words.SaysPatch ? "Patch folder" : "Delta folder";
+
+    private void Reword(Game game)
+    {
+        if (_saysPatch == Words.SaysPatch) return;
+        _saysPatch = Words.SaysPatch;
+        _compare.Close();
+        Plan(game);
+    }
+
+    public void Draw()
+    {
+        if (work.Game is not { } game)
+        {
+            _compare.Close();
+            ColoredText(Gray, "Open a game on the Game tab first.");
+            return;
+        }
+        Reword(game);
+        if (_compare.IsOpen && !ReferenceEquals(_comparedIn, game)) _compare.Close();
+        if (_compare.IsOpen && _comparedOwn != null && _described is { } now && !ReferenceEquals(_comparedOwn, now)) CompareOwn(game, now, null);
+        if (_compare.IsOpen)
+        {
+            _compare.Draw();
+            return;
+        }
+        ImGui.BeginChild("##collaboration_scroll");
+        float width = ImGui.GetContentRegionAvail().X;
+        DrawMode(game, width);
+        DrawMerge(game, width);
+        DrawOther(game, width);
+        DrawRanges(game, width);
+        DrawShared(game, width);
+        ImGui.EndChild();
+        DrawPlan(game);
+        DrawMerging();
+    }
+
+    public void Dispose()
+    {
+        _merging.Wait();
+        work.Data.Finish();
+        _compare.Close();
+    }
+
+    private void Open(Game game, IReadOnlyList<Comparison> all, int at)
+    {
+        (_comparedIn, _comparedOwn) = (game, null);
+        _compare.Open(all, at);
+    }
+
+    private const string CompareLabel = "Compare...";
+
+    private static float CompareWidth => ButtonWidth(CompareLabel);
+
+    private static bool CompareButton(bool filled = false)
+    {
+        bool pressed = filled ? Theme.PrimaryButton(CompareLabel) : ImGui.Button(CompareLabel);
+        Tip("Shows both versions, with every change marked.");
+        return pressed;
+    }
+
+    private static string Parent(Game game) => Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(game.Folder)) ?? game.Folder;
+}

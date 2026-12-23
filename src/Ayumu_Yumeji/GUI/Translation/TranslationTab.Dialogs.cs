@@ -1,0 +1,182 @@
+using Hexa.NET.ImGui;
+using static Ayumu_Yumeji.GUI.UI;
+
+using Ayumu_Yumeji.Lcf;
+
+namespace Ayumu_Yumeji.GUI;
+
+internal sealed partial class TranslationTab
+{
+    private const string NewDialog = "New translation", DetailsDialog = "Translation details";
+
+    private readonly Background<List<PoFile>> _reading = new();
+    private (Game Game, Action<List<PoFile>> Write)? _asked;
+    private string _folder = "", _name = "", _description = "", _code = "";
+    private bool _openNew, _openDetails;
+
+    private void AskNew()
+    {
+        (_folder, _name, _description, _code) = ("", "", "", "");
+        (_openNew, _gameVersion) = (true, -1);
+    }
+
+    private void AskDetails()
+    {
+        if (_language is not { } language) return;
+        (_name, _description, _code) = (language.Meta.Name, language.Meta.Description, language.Meta.Code);
+        _openDetails = true;
+    }
+
+    private void DrawDialogs(Game game)
+    {
+        OpenAsked(NewDialog, ref _openNew);
+        OpenAsked(DetailsDialog, ref _openDetails);
+        DrawDialog(game, NewDialog, creating: true);
+        DrawDialog(game, DetailsDialog, creating: false);
+    }
+
+    private void DrawDialog(Game game, string title, bool creating)
+    {
+        if (!BeginDialog(title)) return;
+        var style = ImGui.GetStyle();
+        float label = LabelWidth("Folder", "Name", "Description", "Language code"), width = Em(22f);
+        FormLabel("Folder", label);
+        if (creating)
+        {
+            ImGui.SetNextItemWidth(width);
+            if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
+            InputHint("##tr_folder", "de or pt_br", ref _folder);
+        }
+        else
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(Path.GetFileName(_language!.Folder));
+        }
+        FormLabel("Name", label);
+        ImGui.SetNextItemWidth(width);
+        InputHint("##tr_name", "Deutsch", ref _name);
+        FormLabel("Description", label);
+        ImGui.SetNextItemWidth(width);
+        InputHint("##tr_description", "Translated by", ref _description);
+        FormLabel("Language code", label);
+        ImGui.SetNextItemWidth(width - ImGui.GetFrameHeight() - style.ItemInnerSpacing.X);
+        InputHint("##tr_code", "de_DE", ref _code);
+        ImGui.SameLine(0, style.ItemInnerSpacing.X);
+        if (ImGui.ArrowButton("##tr_codes", ImGuiDir.Down)) ImGui.OpenPopup("##tr_code_list");
+        Tip("EasyRPG Player switches to a font that fits these languages.");
+        if (ImGui.BeginPopup("##tr_code_list"))
+        {
+            foreach (string code in Translation.FontCodes)
+                if (ImGui.Selectable(code, code == _code)) _code = code;
+            ImGui.EndPopup();
+        }
+        string folder = _folder.Trim();
+        string? problem = creating && folder.Length > 0 ? Translation.FolderProblem(_folders, folder) : null;
+        if (problem != null) ColoredText(Yellow, problem);
+        if (DialogButtons(creating ? "Create" : "OK", ready: !creating || folder.Length > 0 && problem == null))
+        {
+            if (creating) Create(game);
+            else Details();
+        }
+        ImGui.EndPopup();
+    }
+
+    private LanguageMeta Meta(string fallbackName) =>
+        new(_name.Trim().Length > 0 ? _name.Trim() : fallbackName, _description.Trim(), _code.Trim());
+
+    private void Create(Game game)
+    {
+        if (work.ReadOnly) return;
+        string folder = _folder.Trim();
+        var meta = Meta(folder);
+        StartReading(game, files => CreateWith(game, folder, meta, files));
+    }
+
+    private void Details()
+    {
+        if (work.ReadOnly || _language is not { } language) return;
+        try
+        {
+            language.SaveMeta(Meta(language.Code));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            work.Log.LogError($"Could not save the details of {language.Code}: {ex.Message}");
+        }
+    }
+
+    private void Update()
+    {
+        if (work.Game is not { } game || _language is not { } language) return;
+        StartReading(game, files => UpdateWith(language, files));
+    }
+
+    private void StartReading(Game game, Action<List<PoFile>> write)
+    {
+        try
+        {
+            var source = TranslationSource.Take(game);
+            _asked = (game, write);
+            _reading.Start((cancel, report) => source.Build(cancel, report));
+        }
+        catch (Exception ex) when (LcfIO.Failed(ex)) { CouldNotRead(ex); }
+    }
+
+    private void CouldNotRead(Exception? error) => work.Log.LogError($"Could not read the game's text: {error?.Message}");
+
+    private void TakeReading(Game game)
+    {
+        if (_asked is not ({ } of, { } write)) return;
+        bool closed = !ReferenceEquals(of, game);
+        if (closed || work.ReadOnly)
+        {
+            _reading.Cancel();
+            _asked = null;
+            work.Log.LogWarning($"The game was {(closed ? "closed" : "made read-only")} before its text was read, so the translation wasn't written.");
+            return;
+        }
+        if (work.AfterUnsaved != null || !_reading.TryTake(out var files, out var error)) return;
+        _asked = null;
+        if (files == null)
+        {
+            CouldNotRead(error);
+            return;
+        }
+        work.Guard(() =>
+        {
+            try { write(files); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                work.Log.LogError($"Could not write the translation: {ex.Message}");
+            }
+        }, Title);
+    }
+
+    private void CreateWith(Game game, string folder, LanguageMeta meta, List<PoFile> files)
+    {
+        if (Translation.FolderProblem(Translation.Folders(game), folder) is { } problem)
+        {
+            work.Log.LogError($"Could not create the translation {folder}: {problem}");
+            return;
+        }
+        var made = Translation.Create(game, folder, meta, files);
+        work.Log.Log($"Created the translation {folder}: {Words.Counted(files.Count, "file")}, {files.Sum(f => f.Entries.Count)} entries.");
+        _folders = Translation.Folders(game);
+        Choose(made);
+    }
+
+    private void UpdateWith(Translation language, List<PoFile> files)
+    {
+        if (_language?.Folder == language.Folder) language = _language;
+        var report = language.Update(files);
+        work.TranslationChanged();
+        work.Log.Log(report.Files.Count == 0 ? $"{language.Code} is up to date."
+            : $"Updated {language.Code}: {Words.Counted(report.Files.Count, "file")} written, {report.Added} new, {report.Changed} changed, {report.Stale} moved to .stale.po files.");
+        if (!ReferenceEquals(_language, language)) return;
+        _edited.Clear();
+        _filesListed = false;
+        _po = _file.Length > 0 ? language.Po(_file) : null;
+        _editFor = -1;
+        _version++;
+    }
+}
