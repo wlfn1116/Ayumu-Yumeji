@@ -138,7 +138,7 @@ internal sealed partial class Yume2kkiTab
     {
         var entry = row.Entry;
         bool pictured = Pictured(game, entry);
-        var tune = !pictured && entry.Tune is { } heard && game.FilePath(heard.Folder, heard.Name) != null ? heard : null;
+        var tune = !pictured && entry.Tune is { } heard && game.FilePath(heard.Folder, heard.Sound.Name) != null ? heard : null;
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         RowSelectable("##entry", framed: true, overlap: true);
@@ -212,20 +212,20 @@ internal sealed partial class Yume2kkiTab
 
     private void Listen(Tune tune, float width)
     {
-        bool file = work.IsPlaying(tune.Folder, tune.Name), exact = file && Exact(tune);
-        if (file) ImGui.PushStyleColor(ImGuiCol.Button, exact ? Theme.Accent : SameFile);
-        bool pressed = Glyphs.Button(exact ? "Stop###note" : "Play###note", Glyph.Note, name: false, small: true, width: width, tip: false);
-        if (file) ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) WrappedTooltip(tune.Name);
+        bool file = work.IsPlaying(tune.Folder, tune.Sound.Name), exact = file && Exact(tune);
+        if (file && !exact) ImGui.PushStyleColor(ImGuiCol.Button, SameFile);
+        bool pressed = Glyphs.Button(exact ? "Stop###note" : "Play###note", Glyph.Note, filled: exact, name: false, small: true, width: width, tip: false);
+        if (file && !exact) ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) WrappedTooltip(tune.Sound.Name);
         if (pressed) Play(tune);
     }
 
-    private bool Exact(Tune tune) => work.IsPlaying(tune.Folder, tune.Name, (tune.Volume, tune.Tempo, tune.Balance));
+    private bool Exact(Tune tune) => work.IsPlaying(tune.Folder, tune.Sound);
 
     private void Play(Tune tune)
     {
         if (Exact(tune)) work.Player(tune.Folder).Stop();
-        else work.PlaySound(tune.Folder, tune.Name, tune.Volume, tune.Tempo, tune.Balance);
+        else work.PlaySound(tune.Folder, tune.Sound);
     }
 
     private List<Texture> Loaded(Game game, IReadOnlyList<Art> pictures) =>

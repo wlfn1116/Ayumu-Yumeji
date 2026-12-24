@@ -306,6 +306,8 @@ internal static class MapCanvas
         _ => Rgba(255, 176, 80, alpha),
     };
 
+    public static readonly uint LabelText = Rgba(223, 226, 232);
+
     public static void ViewLine(ImDrawListPtr dl, Vector2 origin, float high, uint color, string text, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
     {
         Vector2 pad = new(MathF.Round(Em(0.3f)), MathF.Round(Em(0.18f))), box = ImGui.CalcTextSize(text) + pad * 2f;
@@ -315,6 +317,6 @@ internal static class MapCanvas
         dl.AddText(min + pad, color, text);
     }
 
-    public static void ViewNote(ImDrawListPtr dl, Vector2 origin, uint color, string text, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers = default) =>
-        ViewLine(dl, origin, 0f, color, text, covers);
+    public static void ViewNote(ImDrawListPtr dl, Vector2 origin, string text, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers = default) =>
+        ViewLine(dl, origin, 0f, ImGui.GetColorU32(Yellow.OnCanvas), text, covers);
 }

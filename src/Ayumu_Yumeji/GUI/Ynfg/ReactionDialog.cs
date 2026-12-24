@@ -11,7 +11,7 @@ internal sealed class ReactionDialog(Workspace workspace, Map map, MapEvent ev, 
     private const uint GraphicField = 1;
     private static readonly string[] Kinds =
     [
-        "It runs away from the player", "It comes closer to the player", "It stands still", "Its graphic changes", "It disappears",
+        "It runs away from the player", "It comes closer to the player", "It stands still", "The player can walk through it", "Its graphic changes", "It disappears",
         "It runs a common event instead", "It only appears then", "It only works then",
     ];
 
@@ -51,6 +51,6 @@ internal sealed class ReactionDialog(Workspace workspace, Map map, MapEvent ev, 
         FormLabel("Message otherwise", _label);
         InputLines("##refusal", ref _reaction.Refusal, new Vector2(Field, LinesTall(3)));
         ImGui.EndDisabled();
-        return _when.Shape is { } when ? _reaction.Problem(when) : "Pick what it reacts to.";
+        return _when.Shape is { } when ? _reaction.Problem(game.Database, when) : "Pick what it reacts to.";
     }
 }

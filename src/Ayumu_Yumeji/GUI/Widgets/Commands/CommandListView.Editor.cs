@@ -144,6 +144,7 @@ internal sealed partial class CommandListView
         if (!BeginDialog(Id(CommandEdit.Name(_editCode), "###edit_command")))
         {
             _places.Release();
+            _picture.Release();
             return;
         }
         if (work.Game is not { } game || _text == null || _editHead < 0 || _editHead >= _editList.Length)
@@ -173,7 +174,12 @@ internal sealed partial class CommandListView
             DrawParameters(label, 0);
         }
         else if (_editCode == Cmd.Teleport) taken = DrawTeleport(game, work, def, is2003, focus);
-        else DrawRows(game, work, def, label, is2003, focus);
+        else
+        {
+            var rows = ImGui.GetCursorPos();
+            DrawRows(game, work, def, label, is2003, focus);
+            if (_editCode is Cmd.ShowPicture or Cmd.MovePicture) DrawPicture(game, def, is2003, rows, label);
+        }
         if (_editCode == Cmd.OpenShop && _editArgs.Count >= 4) DrawShopItems(work, label);
         if (_editCode == Cmd.MoveEvent && _editArgs.Count >= 4) DrawRoute(game, work);
         ImGui.EndDisabled();

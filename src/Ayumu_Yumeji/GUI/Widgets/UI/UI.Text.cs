@@ -5,11 +5,18 @@ namespace Ayumu_Yumeji.GUI;
 
 internal static partial class UI
 {
-    public static readonly Vector4 Gray = Rgb(170, 170, 170);
-    public static readonly Vector4 PrefixGray = Rgb(120, 120, 120);
-    public static readonly Vector4 Yellow = Rgb(255, 253, 0);
-    public static readonly Vector4 Red = Rgb(255, 60, 60);
-    public static readonly Vector4 Green = Rgb(80, 220, 120);
+    public static readonly ThemeColor TextColor = ThemeColor.Ink(223, 226, 232);
+    public static readonly ThemeColor Gray = ThemeColor.Ink(170, 170, 170);
+    public static readonly ThemeColor PrefixGray = ThemeColor.Ink(120, 120, 120);
+    public static readonly ThemeColor Yellow = ThemeColor.Hue(255, 253, 0);
+    public static readonly ThemeColor Red = ThemeColor.Hue(255, 60, 60);
+    public static readonly ThemeColor Green = ThemeColor.Hue(80, 220, 120);
+
+    public static Vector3 FromHex(string color)
+    {
+        int rgb = Convert.ToInt32(color[1..], 16);
+        return new Vector3(rgb >> 16, rgb >> 8 & 0xFF, rgb & 0xFF) / 255f;
+    }
 
     public static Vector4 Rgb(int r, int g, int b) => new(r / 255f, g / 255f, b / 255f, 1f);
     public static uint Rgba(int r, int g, int b, int a = 255) => (uint)(r | g << 8 | b << 16 | a << 24);

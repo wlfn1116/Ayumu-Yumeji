@@ -6,15 +6,17 @@ public sealed partial class EffectDetails
     private readonly Database _db;
     private readonly Effect _effect;
     private readonly EffectParts? _parts;
+    private readonly EffectDetails? _reversed;
     private readonly int _light, _checks;
     private List<int>? _callable;
 
     public EffectDetails(EffectSystem system, Effect effect)
     {
         (_system, _db, _effect) = (system, system.Database, effect);
+        if (effect.With is { With: not null } reversed) _reversed = new EffectDetails(system, reversed);
         var list = _db.Commands(effect.CommonEvent);
-        List<int> own = [effect.CommonEvent, effect.Look.CommonEvent];
-        _parts = EffectParts.Of(list);
+        List<int> own = [effect.CommonEvent, effect.With?.CommonEvent ?? effect.CommonEvent, effect.Look.CommonEvent];
+        _parts = KnownEffect.Of(_db, effect)?.Parts;
         Looks =
         [
             effect.Look, .. EffectLook.In(_db, effect.CommonEvent, list, _parts?.Equipping ?? CommandPart.Whole(list))
@@ -22,33 +24,51 @@ public sealed partial class EffectDetails
         ];
         if (_parts != null)
         {
-            Equipped = _parts.Equipped.OnSwitch;
-            Equipping = new EffectPart(system, effect.CommonEvent, list => EffectParts.Of(list)?.Equipping, new CommandRun(_db, effect));
-            if (_parts.Unequipping != null) Unequipping = Part(effect.CommonEvent, list => EffectParts.Of(list)?.Unequipping);
+            var before = effect.With is { } other ? CommandRun.Equipping(_db, other) : new CommandRun(_db, effect);
+            Equipping = new EffectPart(system, effect.CommonEvent, _ => _parts.Equipping, before, 0, _reversed?.Equipping);
+            if (effect.With == null) Equipped = _parts.Equipped.OnSwitch;
+            if (effect.With == null && _parts.Unequipping != null) Unequipping = Part(effect.CommonEvent, _ => _parts.Unequipping);
         }
-        foreach (var (id, common) in _db.CommonEvents)
+        if (Equipped > 0)
         {
-            if (Equipped == 0 || common.Trigger != EventPage.Parallel || !common.UsesSwitch || common.SwitchId != Equipped) continue;
-            own.Add(id);
-            if (KeyAt(common.Commands) != null) Action ??= Part(id, list => KeyAt(list) is var (_, branch) ? CommandPart.Of(list, branch).Then : null);
-            else if (LightAt(common.Commands) >= 0) _light = id;
-            else if (CheckingAt(common.Commands) >= 0) _checks = id;
-            else Passive ??= Part(id, list => CommandPart.Whole(list));
+            var keyed = new List<int>();
+            foreach (var (id, common) in _db.CommonEvents)
+            {
+                if (common.Trigger != EventPage.Parallel || !common.UsesSwitch || common.SwitchId != Equipped) continue;
+                own.Add(id);
+                if (KeyAt(common.Commands) != null) keyed.Add(id);
+                else if (LightAt(common.Commands) >= 0) _light = id;
+                else if (CheckingAt(common.Commands) >= 0) _checks = id;
+                else Passive ??= Part(id, list => CommandPart.Whole(list));
+            }
+            if (keyed.Count > 0) Action = Part(keyed.Find(id => !Drops(id)) is > 0 and var acting ? acting : keyed[0], Pressed);
+            own.AddRange(system.Actions.EventsOf(Equipped));
         }
+        Switches = [.. system.Actions.SwitchesOf(Equipped).Prepend(Equipping?.AbilitySwitch ?? 0).Prepend(Equipped).Where(id => id > 0).Distinct()];
         CommonEvents = [.. own.Concat(EffectSystem.Calls(list)).Distinct()];
     }
 
-    private EffectPart Part(int commonEvent, Func<EventCommand[], CommandPart?> find) => new(_system, commonEvent, find, CommandRun.Equipping(_db, _effect));
+    private static CommandPart? Pressed(EventCommand[] list) => KeyAt(list) is var (_, branch) ? CommandPart.Of(list, branch).Then : null;
+
+    private bool Drops(int commonEvent) =>
+        _db.Commands(commonEvent) is var list && Pressed(list) is { } part && _system.Does(part.In(list).ToArray(), c => EffectParts.Switches(c, Equipped, on: false));
+
+    private EffectPart Part(int commonEvent, Func<EventCommand[], CommandPart?> find)
+    {
+        var run = CommandRun.Equipping(_db, _effect);
+        return new EffectPart(_system, commonEvent, find, run, run.Played.Count);
+    }
 
     public IReadOnlyList<int> CommonEvents { get; }
     public int Equipped { get; }
+    public IReadOnlyList<int> Switches { get; }
     public EffectPart? Equipping { get; }
     public EffectPart? Unequipping { get; }
     public EffectPart? Action { get; }
     public EffectPart? Passive { get; }
 
     public List<int> Callable =>
-        _callable ??= [.. _db.CommonEvents.Keys.Except([_effect.CommonEvent, Action?.CommonEvent ?? 0, Passive?.CommonEvent ?? 0, .. _system.Shared])];
+        _callable ??= [.. _db.CommonEvents.Keys.Except([_effect.CommonEvent, _effect.With?.CommonEvent ?? 0, Action?.CommonEvent ?? 0, Passive?.CommonEvent ?? 0, _system.Walking, .. _system.Shared])];
 
     private string Name => _db.ItemName(_effect.Items[0]);
 
@@ -60,6 +80,7 @@ public sealed partial class EffectDetails
     private void ResetWhatOthersChange()
     {
         if (KnownEffect.Of(_db, _effect) is { } own) _system.StartWith(own, _system.Resets(own.On, Others));
+        _reversed?.ResetWhatOthersChange();
     }
 
     private void MakeSure(Func<EventCommand, bool> resets, Action<CommandWriter> reset)
@@ -73,28 +94,13 @@ public sealed partial class EffectDetails
         var list = _db.Commands(_effect.CommonEvent);
         if (EffectParts.Of(list)?.Unequipping is { } off && !_system.Does(off.In(list).ToArray(), resets))
             _db.SetCommands(_effect.CommonEvent, CommandEdit.InsertAt(list, off.To, off.Depth, to.Lines));
+        _reversed?.MakeSure(resets, reset);
     }
 
-    private bool Drops(EventCommand c) => Array.IndexOf(_effect.Items, c.TakenItem) >= 0;
-
-    public bool ThrownAway
+    private void StopResetting(Predicate<EventCommand> resets)
     {
-        get
-        {
-            if (Unequipping != null)
-                foreach (var c in Unequipping.Commands)
-                    if (Drops(c)) return true;
-            return false;
-        }
-        set
-        {
-            var list = _db.Commands(_effect.CommonEvent);
-            if (EffectParts.Of(list)?.Unequipping is not { } off) return;
-            var to = new CommandWriter(_db);
-            if (value) foreach (int item in _effect.Items) to.Take(item);
-            var kept = list[off.From..off.To].Where(c => !Drops(c));
-            _db.SetCommands(_effect.CommonEvent, [.. list[..off.From], .. kept, .. to.Lines.Select(c => c.Moved(off.Depth)), .. list[off.To..]]);
-        }
+        foreach (int id in Shared.Concat(_system.Effects.Select(effect => effect.CommonEvent)))
+            if (Array.Exists(_db.Commands(id), resets)) _db.SetCommands(id, Array.FindAll(_db.Commands(id), c => !resets(c)));
     }
 
     private static (int Reading, int Branch)? KeyAt(EventCommand[] list)

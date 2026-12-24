@@ -10,9 +10,8 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
 {
     public string Title => "Translation";
 
-    private readonly HashSet<PoFile> _edited = [];
     private List<string> _folders = [];
-    private int _gameVersion = -1;
+    private (int Game, int Translation) _followed = (-1, -1);
     private Translation? _language;
     private readonly List<FileRow> _files = [];
     private readonly List<FileRow> _listed = [];
@@ -22,7 +21,6 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
     private string _totals = "";
     private string _file = "";
     private PoFile? _po;
-    private (Translation? Language, int Rereads) _rereadsOf;
     private string _search = "";
     private readonly List<int> _rows = [];
     private (string File, string Search, string Show, int Version) _rowsFor = ("\0", "", "", -1);
@@ -48,47 +46,20 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
     private static readonly string[] ShowNames = ["All", "Untranslated and changed", "Untranslated", "Changed"];
     private static readonly string[] ShowKeys = ["all", "todo", "untranslated", "changed"];
 
-    public int Unsaved
-    {
-        get
-        {
-            _edited.RemoveWhere(po => !po.Dirty);
-            return _edited.Count;
-        }
-    }
+    public int Unsaved => work.TranslationEdits.Unsaved;
 
-    public IEnumerable<string> UnsavedFiles
-    {
-        get
-        {
-            string root = work.Game?.Folder ?? "";
-            return _edited.Where(po => po.Dirty).Select(po => root.Length > 0 ? Path.GetRelativePath(root, po.File.Path) : po.File.Path).Order(StringComparer.OrdinalIgnoreCase);
-        }
-    }
+    public IEnumerable<string> UnsavedFiles => work.TranslationEdits.Files;
 
-    public void SaveAll()
-    {
-        foreach (var po in _edited.Where(po => po.Dirty).ToList()) Save(po);
-    }
+    public void SaveAll() => work.TranslationEdits.SaveAll();
 
-    public void Discard()
-    {
-        if (_language is not { } language) return;
-        foreach (var po in _edited) language.Reread(po.File.Name);
-        _edited.Clear();
-        _po = _file.Length > 0 ? language.Po(_file) : null;
-        (_editFor, _gameVersion) = (-1, -1);
-        _filesListed = false;
-        _version++;
-        work.TranslationChanged();
-    }
+    public void Discard() => work.TranslationEdits.Discard();
 
     private sealed class FileRow
     {
         public string Name = "", Label = "", DoneText = "", Percent = "";
         public int Entries, Done, Spare, Changed, Found;
         public bool Stale;
-        public Vector4 Color;
+        public ThemeColor Color = Gray;
 
         public int Unfinished => Entries - Done;
 
@@ -116,7 +87,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
             return;
         }
         TakeReading(game);
-        if (_gameVersion != work.GameVersion) FollowGame(game);
+        if (_followed != (work.GameVersion, work.TranslationVersion)) Follow(game);
         if (_language == null)
         {
             ImGui.BeginDisabled(work.ReadOnly || _reading.Running);
@@ -129,13 +100,6 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
         DrawDialogs(game);
         if (_language is not { } language) return;
         if (work.Looking && !ReferenceEquals(language, work.Translation)) work.FollowTranslation(language);
-        if (_rereadsOf != (language, language.Rereads))
-        {
-            _rereadsOf = (language, language.Rereads);
-            if (_file.Length > 0 && !ReferenceEquals(_po, language.Po(_file))) (_po, _editFor) = (language.Po(_file), -1);
-            _filesListed = false;
-            _version++;
-        }
         ListFiles(language);
         Find();
 
@@ -153,26 +117,28 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
         ImGui.EndChild();
     }
 
-    private void FollowGame(Game game)
+    private void Follow(Game game)
     {
-        (_gameVersion, _listedVersion) = (work.GameVersion, -1);
-        foreach (var file in _files) file.Label = "";
+        _followed = (work.GameVersion, work.TranslationVersion);
         try { _folders = Translation.Folders(game); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _folders = [];
             work.Log.LogError($"Could not read the game's translations: {ex.Message}");
         }
-        if (Unsaved > 0) return;
-        var shown = work.Translation is { } mounted && _folders.Contains(mounted.Folder) ? mounted : null;
-        if (_language == null || !_folders.Contains(_language.Folder)) Choose(shown ?? (_folders.Count > 0 ? Translation.Of(game, _folders[0]) : null));
-        else if (shown?.Folder == _language.Folder) _language = shown;
+        if (_language == null || Unsaved == 0)
+        {
+            var shown = work.Translation is { } mounted && _folders.Contains(mounted.Folder) ? mounted : null;
+            if (_language == null || !_folders.Contains(_language.Folder)) Choose(shown ?? (_folders.Count > 0 ? Translation.Of(game, _folders[0]) : null));
+            else if (shown?.Folder == _language.Folder) _language = shown;
+        }
+        (_po, _editFor, _filesListed) = (_file.Length > 0 ? _language?.Po(_file) : null, -1, false);
+        _version++;
     }
 
     private void Choose(Translation? language)
     {
         _language = language;
-        _edited.Clear();
         _filesListed = false;
         _file = "";
         _po = null;
@@ -201,7 +167,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
                     work.Guard(() =>
                     {
                         bool mounted = work.Translation?.Folder == _language?.Folder && work.Translation != null;
-                        Choose(Translation.Of(game, to));
+                        Choose(work.Translation is { } shown && shown.Folder == to ? shown : Translation.Of(game, to));
                         if (mounted) work.Mount(_language);
                     }, Title);
                 }

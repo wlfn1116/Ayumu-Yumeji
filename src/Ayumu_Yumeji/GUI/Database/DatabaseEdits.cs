@@ -10,15 +10,22 @@ internal sealed class DatabaseEdits(Workspace work)
     public const string ReadOnly = "The game is open read-only.";
     private const string RevertTitle = "Revert database";
 
-    private readonly UndoList<List<RecordEdit>> _steps = new();
+    private sealed record Step(List<RecordEdit> Records, List<TermEdit> Terms);
+
+    private readonly UndoList<Step> _steps = new();
     private Database? _of;
+    private PoFile? _termsOf;
     private uint _editing;
+
+    private PoFile? Terms => work.Translation?.Terms;
+
+    private bool Recorded(Database db) => db.Recorded || Terms is { Recorded: true };
 
     public void Watch(Database db)
     {
-        if (!ReferenceEquals(_of, db))
+        if (!ReferenceEquals(_of, db) || _termsOf != null && !ReferenceEquals(_termsOf, Terms))
         {
-            (_of, _editing) = (db, 0);
+            (_of, _termsOf, _editing) = (db, null, 0);
             _steps.Clear();
         }
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) Keep(db);
@@ -29,16 +36,17 @@ internal sealed class DatabaseEdits(Workspace work)
     {
         db.SetRecording(false);
         uint active = ImGuiP.GetActiveID();
-        if (db.Recorded && active != 0 && (_editing == 0 || _editing == active)) _editing = active;
+        if (Recorded(db) && active != 0 && (_editing == 0 || _editing == active)) _editing = active;
         else Keep(db);
     }
 
     private void Keep(Database db)
     {
         _editing = 0;
-        if (!db.Recorded) return;
-        var step = db.TakeEdits();
-        if (step.Count > 0) _steps.Add(step, work.Settings.UndoSteps);
+        if (!Recorded(db)) return;
+        var step = new Step(db.TakeEdits(), Terms?.TakeEdits() ?? []);
+        if (step.Terms.Count > 0) _termsOf = Terms;
+        if (step.Records.Count + step.Terms.Count > 0) _steps.Add(step, work.Settings.UndoSteps);
     }
 
     public List<RecordEdit> Apart(Database db, Action change)
@@ -59,32 +67,54 @@ internal sealed class DatabaseEdits(Workspace work)
     public void WhenLeft(Database db, bool left, Action<bool> take) => UI.WhenLeft(left, gone =>
     {
         if (!gone) take(false);
-        else if (Apart(db, () => take(true)) is { Count: > 0 } step) _steps.Add(step, work.Settings.UndoSteps);
+        else if (Apart(db, () => take(true)) is { Count: > 0 } records) _steps.Add(new Step(records, []), work.Settings.UndoSteps);
     });
 
-    public int Keys()
+    private void Save(PoFile? terms)
     {
-        if (SavePressed()) work.SaveDatabase();
+        work.SaveDatabase();
+        if (terms is { Dirty: true }) work.TranslationEdits.Save(terms);
+    }
+
+    public int Keys(PoFile? terms = null)
+    {
+        if (SavePressed()) Save(terms);
         return work.ReadOnly || AnyPopup ? 0 : UndoPressed();
     }
 
-    public static float Width(bool names = true) =>
-        Glyphs.UndoWidth(names) + ImGui.GetStyle().ItemSpacing.X + Glyphs.Width("Save database", Glyph.Save) + InnerGap + Glyphs.Width("Revert", Glyph.Revert);
+    private static string SaveName(PoFile? terms) => terms == null ? "Save database" : "Save";
 
-    public int Buttons(Database db, bool names = true)
+    public static float Width(bool names = true, PoFile? terms = null) =>
+        Glyphs.UndoWidth(names) + ImGui.GetStyle().ItemSpacing.X + Glyphs.Width(SaveName(terms), Glyph.Save) + InnerGap + Glyphs.Width("Revert", Glyph.Revert);
+
+    public int Buttons(Database db, bool names = true, PoFile? terms = null)
     {
-        int pressed = Glyphs.UndoButtons(!work.ReadOnly && (_steps.Next(again: false) != null || db.Recorded), !work.ReadOnly && _steps.Next(again: true) != null, names);
+        int pressed = Glyphs.UndoButtons(!work.ReadOnly && (_steps.Next(again: false) != null || Recorded(db)), !work.ReadOnly && _steps.Next(again: true) != null, names);
+        bool unsaved = db.Dirty || terms is { Dirty: true };
         ImGui.SameLine();
-        ImGui.BeginDisabled(!db.Dirty || work.ReadOnly);
-        if (Glyphs.Button("Save database", Glyph.Save, filled: db.Dirty)) work.SaveDatabase();
-        Tip(work.ReadOnly ? ReadOnly : $"Saves {db.File.Name} and keeps a backup of the old file. Ctrl+S", disabled: true);
+        ImGui.BeginDisabled(!unsaved || work.ReadOnly);
+        if (Glyphs.Button(SaveName(terms), Glyph.Save, filled: unsaved)) Save(terms);
+        ImGui.EndDisabled();
+        Tip(work.ReadOnly ? ReadOnly
+            : terms == null ? $"Saves {db.File.Name} and keeps a backup of the old file. Ctrl+S"
+            : $"Saves {db.File.Name} and its {work.Translation!.Code} translation, and keeps backups of the old files. Ctrl+S", disabled: true);
         ImGui.SameLine(0, InnerGap);
+        ImGui.BeginDisabled(!unsaved || work.ReadOnly);
         if (Glyphs.Button("Revert", Glyph.Revert)) ImGui.OpenPopup(RevertTitle);
-        Tip("Discards every change since the database was last saved.", disabled: true);
+        Tip($"Discards every change since the database {(terms == null ? "was" : $"and its {work.Translation!.Code} translation were")} last saved.", disabled: true);
         ImGui.EndDisabled();
         if (!BeginDialog(RevertTitle)) return pressed;
-        ImGui.TextUnformatted("Discard every change to the database since it was last saved?");
-        if (DangerButtons("Revert")) work.ReloadDatabase();
+        ImGui.TextUnformatted(terms == null ? "Discard every change to the database since it was last saved?"
+            : $"Discard every change to the database and its {work.Translation!.Code} translation since they were last saved?");
+        if (DangerButtons("Revert"))
+        {
+            if (db.Dirty) work.ReloadDatabase();
+            if (terms is { Dirty: true })
+            {
+                work.TranslationEdits.Discard(terms);
+                work.Log.Log($"Reverted {terms.File.Name} to its saved file.");
+            }
+        }
         ImGui.EndPopup();
         return pressed;
     }
@@ -95,24 +125,28 @@ internal sealed class DatabaseEdits(Workspace work)
         bool again = way > 0;
         Keep(db);
         if (_steps.Next(again) is not { } step) return null;
-        string name = string.Join(" and ", step.Select(Named));
-        if (!step.TrueForAll(edit => edit.Holds(db, after: !again)))
+        var (records, terms) = step;
+        string name = records.Count > 0 ? string.Join(" and ", records.Select(edit => Named(edit.Section, edit.Ids)))
+            : $"the translation of {Named(terms[0].Place.Section, [.. terms.Select(edit => edit.Place.Id).Distinct()])}";
+        if (!records.TrueForAll(edit => edit.Holds(db, after: !again)) || !terms.TrueForAll(edit => _termsOf!.Holds(edit, after: !again)))
         {
             work.Log.LogWarning($"Can't {(again ? "redo" : "undo")} the change to {name}: it has been changed since.");
             return null;
         }
         db.SetRecording(false);
-        foreach (var edit in step) edit.Apply(db, again);
+        foreach (var edit in records) edit.Apply(db, again);
         db.SetRecording(true);
+        foreach (var edit in terms) _termsOf!.Apply(edit, again);
+        if (terms.Count > 0) work.TranslationEdits.Edited(work.Translation!, _termsOf!);
         _steps.Move(again);
         db.Refresh();
         work.GameChanged();
         work.Log.Log($"{(again ? "Redid" : "Undid")} the change to {name}.");
-        return (step[0].Section, step[0].Ids[0]);
+        return records.Count > 0 ? (records[0].Section, records[0].Ids[0]) : (terms[0].Place.Section, terms[0].Place.Id);
     }
 
-    private static string Named(RecordEdit edit) =>
-        !edit.Section.IsTable ? edit.Section.Label
-        : edit.Ids is [var id] ? $"{edit.Section.Label} {id:0000}"
-        : $"{edit.Ids.Length} records in {edit.Section.Label}";
+    private static string Named(DbSection section, int[] ids) =>
+        !section.IsTable ? section.Label
+        : ids is [var id] ? $"{section.Label} {id:0000}"
+        : $"{ids.Length} records in {section.Label}";
 }

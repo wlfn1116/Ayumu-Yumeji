@@ -30,7 +30,7 @@ internal sealed partial class MapsTab
 
     private void Deselect()
     {
-        _selection = null;
+        (_selection, _bending) = (null, null);
         _selecting = _selMoving = false;
     }
 

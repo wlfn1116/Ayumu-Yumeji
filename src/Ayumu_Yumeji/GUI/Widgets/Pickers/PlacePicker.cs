@@ -49,6 +49,18 @@ internal sealed class PlacePicker
 
     public bool TookEnter { get; private set; }
 
+    public bool Field(Game game, Workspace work, uint field, string title, ref (int Map, int X, int Y) to, float width)
+    {
+        if (AskField("##place", to.Map == 0 ? Words.None : work.Text!.Place(to.Map, to.X, to.Y), width))
+        {
+            var (map, x, y) = to.Map == 0 ? game.Tree.StartOf(0) : to;
+            Ask(field, title, map, x, y);
+        }
+        if (!Took(field, out int picked, out int column, out int line)) return false;
+        to = (picked, column, line);
+        return true;
+    }
+
     private void Set(int node, int x, int y, bool tree, bool areas, string[]? directions, int direction)
     {
         (Node, X, Y, _tree, _areas) = (node, x, y, tree, areas);
@@ -302,7 +314,7 @@ internal sealed class PlacePicker
         if (Scene(game, work) is not { } scene)
         {
             dl.PushClipRect(origin, origin + size, true);
-            dl.AddText(origin + ImGui.GetStyle().WindowPadding, ImGui.GetColorU32(ImGuiCol.TextDisabled), _problem ?? NoMap);
+            dl.AddText(origin + ImGui.GetStyle().WindowPadding, ImGui.GetColorU32(Theme.Faint.OnCanvas), _problem ?? NoMap);
             dl.PopClipRect();
             return false;
         }
@@ -316,7 +328,7 @@ internal sealed class PlacePicker
         dl.PushClipRect(origin, view.End, true);
         MapCanvas.WholeMap(dl, scene, work.Settings, _shown, editor: true, view);
         bool done = _bounds ? PickBounds(dl, map, view, hovered, keys) : PickSquare(dl, map, view, hovered, active, keys);
-        if (scene.Problem != null) MapCanvas.ViewNote(dl, origin, ImGui.GetColorU32(Yellow), scene.Problem);
+        if (scene.Problem != null) MapCanvas.ViewNote(dl, origin, scene.Problem);
         dl.PopClipRect();
         return done;
     }
@@ -380,7 +392,7 @@ internal sealed class PlacePicker
         if (_cursor.Space || _cursor.Enter) (X, Y) = (_cursor.X, _cursor.Y);
         if (map.Holds(X, Y))
         {
-            uint accent = ImGui.GetColorU32(Theme.AccentActive);
+            uint accent = ImGui.GetColorU32(Theme.Mark.OnCanvas);
             var (min, max) = view.Box(X, Y);
             dl.AddOutline(min, max, accent);
             dl.AddOutline(min + Vector2.One, max - Vector2.One, accent);

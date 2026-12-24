@@ -17,6 +17,15 @@ public sealed record EffectParts(Test Equipped, int Branch, CommandPart Equippin
         return null;
     }
 
+    internal EffectParts? While(EventCommand[] list, Test other)
+    {
+        for (int i = Equipping.From; i < Equipping.To; i++)
+            if (Test.Of(list[i]) == other)
+                for (int line = i + 1, end = CommandPart.Of(list, i).Then.To; line < end; line++)
+                    if (Sets(list[line], Equipped, on: true) && CommandPart.Around(list, line) is { } both) return this with { Equipping = both };
+        return null;
+    }
+
     internal static bool Sets(EventCommand c, Test equipped, bool on) =>
         equipped.Exactly is var (variable, value) ? c.SetsVariableToNumber && c.Arg(1) == variable && c.Arg(5) == value == on : Switches(c, equipped.OnSwitch, on);
 

@@ -2,7 +2,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class EffectSystem
 {
-    public int Make(NewRecords records, string name, string graphic, int place)
+    private int Make(NewRecords records, string name, string graphic, int place)
     {
         var db = Database;
         var known = Known;
@@ -19,18 +19,24 @@ public sealed partial class EffectSystem
         on.Add(steps.On);
         if (!Array.Exists(steps.On, c => EffectParts.Switches(c, equipped, on: true))) on.Turn(equipped, true);
         if (!Array.Exists(steps.On, c => c.Code == Cmd.HeroSprite)) on.Look(graphic, place);
+        static bool Flashes(EventCommand c) => c.Code == Cmd.FlashSprite;
+        bool flash = known.TrueForAll(other => Does(other.On, Flashes));
+        if (flash && !Does(steps.On, Flashes)) on.Flash();
         first.Add(Resets([.. first.Lines, .. on.Lines], known));
 
         if (!Does(steps.Off, Ends)) off.Turn(equipped, false);
         off.Add(steps.Off);
         if (!Does(steps.Off, c => c.Code == Cmd.HeroSprite)) off.Call(UnequipEvent(records, equipped));
+        if (flash && !Does(steps.Off, Flashes)) off.Flash();
 
         to.Add(steps.Before);
         to.If(Test.On(equipped), () => to.Add(off.Lines), () => to.Add([.. first.Lines, .. on.Lines]));
         to.Add(steps.After);
         to.Turn(starts, false);
         if (SharedEvent.Unequip.In(db) > 0) UnequipEvent(records, equipped);
-        EveryEffect.Add(db, EffectSwaps.Add(records, [item], swaps.Count > 0 ? swaps : EffectSwaps.Made(db)));
+        int[] items = EffectSwaps.Add(records, [item], swaps.Count > 0 ? swaps : EffectSwaps.Made(db));
+        if (SharedEvent.Lose.In(db) is > 0 and var losing) LoseIn(losing, items);
+        foreach (var counter in EffectCounter.All) counter.Add(records, items);
         records.CommonEvent(name, EventPage.Autorun, starts, to.Commands);
         db.Refresh();
         return item;
@@ -42,7 +48,7 @@ public sealed partial class EffectSystem
         bool Left(Func<EventCommand, bool> resets) => known.Exists(other => Does(other.Off, resets)) && !Does(done, resets);
         var (face, place) = EffectLook.Own(Database, "face");
         if (Left(c => c.Code == Cmd.HeroFace)) to.Face(face, place);
-        if (Left(WalkingSpeed.Sets)) to.Walk(NormalSpeed);
+        if (Left(WalkingSpeed.Sets)) WalkNormally(to);
         foreach (int picture in known.SelectMany(other => Runs(other.Off)).Where(c => c.Code == Cmd.ErasePicture).Select(c => c.Arg(0)).Distinct())
             if (Left(c => EffectLight.Erases(c, picture))) to.Add(Cmd.ErasePicture, picture);
         return to.Lines;
@@ -60,6 +66,21 @@ public sealed partial class EffectSystem
         to.Add(Resets(Database.Commands(id), known));
         if (to.Count > 0) Database.AddCommands(id, to.Lines);
         return id;
+    }
+
+    internal int LoseEvent(NewRecords records)
+    {
+        int id = SharedEvent.Lose.Of(records);
+        LoseIn(id, Effects.SelectMany(effect => effect.Items));
+        return id;
+    }
+
+    private void LoseIn(int commonEvent, IEnumerable<int> items)
+    {
+        var to = new CommandWriter(Database);
+        foreach (int item in items)
+            if (!Array.Exists(Database.Commands(commonEvent), c => c.TakenItem == item)) to.Take(item);
+        if (to.Count > 0) Database.AddCommands(commonEvent, to.Lines);
     }
 
     private void TurnOffIn(int commonEvent, Test equipped)

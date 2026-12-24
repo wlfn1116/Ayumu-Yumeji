@@ -37,7 +37,7 @@ internal sealed partial class ExplorerTab
             last = radius;
             string number = ring.Distance.ToString();
             Vector2 extent = ImGui.CalcTextSize(number), at = new(MathF.Round(start.X - extent.X * 0.5f), MathF.Round(start.Y - radius - extent.Y * 0.5f));
-            dl.AddRectFilled(at - new Vector2(3f, 0f), at + extent + new Vector2(3f, 0f), Ground);
+            dl.AddRectFilled(at - new Vector2(3f, 0f), at + extent + new Vector2(3f, 0f), GameArt.Back);
             dl.AddText(at, text, number);
         }
     }

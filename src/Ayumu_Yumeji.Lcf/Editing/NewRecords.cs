@@ -47,6 +47,9 @@ public sealed class NewRecords(Database db, GameIndex index, IEnumerable<Map> un
 
     public int SharedVariable(string name) => db.Find(DbSections.Variables, name) is > 0 and var known ? known : Variable(name);
 
+    internal IEnumerable<Use> Uses(Func<GameIndex, Dictionary<int, List<Use>>> kind, int id) =>
+        ((GameIndex[])[index, _unsaved.Value]).SelectMany(part => kind(part).GetValueOrDefault(id) ?? []);
+
     public bool ShowsPicture(int number, int exceptIn = 0) =>
         index.MapPictures.Contains(number) || _unsaved.Value.MapPictures.Contains(number) ||
         db.CommonEvents.Values.Any(common => common.Id != exceptIn && Array.Exists(common.Commands, c => c.Code == Cmd.ShowPicture && c.Arg(0) == number));

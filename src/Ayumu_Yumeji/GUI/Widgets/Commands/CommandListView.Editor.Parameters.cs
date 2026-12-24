@@ -62,7 +62,7 @@ internal sealed partial class CommandListView
                 DrawSegment(game, work, def, param, width, is2003);
                 break;
             case ParamKind.TintSample:
-                ColorSample.Tint(width, value, _editArgs[param.Index + 1], _editArgs[param.Index + 2], _editArgs[param.Index + 3]);
+                ColorSample.Tint(width, new(value, _editArgs[param.Index + 1], _editArgs[param.Index + 2], _editArgs[param.Index + 3]));
                 break;
             case ParamKind.FlashSample:
                 ColorSample.Flash(width, value, _editArgs[param.Index + 1], _editArgs[param.Index + 2], _editArgs[param.Index + 3]);

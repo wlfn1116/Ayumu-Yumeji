@@ -167,7 +167,7 @@ internal sealed partial class ResourceManager
         {
             float half = (size.X - InnerGap) * 0.5f;
             ImGui.BeginDisabled(entry == null);
-            if (Glyphs.Button("Play", Glyph.Play, width: half) && entry != null) work.Player(_folder.Name).Play(entry.Path, loop: work.Loops(_folder.Name));
+            if (Glyphs.Button("Play", Glyph.Play, width: half) && entry != null) work.Player(_folder.Name).Play(entry.Path, new Sound(entry.File), work.Loops(_folder.Name));
             ImGui.EndDisabled();
             ImGui.SameLine(0, InnerGap);
             ImGui.BeginDisabled(!work.Player(_folder.Name).Playing);

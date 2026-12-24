@@ -22,7 +22,7 @@ internal sealed partial class ItemCompare
         else
         {
             ImGui.AlignTextToFramePadding();
-            ColoredText(Theme.Accent, of.Title);
+            ColoredText(Theme.Title, of.Title);
         }
         if (_map != null) DrawMapTools(ref row);
         if (!of.Chooses) return !leaves;

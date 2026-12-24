@@ -23,6 +23,18 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
 
     internal int TakenItem => Code == Cmd.Item && Arg(0) == 1 && Arg(1) == 0 ? Arg(2) : 0;
 
+    internal int GivenItem => Code == Cmd.Item && Arg(0) == 0 && Arg(1) == 0 ? Arg(2) : 0;
+
+    internal bool TurnsOff => Code == Cmd.Switch && Arg(3) == 1;
+
+    internal bool Calls(int commonEvent) => Code == Cmd.CallEvent && Arg(0) == 0 && Arg(1) == commonEvent;
+
+    internal bool Animates(int ev) => Code == Cmd.BattleAnimation && Arg(1) == ev;
+
+    internal int RandomNumbers => Code == Cmd.Variable && Arg(4) == 3 ? Math.Abs(Arg(6) - Arg(5)) + 1 : 0;
+
+    internal bool Toggles => Code == Cmd.Switch && Arg(3) == 2;
+
     public bool SetsVariableToNumber => Code == Cmd.Variable && Arg(0) == 0 && Arg(3) == 0 && Arg(4) == 0;
 
     public bool MovesPartyAsVehicle => Code == Cmd.SetVehicleLocation && Arg(0) == -1;

@@ -88,7 +88,7 @@ internal sealed partial class ExplorerTab
         foreach (var sheet in _sheets)
             foreach (var shown in sheet)
             {
-                if (shown.Tint != Lit) dl.AddRectFilled(shown.Min, shown.Max, Ground);
+                if (shown.Tint != Lit) dl.AddRectFilled(shown.Min, shown.Max, GameArt.Back);
                 dl.AddImage(shown.Thumbnail.Texture.Ref, shown.Min, shown.Max, shown.Thumbnail.Uv0, shown.Thumbnail.Uv1, shown.Tint);
             }
     }
@@ -142,7 +142,7 @@ internal sealed partial class ExplorerTab
         {
             if (!_drawn[node]) return;
             Vector2 grow = new(1f + outset + width), min = _drawnMin[node] - grow, max = _drawnMax[node] + grow;
-            dl.AddOutline(min, max, Ground, width + 1f);
+            dl.AddOutline(min, max, GameArt.Back, width + 1f);
             dl.AddOutline(min, max, color, width);
             return;
         }
@@ -150,10 +150,10 @@ internal sealed partial class ExplorerTab
         float radius = _view.Dot + 2.5f + outset;
         if (outset == 0f)
         {
-            dl.AddCircleFilled(at, radius, Ground);
+            dl.AddCircleFilled(at, radius, GameArt.Back);
             dl.AddCircleFilled(at, _view.Dot, Dimmed(node, _tint[node]));
         }
-        else dl.AddCircle(at, _view.Dot + outset + 1.375f, Ground, 0, 1.25f);
+        else dl.AddCircle(at, _view.Dot + outset + 1.375f, GameArt.Back, 0, 1.25f);
         dl.AddCircle(at, radius, color, 0, width);
     }
 

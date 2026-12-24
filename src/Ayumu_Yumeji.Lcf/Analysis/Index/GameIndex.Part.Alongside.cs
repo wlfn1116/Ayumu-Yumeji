@@ -135,14 +135,7 @@ public sealed partial class GameIndex
                 {
                     routes.TurnOn(page.RouteSwitches);
                     if (page.Trigger != 4) continue;
-                    var cond = page.Condition;
-                    int[] switches = ((cond.Flags & PageCondition.UsesSwitchA) != 0, (cond.Flags & PageCondition.UsesSwitchB) != 0) switch
-                    {
-                        (true, true) => [cond.SwitchA, cond.SwitchB],
-                        (true, false) => [cond.SwitchA],
-                        (false, true) => [cond.SwitchB],
-                        _ => [],
-                    };
+                    int[] switches = page.Condition.Switches;
                     if (switches.Length == 0) pages.Add((ev.Id, page.Number));
                     else _switched.Add(new Switched(switches, [], [(ev.Id, page.Number)]));
                 }

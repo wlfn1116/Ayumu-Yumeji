@@ -18,23 +18,22 @@ public sealed partial class YnfgTemplate
         }
     }
 
-    private void Begin(NewRecords records, Map map)
+    private void Begin(NewRecords records, Map map, int walking)
     {
         int started = records.Switch(Started);
-        var (item, reading) = Instructions.On ? MakeInstructions(records) : default;
+        bool reads = Introduction.Length > 0 || Instructions.On;
+        var (item, instructions) = Instructions.On ? MakeInstructions(records) : default;
         var ev = Put(records.Database, map, 0, 0, "New game", EventPage.Autorun, to =>
         {
-            if (Introduction.Length > 0)
-            {
-                to.Tint(Dark, 0);
-                to.Say(Introduction);
-                to.Tint(Bright, Second);
-            }
+            if (reads) to.Tint(Dark, 0);
+            to.Say(Introduction);
             if (Instructions.On)
             {
+                to.Call(instructions);
                 to.Give(item);
-                to.Turn(reading, true);
             }
+            to.Call(walking);
+            if (reads) to.Tint(Bright, Second);
             to.Turn(started, true);
         });
         var done = new EventPage();
@@ -42,13 +41,23 @@ public sealed partial class YnfgTemplate
         map.AddPage(ev, null, done);
     }
 
-    private (int Item, int Reading) MakeInstructions(NewRecords records)
+    private (int Item, int CommonEvent) MakeInstructions(NewRecords records)
     {
         int reading = records.Switch(Instructions.Name);
         var to = new CommandWriter(records.Database);
         to.Say(InstructionsText);
         to.Turn(reading, false);
-        records.CommonEvent(Instructions.Name, EventPage.Autorun, reading, to.Commands);
-        return (records.Item(Instructions.Name, ("type", RecordUses.SwitchItem), ("uses", 0), ("switch_id", reading)), reading);
+        int shows = records.CommonEvent(Instructions.Name, EventPage.Autorun, reading, to.Commands);
+        return (records.Item(Instructions.Name, ("type", RecordUses.SwitchItem), ("uses", 0), ("switch_id", reading)), shows);
+    }
+
+    private int MakeWalking(NewRecords records)
+    {
+        if (SharedEvent.Walk.In(records.Database) is > 0 and var known) return known;
+        var to = new CommandWriter(records.Database);
+        to.Walk(Speed);
+        int walking = SharedEvent.Walk.Of(records);
+        records.Database.AddCommands(walking, to.Lines);
+        return walking;
     }
 }

@@ -20,18 +20,29 @@ public sealed class MapChange(Map map)
         return ev;
     }
 
-    public void Insert(MapEvent ev, EventPage after, EventPage page)
+    public void Insert(MapEvent ev, EventPage after, EventPage page) => Reorder(ev, () => map.AddPage(ev, after, page));
+
+    public void Remove(MapEvent ev, EventPage page) => Reorder(ev, () => map.RemovePage(ev, page));
+
+    public void Move(MapEvent ev, EventPage page, EventPage after) => Reorder(ev, () =>
+    {
+        map.RemovePage(ev, page);
+        map.AddPage(ev, after, page);
+    });
+
+    private void Reorder(MapEvent ev, Action change)
     {
         Edit(ev);
-        map.AddPage(ev, after, page);
+        EventPage[] before = [.. ev.Pages];
+        change();
+        int Now(int page) => page >= 1 && page <= before.Length && ev.Pages.IndexOf(before[page - 1]) is >= 0 and var at ? at + 1 : page;
         foreach (var other in map.Events.Values)
             foreach (var calling in other.Pages)
             {
-                bool Shifted(EventCommand c) =>
-                    c.Code == Cmd.CallEvent && c.Arg(0) == 1 && c.Arg(2) >= page.Number && (c.Arg(1) == ev.Id || c.Arg(1) == MapEvent.This && other == ev);
-                if (!Array.Exists(calling.Commands, Shifted)) continue;
+                bool Moved(EventCommand c) => c.Code == Cmd.CallEvent && c.Arg(0) == 1 && (c.Arg(1) == ev.Id || c.Arg(1) == MapEvent.This && other == ev) && Now(c.Arg(2)) != c.Arg(2);
+                if (!Array.Exists(calling.Commands, Moved)) continue;
                 Edit(other);
-                calling.Commands = [.. calling.Commands.Select(c => Shifted(c) ? c.With([1, c.Arg(1), c.Arg(2) + 1]) : c)];
+                calling.Commands = [.. calling.Commands.Select(c => Moved(c) ? c.With([1, c.Arg(1), Now(c.Arg(2))]) : c)];
             }
     }
 

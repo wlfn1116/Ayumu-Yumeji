@@ -177,27 +177,31 @@ internal sealed partial class CommandListView
         if (line >= 0) (_picked, _anchor, _takeKeys) = (line, line, true);
     }
 
-    public static Vector4 Color(CommandKind kind) => kind switch
+    private static readonly Dictionary<CommandKind, ThemeColor> KindColors = new()
     {
-        CommandKind.Comment => Rgb(118, 158, 118),
-        CommandKind.Message => Rgb(232, 222, 170),
-        CommandKind.Flow => Rgb(120, 176, 255),
-        CommandKind.Data => Rgb(255, 178, 102),
-        CommandKind.Travel => Rgb(240, 132, 214),
-        CommandKind.Picture => Rgb(110, 204, 204),
-        CommandKind.Sound => Rgb(184, 156, 242),
-        CommandKind.Screen => Rgb(150, 196, 150),
-        CommandKind.Call => Rgb(255, 232, 110),
-        CommandKind.Character => Rgb(196, 200, 255),
-        CommandKind.System => Rgb(170, 170, 170),
-        _ => Rgb(223, 226, 232),
+        [CommandKind.Comment] = ThemeColor.Hue(118, 158, 118),
+        [CommandKind.Message] = ThemeColor.Hue(232, 222, 170),
+        [CommandKind.Flow] = ThemeColor.Hue(120, 176, 255),
+        [CommandKind.Data] = ThemeColor.Hue(255, 178, 102),
+        [CommandKind.Travel] = ThemeColor.Hue(240, 132, 214),
+        [CommandKind.Picture] = ThemeColor.Hue(110, 204, 204),
+        [CommandKind.Sound] = ThemeColor.Hue(184, 156, 242),
+        [CommandKind.Screen] = ThemeColor.Hue(150, 196, 150),
+        [CommandKind.Call] = ThemeColor.Hue(255, 232, 110),
+        [CommandKind.Character] = ThemeColor.Hue(196, 200, 255),
+        [CommandKind.System] = Gray,
     };
+
+    public static ThemeColor Color(CommandKind kind) => KindColors.GetValueOrDefault(kind, TextColor);
+
+    private static readonly ThemeColor WarnedText = ThemeColor.Hue(250, 226, 110), WarnedTextNext = ThemeColor.Hue(246, 150, 140),
+                                       WarnedRow = ThemeColor.Hue(255, 226, 60), WarnedRowNext = ThemeColor.Hue(255, 105, 90);
 
     private const double WarnedSeconds = 4;
     private const float WarnedRowAlpha = 0.14f, MarkedRowAlpha = 0.16f, UnusedRowAlpha = 0.07f;
 
-    private static Vector4 Warned(Vector4 yellow, Vector4 red) =>
-        Vector4.Lerp(yellow, red, 0.5f - 0.5f * MathF.Cos((float)(ImGui.GetTime() % WarnedSeconds / WarnedSeconds * Math.Tau)));
+    private static Vector4 Warned(Vector4 color, Vector4 next) =>
+        Vector4.Lerp(color, next, 0.5f - 0.5f * MathF.Cos((float)(ImGui.GetTime() % WarnedSeconds / WarnedSeconds * Math.Tau)));
 
     private bool Follows(EventCommand c) => Leads && (c.PartyTarget != null || c.Code == Cmd.CallEvent);
 
@@ -293,7 +297,7 @@ internal sealed partial class CommandListView
     private LineLook Look() => new(
         ImGui.CalcTextSize("0").X * (Math.Max(3, _commands.Length.ToString().Length) + 0.5f), ImGui.CalcTextSize("  ").X,
         ImGui.CalcTextSize("Text").X, ImGui.CalcTextSize("Comment").X, ImGui.CalcTextSize("Script").X, ImGui.GetColorU32(ImGuiCol.HeaderActive),
-        ImGui.GetColorU32(Warned(Rgb(255, 226, 60), Rgb(255, 105, 90)) with { W = WarnedRowAlpha }), Warned(Rgb(250, 226, 110), Rgb(246, 150, 140)));
+        ImGui.GetColorU32(Warned(WarnedRow, WarnedRowNext) with { W = WarnedRowAlpha }), Warned(WarnedText, WarnedTextNext));
 
     private void DrawLine(Workspace work, int mapId, int row, int i, bool take, in LineLook look)
     {
@@ -396,7 +400,7 @@ internal sealed partial class CommandListView
         Vector2 at = ImGui.GetCursorScreenPos();
         float left = ImGui.GetWindowPos().X, gap = ImGui.GetStyle().ItemSpacing.Y;
         ImGui.GetWindowDrawList().AddRectFilled(new Vector2(left, at.Y - MathF.Floor(gap * 0.5f)),
-            new Vector2(left + ImGui.GetWindowWidth(), at.Y + ImGui.GetTextLineHeight() + MathF.Ceiling(gap * 0.5f)), Rgba(0, 0, 0, 70));
+            new Vector2(left + ImGui.GetWindowWidth(), at.Y + ImGui.GetTextLineHeight() + MathF.Ceiling(gap * 0.5f)), Rgba(0, 0, 0, Theme.Palette.Light ? 24 : 70));
         _aligned!.Beside?.Invoke(row, false);
         ImGui.Dummy(new Vector2(0f, ImGui.GetTextLineHeight()));
     }

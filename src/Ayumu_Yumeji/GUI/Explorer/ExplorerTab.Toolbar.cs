@@ -87,7 +87,7 @@ internal sealed partial class ExplorerTab
         ImGui.SetNextItemWidth(combo);
         if (Dropdown("##thumbnail_kind", ref kind, ThumbnailKinds)) settings.ExplorerWholeMaps = kind == 1;
         ImGui.EndDisabled();
-        FormLabel("Colour", label);
+        FormLabel("Color", label);
         Pick("##colour", ref settings.ExplorerColour, Colours, ColourKeys, combo);
         FormLabel("Links", label);
         Pick("##links", ref settings.ExplorerLinks, LinkKinds, LinkKeys, combo);
@@ -102,14 +102,14 @@ internal sealed partial class ExplorerTab
         ImGui.BeginDisabled(_compared == null);
         ImGui.Checkbox("Highlight changes", ref settings.ExplorerChanges);
         ImGui.EndDisabled();
-        Tip("Draws the links added, removed, and changed since the other version in their own colours.", disabled: true);
+        Tip("Draws the links added, removed, and changed since the other version in their own colors.", disabled: true);
         DrawDepthLimit();
-        ImGui.SeparatorText("Colours");
+        ImGui.SeparatorText("Colors");
         DrawGradient(label);
         FormLabel("No way found", label);
         string unreached = settings.ExplorerUnreachedColour;
-        if (ColourSquare("##unreached_colour", ref unreached)) settings.ExplorerUnreachedColour = unreached;
-        if (ImGui.Button("Reset colours"))
+        if (ColorSquare("##unreached_colour", ref unreached)) settings.ExplorerUnreachedColour = unreached;
+        if (ImGui.Button("Reset colors"))
             (settings.ExplorerGradient, settings.ExplorerUnreachedColour) = ([.. Config.AppSettings.DefaultGradient], Config.AppSettings.DefaultUnreached);
         ImGui.EndPopup();
     }
@@ -173,7 +173,7 @@ internal sealed partial class ExplorerTab
 
     private bool DirectionButton(string label, Glyph glyph, bool on, int route)
     {
-        ImGui.PushStyleColor(ImGuiCol.Text, on ? RouteColour(route) : ImGui.GetColorU32(ImGuiCol.TextDisabled));
+        ImGui.PushStyleColor(ImGuiCol.Text, on ? Theme.Legible(ImGui.ColorConvertU32ToFloat4(RouteColour(route))) : ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
         bool pressed = Glyphs.Button(label, glyph);
         ImGui.PopStyleColor();
         return pressed;
@@ -198,25 +198,16 @@ internal sealed partial class ExplorerTab
         var dl = ImGui.GetWindowDrawList();
         for (int step = 0; step < (int)wide; step += 2)
             dl.AddRectFilled(new Vector2(at.X + step, at.Y + 3f), new Vector2(at.X + MathF.Min(step + 2, wide), at.Y + square - 3f), Shade(step / wide));
-        HelpMarker("Click the bar to add a colour. Click a colour to change it; right-click it or press Delete to remove it.");
+        HelpMarker("Click the bar to add a color. Click a color to change it; right-click it or press Delete to remove it.");
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + label);
         int gone = -1;
         for (int i = 0; i < stops.Count; i++)
         {
             if (i > 0) ImGui.SameLine(0, inner);
             string colour = stops[i];
-            if (ColourSquare(Id("##stop", i.ToString()), ref colour)) stops[i] = colour;
+            if (ColorSquare(Id("##stop", i.ToString()), ref colour)) stops[i] = colour;
             if ((ImGui.IsItemClicked(ImGuiMouseButton.Right) || DeleteOnItem()) && stops.Count > 2) gone = i;
         }
         if (gone >= 0) stops.RemoveAt(gone);
-    }
-
-    private static bool ColourSquare(string id, ref string colour)
-    {
-        int rgb = Convert.ToInt32(colour[1..], 16);
-        var picked = new Vector3((rgb >> 16 & 0xFF) / 255f, (rgb >> 8 & 0xFF) / 255f, (rgb & 0xFF) / 255f);
-        if (!ImGui.ColorEdit3(id, ref picked, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel | ImGuiColorEditFlags.NoOptions)) return false;
-        colour = $"#{(int)MathF.Round(picked.X * 255f):X2}{(int)MathF.Round(picked.Y * 255f):X2}{(int)MathF.Round(picked.Z * 255f):X2}";
-        return true;
     }
 }

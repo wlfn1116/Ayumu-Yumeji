@@ -1,3 +1,5 @@
+using Ayumu_Yumeji.Lcf;
+
 namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class SoundPlayer
@@ -10,17 +12,17 @@ internal sealed partial class SoundPlayer
 
     private partial void Begin(string path)
     {
-        (Path, _given) = (path, Heard);
-        var (how, heard, fade, loop) = (_how, Heard, _fadeIn, _loop);
+        Path = path;
+        var (how, heard, loop) = (_how, Heard, _loop);
         Voice.Prepare();
         _starting = Task.Run(() =>
         {
-            try { return Make(path, heard, how.Tempo, how.Balance, fade, loop); }
+            try { return Make(path, how, heard, loop); }
             catch (Exception ex) { return new Started(null, null, ex.Message); }
         });
     }
 
-    private static Started Make(string path, int volume, int tempo, int balance, double fadeIn, bool loop)
+    private static Started Make(string path, Sound how, int volume, bool loop)
     {
         byte[] file = File.ReadAllBytes(path);
         if (file.Length < 4) return new Started(null, null, "The file is empty.");
@@ -29,16 +31,16 @@ internal sealed partial class SoundPlayer
         if (midi && sounds == null)
         {
             if (!OperatingSystem.IsMacOS()) return new Started(null, null, "MIDI music needs a SoundFont (.sf2). Choose one in Settings under Game files.");
-            if (MidiPlayer.Start(path, volume, tempo, balance, (int)fadeIn) is not { } player) return new Started(null, null, "It isn't a MIDI file this can read.");
+            if (MidiPlayer.Start(path, volume, how.Tempo, how.Balance, how.FadeIn) is not { } player) return new Started(null, null, "It isn't a MIDI file this can read.");
             player.Loop = loop;
             return new Started(null, player, null);
         }
-        var source = sounds != null ? MidiSource.Of(file, sounds, tempo, balance) : SampleSource.Of(file);
+        var source = sounds != null ? MidiSource.Of(file, sounds, how.Tempo, how.Balance) : SampleSource.Of(file);
         if (source == null) return new Started(null, null, midi ? "It isn't a MIDI file this can read." : "It isn't a sound this can play.");
-        return Voice.Start(source, volume, midi ? 100 : tempo, midi ? 50 : balance, fadeIn, loop, out string why) is { } voice ? new Started(voice, null, null) : new Started(null, null, why);
+        return Voice.Start(source, volume, midi ? 100 : how.Tempo, midi ? 50 : how.Balance, how.FadeIn, loop, out string why) is { } voice ? new Started(voice, null, null) : new Started(null, null, why);
     }
 
-    public string? Update()
+    private partial string? Advance()
     {
         if (_starting is { } starting)
         {
@@ -53,12 +55,8 @@ internal sealed partial class SoundPlayer
         if (_midi is { Failed: true }) return Failed("The system's MIDI instruments could not be opened.");
         if (_voice is { Ended: true } || _midi is { Ended: true }) Stop();
         if (!Playing) return null;
-        if (_given != Heard)
-        {
-            _given = Heard;
-            if (_voice != null) _voice.Volume = _given;
-            if (_midi != null) _midi.Volume = _given;
-        }
+        _voice?.Volume = Heard;
+        _midi?.Volume = Heard;
         Time = _voice != null ? (_voice.Position, _voice.Length) : _midi != null ? (_midi.Position, _midi.Length) : default;
         return null;
     }

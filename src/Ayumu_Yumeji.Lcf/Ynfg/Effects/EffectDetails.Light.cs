@@ -14,16 +14,10 @@ public sealed partial class EffectDetails
     public EffectLight? Light => _light == 0 || _db.Commands(_light) is var list && LightAt(list) is var line && line < 0
         ? null : new EffectLight(list[line].Text(_db.Encoding), list[line].Arg(NumberArg), list[line].Arg(TransparencyArg));
 
-    private void StopErasing(int picture)
-    {
-        foreach (int id in Shared.Concat(_system.Effects.Select(effect => effect.CommonEvent)))
-            if (Array.Exists(_db.Commands(id), c => EffectLight.Erases(c, picture))) _db.SetCommands(id, [.. _db.Commands(id).Where(c => !EffectLight.Erases(c, picture))]);
-    }
-
     public void SetLight(NewRecords records, EffectLight? light)
     {
         var old = Light;
-        if (old != null && old.Number != light?.Number && !records.ShowsPicture(old.Number, exceptIn: _light)) StopErasing(old.Number);
+        if (old != null && old.Number != light?.Number && !records.ShowsPicture(old.Number, exceptIn: _light)) StopResetting(c => EffectLight.Erases(c, old.Number));
         if (old != null)
         {
             var list = _db.Commands(_light);

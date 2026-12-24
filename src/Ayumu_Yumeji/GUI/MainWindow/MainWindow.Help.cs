@@ -52,7 +52,10 @@ internal sealed partial class MainWindow
         [
             ("Arrow keys", "Move the square cursor on the map"),
             ("Space", "Draw or fill at the cursor with the chosen tool"),
-            ("Shift+arrow keys", "Size a selection, rectangle, or oval from the cursor"),
+            ("Shift+arrow keys", "Size a selection, line, curve, rectangle, or oval from the cursor"),
+            ("Drag, then click", "With Curve, draw a line, then bend it"),
+            ("Space, arrow keys", "With Curve, bend the line you sized; press Space again to draw it"),
+            ("Esc, right-click", "With Curve, drop the line you're bending"),
             ("I, right-click", "Pick up the tile under the cursor or the mouse, with any tool but Select"),
             ("Shift+right-drag", "Pick up several tiles, with any tool but Select"),
             ("I", "With Select, draw with the selected tiles"),
@@ -111,6 +114,8 @@ internal sealed partial class MainWindow
             ("Ctrl+T", "In Add from TKcode, turn the chosen lines into Show text"),
             ("Drop a file", "On the text in Add from TKcode, open the file there"),
             ("Del", "In a move route, delete the chosen move"),
+            ("Drag", "In Show picture and Move picture, move the picture"),
+            ("Drag a frame", "In Show picture and Move picture, zoom the picture"),
         ]),
         ("Pickers",
         [
@@ -122,7 +127,7 @@ internal sealed partial class MainWindow
             ("Enter, double-click", "Pick it and close, the same as OK"),
             ("Mouse wheel", "On a map, zoom; drag with the right or middle button, or press Ctrl+arrow keys, to move it"),
             ("Drag\nShift+arrow keys", "On a map where an area is asked for, mark it"),
-            ("Shift+arrow keys", "On a picture where a transparent colour is asked for, move 8 pixels at a time"),
+            ("Shift+arrow keys", "On a picture where a transparent color is asked for, move 8 pixels at a time"),
         ]),
         ("Database",
         [
@@ -146,6 +151,7 @@ internal sealed partial class MainWindow
             ("Arrow keys, Space", "In an animation, move between the cells of the frame and pick one"),
             ("Shift+F10, right-click", "In an animation, open the cell's menu"),
             ("Drag", "Move a cell of an animation, or an enemy in a troop"),
+            ("Drag a frame", "Zoom a cell of an animation"),
         ]),
         ("Explorer",
         [
@@ -169,7 +175,7 @@ internal sealed partial class MainWindow
             ("D", "Mark the selected map as a debug room"),
             ("Alt+Left\nAlt+Right", "Back or forward; so do the mouse's back and forward buttons"),
             ("Drag, mouse wheel", "Move or zoom the view"),
-            ("Del, right-click", "In Show..., take a colour off the colour bar"),
+            ("Del, right-click", "In Show..., take a color off the color bar"),
         ]),
         ("Comparing maps and records",
         [

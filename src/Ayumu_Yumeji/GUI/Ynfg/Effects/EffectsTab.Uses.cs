@@ -12,7 +12,7 @@ internal sealed partial class EffectsTab
     private readonly PlacePicker _places = new();
     private int _commandsOf;
     private List<CommandPlace> _given = [], _reactions = [];
-    private (GameIndex? Index, int Item, int Database) _usesOf;
+    private (EffectSystem? System, (int Item, int With) Effect) _usesOf;
 
     private void DrawCommands(Database db, EffectDetails details)
     {
@@ -32,19 +32,8 @@ internal sealed partial class EffectsTab
         if (_form.DrawCommands(LcfSchema.Struct("CommonEvent").Field("event_commands")!, record, _commandsOf, Rest(Em(6f), 1))) db.Touch(DbSections.CommonEvents);
     }
 
-    private void DrawUses(Game game, Effect effect, EffectDetails details)
+    private void TakePlaces(Game game, Effect effect)
     {
-        if (_usesOf != (work.Index, effect.Items[0], _detailsOf.Database))
-        {
-            _usesOf = (work.Index, effect.Items[0], _detailsOf.Database);
-            FindUses(game.Database, effect, details);
-        }
-        Box("Given in", 0, 1);
-        DrawPlaces("New event...", "Makes an event that gives the player this effect.", GivenField, _given, enabled: true);
-        EndBox();
-        Box("Events that react to it", 0, 2);
-        DrawPlaces("New reaction...", "Changes what an event does while this effect is equipped: it can run away, open, change its graphic, and more.", ReactionField, _reactions, details.Equipped > 0);
-        EndBox();
         foreach (uint field in (ReadOnlySpan<uint>)[GivenField, ReactionField])
             if (_places.Took(field, out int map, out int x, out int y) && map > 0)
             {
@@ -56,22 +45,30 @@ internal sealed partial class EffectsTab
 
     private void FindUses(Database db, Effect effect, EffectDetails details)
     {
+        if (_usesOf == _detailsOf) return;
+        _usesOf = _detailsOf;
         IEnumerable<Use> Standing(IReadOnlyDictionary<int, List<Use>>? of, int id) =>
             (of?.GetValueOrDefault(id) ?? []).Where(use => !use.At.InCommonEvent || db.CommonEvents.GetValueOrDefault(use.At.Event)?.Commands.Length > 0);
-        bool Reacts(Use use) => use.Kind is UseKind.Read or UseKind.PageCondition && !(use.At.InCommonEvent && details.CommonEvents.Contains(use.At.Event));
+        HashSet<int> own = [.. details.CommonEvents, .. EffectCounter.EventsIn(db)];
+        bool Reacts(Use use) => use.Kind is UseKind.Read or UseKind.PageCondition && !(use.At.InCommonEvent && own.Contains(use.At.Event));
+        IEnumerable<CommandPlace> Checking(int equipped) => Standing(work.Index?.Switches, equipped).Where(Reacts).Select(use => use.At).Distinct();
+        if (effect.With != null)
+        {
+            var (item, with) = effect.Key;
+            var second = Checking(work.EffectSystem.SwitchOf(with)).ToHashSet();
+            _reactions = [.. Checking(work.EffectSystem.SwitchOf(item)).Where(at => second.Contains(at) || second.Contains(at with { Line = at.Line + 1 }) || second.Contains(at with { Line = at.Line - 1 })).Order()];
+            return;
+        }
         var uses = effect.Items.SelectMany(id => Standing(work.Index?.Items, id).Select(use => (Item: id, Use: use))).ToLookup(own => (own.Use.At.Map, own.Use.At.Event));
-        bool Gives(Use use) => use.Kind == UseKind.Write && use.Op == 0;
-        bool Takes(Use use) => use.Kind == UseKind.Write && use.Op == 1;
-        bool Swaps(IEnumerable<(int Item, Use Use)> here) => here.Any(lost => Takes(lost.Use) && here.Any(given => Gives(given.Use) && given.Item != lost.Item));
+        bool Swaps(IEnumerable<(int Item, Use Use)> here) => here.Any(lost => lost.Use.TakesItem && here.Any(given => given.Use.GivesItem && given.Item != lost.Item));
         List<Use> items = [.. uses.Where(here => !Swaps(here)).SelectMany(here => here).Select(own => own.Use)];
-        var equipped = details.Equipped > 0 ? Standing(work.Index?.Switches, details.Equipped) : [];
-        _given = [.. items.Where(use => use.Kind == UseKind.Sale || Gives(use)).Select(use => use.At).Distinct()];
+        _given = [.. items.Where(use => use.GivesItem).Select(use => use.At).Distinct()];
         var givers = _given.Select(at => (at.Map, at.Event)).ToHashSet();
         items.RemoveAll(use => use.Kind == UseKind.PageCondition && givers.Contains((use.At.Map, use.At.Event)));
-        _reactions = [.. items.Concat(equipped).Where(Reacts).Select(use => use.At).Distinct().Order()];
+        _reactions = [.. items.Where(Reacts).Select(use => use.At).Concat(details.Switches.SelectMany(Checking)).Distinct().Order()];
     }
 
-    private void DrawPlaces(string button, string help, uint field, List<CommandPlace> places, bool enabled)
+    private void NewPlace(string button, string help, uint field, bool enabled)
     {
         ImGui.BeginDisabled(!enabled || work.ReadOnly || work.FullIndex == null);
         if (Glyphs.Button(button, Glyph.Add))
@@ -83,6 +80,10 @@ internal sealed partial class EffectsTab
         }
         ImGui.EndDisabled();
         Tip(work.FullIndex == null ? work.MapsUnread : enabled ? help : NoSwitch, disabled: true);
+    }
+
+    private void DrawPlaces(List<CommandPlace> places)
+    {
         if (work.Text == null) return;
         ImGui.BeginChild("##places");
         foreach (int i in VisibleRows(places.Count))

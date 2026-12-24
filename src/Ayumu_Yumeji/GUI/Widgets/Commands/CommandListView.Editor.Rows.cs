@@ -54,7 +54,10 @@ internal sealed partial class CommandListView
             int previous = value;
             if (DrawParam(game, work, def, param, ref value, natural < 0f ? share : natural, alone, is2003))
             {
+                var waiting = Array.FindAll(def.Params, other => other.Kind == ParamKind.Number && other.Absent != 0 && !other.Used(_editArgs));
                 _editArgs[at] = param.Slot.Written(_editArgs[at], value);
+                foreach (var other in waiting)
+                    if (other.Used(_editArgs) && other.Index < _editArgs.Count && _editArgs[other.Index] == 0) _editArgs[other.Index] = other.Absent;
                 if (param.Kind == ParamKind.Number) Follow(def, param.Index, previous, value);
             }
             ImGui.PopID();
@@ -125,7 +128,12 @@ internal sealed partial class CommandListView
     private void Follow(CommandDef def, int source, int before, int after)
     {
         foreach (int echo in def.Echoing(source))
-            if (echo < _editArgs.Count && (_editArgs[echo] & 0xFF) == before) _editArgs[echo] = _editArgs[echo] & ~0xFF | after;
+        {
+            if (echo >= _editArgs.Count) continue;
+            int held = _editArgs[echo];
+            if (held == before) _editArgs[echo] = after;
+            else if ((held & 0xFF) == CommandDef.Echoed(before)) _editArgs[echo] = held & ~0xFF | after;
+        }
     }
 
     private readonly record struct Row(int First, int Last, bool Alone);

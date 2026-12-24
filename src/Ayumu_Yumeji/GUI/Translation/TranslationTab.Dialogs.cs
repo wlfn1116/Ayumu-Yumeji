@@ -17,7 +17,7 @@ internal sealed partial class TranslationTab
     private void AskNew()
     {
         (_folder, _name, _description, _code) = ("", "", "", "");
-        (_openNew, _gameVersion) = (true, -1);
+        (_openNew, _followed) = (true, (-1, -1));
     }
 
     private void AskDetails()
@@ -172,11 +172,5 @@ internal sealed partial class TranslationTab
         work.TranslationChanged();
         work.Log.Log(report.Files.Count == 0 ? $"{language.Code} is up to date."
             : $"Updated {language.Code}: {Words.Counted(report.Files.Count, "file")} written, {report.Added} new, {report.Changed} changed, {report.Stale} moved to .stale.po files.");
-        if (!ReferenceEquals(_language, language)) return;
-        _edited.Clear();
-        _filesListed = false;
-        _po = _file.Length > 0 ? language.Po(_file) : null;
-        _editFor = -1;
-        _version++;
     }
 }

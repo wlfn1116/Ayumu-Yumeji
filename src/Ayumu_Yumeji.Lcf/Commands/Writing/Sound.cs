@@ -10,7 +10,27 @@ public sealed record Sound(string Name, int Volume = 100, int Tempo = 100, int B
 
     public bool Plays => !ResourceUses.IsNone(Name);
 
-    public static Sound Of(EventCommand command, Encoding encoding) => new(command.Text(encoding), command.Arg(0), command.Arg(1), command.Arg(2));
+    public static Sound Of(EventCommand command, Encoding encoding) => Of(command.Code, command.Args, command.Text(encoding));
+
+    public static Sound Of(int code, IReadOnlyList<int> args, string name)
+    {
+        var (at, modes, fades) = code switch
+        {
+            Cmd.PlayBgm => (0, 4, true),
+            Cmd.SystemBgm => (1, 5, true),
+            Cmd.SystemSe => (1, 4, false),
+            Cmd.AddMoveRoute => (2, 0, false),
+            _ => (0, 3, false),
+        };
+        int read = 0, fade = fades ? Next(0) : 0;
+        return new Sound(name, Next(100), Next(100), Next(50), fade);
+
+        int Next(int usual)
+        {
+            int index = at + read++;
+            return index < args.Count && new Slot(modes, read).Read(args) == 0 ? args[index] : usual;
+        }
+    }
 
     public static Sound Of(ChunkList record, Database db)
     {

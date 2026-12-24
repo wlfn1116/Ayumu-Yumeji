@@ -2,7 +2,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public readonly record struct Test(int Kind, int Id, int A = 0, int B = 0, int C = 0)
 {
-    private const int OfSwitch = 0, OfVariable = 1, OfItem = 4, OfFacing = 6;
+    private const int OfSwitch = 0, OfVariable = 1, OfItem = 4, OfFacing = 6, OfActionKey = 8;
     private const int Equal = 0, OrMore = 1, OrLess = 2, More = 3, Less = 4;
 
     public static Test On(int id) => new(OfSwitch, id);
@@ -23,6 +23,8 @@ public readonly record struct Test(int Kind, int Id, int A = 0, int B = 0, int C
 
     public static Test Faces(int ev, int direction) => new(OfFacing, ev, direction);
 
+    public static Test Pressed => new(OfActionKey, 0);
+
     public static Test? Of(EventCommand command) =>
         command.Code == Cmd.Branch ? new Test(command.Arg(0), command.Arg(1), command.Arg(2), command.Arg(3), command.Arg(4)) : null;
 
@@ -33,8 +35,6 @@ public readonly record struct Test(int Kind, int Id, int A = 0, int B = 0, int C
     public (int Variable, int Value)? Exactly => Kind == OfVariable && A == 0 && C == Equal ? (Id, B) : null;
 
     public (int Variable, int Value)? Least => Kind == OfVariable && A == 0 && C == OrMore ? (Id, B) : null;
-
-    public (int Variable, int Other)? AboveVariable => Kind == OfVariable && A == 1 && C == More ? (Id, B) : null;
 
     public int Item => Kind == OfItem && A == 0 ? Id : 0;
 

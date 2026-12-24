@@ -83,9 +83,7 @@ internal sealed partial class CommandListView
             NamePicker.File("##text", ref _editText, work, folder, audio ? Words.Silence : Words.None);
             if (!audio) return;
             ImGui.SameLine(0, inner);
-            int at = _editCode switch { Cmd.PlayBgm => 1, Cmd.SystemBgm => 2, Cmd.SystemSe => 1, Cmd.AddMoveRoute => 2, _ => 0 };
-            int Number(int index, int fallback) => index < _editArgs.Count ? _editArgs[index] : fallback;
-            SoundButton.Draw(work, "##play", folder, _editText, Number(at, 100), Number(at + 1, 100), Number(at + 2, 50));
+            SoundButton.Draw(work, "##play", folder, Sound.Of(_editCode, _editArgs, _editText));
         }
         else
         {

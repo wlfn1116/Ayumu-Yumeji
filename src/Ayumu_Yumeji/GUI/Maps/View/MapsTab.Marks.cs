@@ -95,7 +95,7 @@ internal sealed partial class MapsTab
             _framed.AddRange(_framing);
             _frame = FrameOf(map, _framed);
         }
-        DrawFrames(dl, map, view, _frame, MapCanvas.Faded(ImGui.GetColorU32(Theme.AccentActive), EventAlpha));
+        DrawFrames(dl, map, view, _frame, MapCanvas.Faded(ImGui.GetColorU32(Theme.Mark.OnCanvas), EventAlpha));
     }
 
     private MapCanvas.RimSquare[] FrameOf(Map map, IEnumerable<(int X, int Y)> squares) => MapCanvas.Rim(squares.ToHashSet(), Around ? map : null);
@@ -163,7 +163,7 @@ internal sealed partial class MapsTab
             if (!_startLabels.TryGetValue(sharing, out string? label)) _startLabels[sharing] = label = StartLabel(sharing);
             Ring(place.X, place.Y, Rgba(120, 220, 140), label);
         }
-        if (work.Save is { } save && save.MapId == map.Id) Ring(save.X, save.Y, ImGui.GetColorU32(Theme.AccentActive), "Party");
+        if (work.Save is { } save && save.MapId == map.Id) Ring(save.X, save.Y, ImGui.GetColorU32(Theme.Mark.OnCanvas), "Party");
         if (work.Profile is { HasShortcut: true, ShortcutVariables: var shortcut } && work.Save is { } s && s.Variable(shortcut.Map) == map.Id)
             Ring(s.Variable(shortcut.X), s.Variable(shortcut.Y), Rgba(255, 210, 90), "Phone shortcut");
     }
@@ -184,6 +184,6 @@ internal sealed partial class MapsTab
         string text = $"({x}, {y})   lower {lower}   upper {upper - TileId.Upper}";
         if (scene.Tiles is { } tiles)
             text += $"   terrain {tiles.Chipset.Terrain[TileId.LowerKind(lower)]}   {(tiles.Passable(lower, upper) ? "passable" : "blocked")}";
-        MapCanvas.ViewLine(dl, view.Origin, view.Size.Y, Rgba(223, 226, 232), text, covers);
+        MapCanvas.ViewLine(dl, view.Origin, view.Size.Y, MapCanvas.LabelText, text, covers);
     }
 }

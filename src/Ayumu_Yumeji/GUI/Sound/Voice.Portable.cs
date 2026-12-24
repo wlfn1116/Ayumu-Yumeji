@@ -26,9 +26,9 @@ internal sealed unsafe class Voice
     public bool Ended { get; private set; }
     public string? Failed { get; private set; }
 
-    private Voice(SampleSource source, SDLAudioStreamPtr stream, int volume, int tempo, int balance, double fadeIn, bool loop)
+    private Voice(SampleSource source, SDLAudioStreamPtr stream, int volume, int tempo, int balance, int fadeIn, bool loop)
     {
-        (_source, _stream, _rate, _fadeIn, Volume, Loop) = (source, stream, source.Rate * tempo / 100.0, fadeIn, volume, loop);
+        (_source, _stream, _rate, _fadeIn, Volume, Loop) = (source, stream, source.Rate * tempo / 100.0, fadeIn / 1000.0, volume, loop);
         (_left, _right) = (Math.Min(1f, (100 - balance) / 50f), Math.Min(1f, balance / 50f));
         SDL.SetAudioStreamFrequencyRatio(stream, tempo / 100f);
         new Thread(Run) { IsBackground = true, Name = "Sound", Priority = ThreadPriority.AboveNormal }.Start();
@@ -36,7 +36,7 @@ internal sealed unsafe class Voice
 
     public static void Prepare() => _ready = _ready || SDL.InitSubSystem((uint)SDLInitFlags.Audio);
 
-    public static Voice? Start(SampleSource source, int volume, int tempo, int balance, double fadeIn, bool loop, out string why)
+    public static Voice? Start(SampleSource source, int volume, int tempo, int balance, int fadeIn, bool loop, out string why)
     {
         why = "";
         if (!Alive.TryAddCount()) return null;

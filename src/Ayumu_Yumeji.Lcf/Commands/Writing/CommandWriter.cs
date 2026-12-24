@@ -4,6 +4,9 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1)
 {
+    internal const int Quickest = 8, AsUsual = -1, Mosaic = 17;
+    private const int MostOfAnItem = 99, FadingOut = 10, DoorOpening = 7, White = 31;
+
     private readonly List<EventCommand> _lines = [];
     private int _depth;
 
@@ -52,9 +55,9 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
         Add(Cmd.EndLoop);
     }
 
-    public void Turn(int @switch, bool on) => Add(Cmd.Switch, 0, @switch, @switch, on ? 0 : 1);
+    public static EventCommand Turns(int @switch, bool on) => new(Cmd.Switch, 0, [], [0, @switch, @switch, on ? 0 : 1]);
 
-    public static EventCommand TurnsOn(int @switch) => new(Cmd.Switch, 0, [], [0, @switch, @switch, 0]);
+    public void Turn(int @switch, bool on) => _lines.Add(Turns(@switch, on).Moved(_depth));
 
     public void Toggle(int @switch) => Add(Cmd.Switch, 0, @switch, @switch, 2);
 
@@ -68,7 +71,11 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
 
     public void Give(int item) => Add(Cmd.Item, 0, 0, item, 0, 1);
 
-    public void Take(int item) => Add(Cmd.Item, 1, 0, item, 0, 1);
+    public void Take(int item) => Add(Cmd.Item, 1, 0, item, 0, MostOfAnItem);
+
+    internal void RaiseLevel() => Add(Cmd.Level, 1, leader, 0, 0, 1, 0);
+
+    public void Earn(int money) => Add(Cmd.Gold, 0, 0, money);
 
     public void Learn(int skill, bool learns) => Add(Cmd.Skills, 0, 0, learns ? 0 : 1, 0, skill);
 
@@ -85,22 +92,41 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
 
     public void Note(string text) => Add(Cmd.Comment, text);
 
-    public void Animate(int animation, bool wait)
+    public void Animate(int animation, bool wait, int on = MapEvent.Player)
     {
-        if (animation > 0) Add(Cmd.BattleAnimation, animation, MapEvent.Player, wait ? 1 : 0, 0);
+        if (animation > 0) Add(Cmd.BattleAnimation, animation, on, wait ? 1 : 0, 0);
     }
 
-    public void Look(string graphic, int place) => Add(Cmd.HeroSprite, graphic, leader, place, 0);
+    public void Look(string graphic, int place, bool transparent = false) => Add(Cmd.HeroSprite, graphic, leader, place, transparent ? 1 : 0);
 
     public void Face(string faceset, int place) => Add(Cmd.HeroFace, faceset, leader, place);
 
-    internal void Move(params ReadOnlySpan<int> steps) => Add(Cmd.MoveEvent, [MapEvent.Player, 8, 0, 0, .. steps]);
+    internal void Route(int ev, int frequency, params ReadOnlySpan<int> steps) => Add(Cmd.MoveEvent, [ev, frequency, 0, 0, .. steps]);
+
+    internal void Move(params ReadOnlySpan<int> steps) => Route(MapEvent.Player, Quickest, steps);
+
+    internal void FadeOut(int ev)
+    {
+        ReadOnlySpan<int> less = [MoveStep.LessOpaque, MoveStep.LessOpaque];
+        Route(ev, Quickest, [MoveStep.AnimationOff, .. less, MoveStep.Pause, .. less, MoveStep.Pause, .. less, MoveStep.Pause, .. less]);
+        Wait(FadingOut);
+    }
 
     internal void Climb(params ReadOnlySpan<int> steps)
     {
         Move([MoveStep.ThroughOn, MoveStep.Slower, .. steps, MoveStep.Faster, MoveStep.ThroughOff]);
-        Add(Cmd.ProceedWithMovement);
+        FinishMoving();
     }
+
+    internal void FinishMoving() => Add(Cmd.ProceedWithMovement);
+
+    internal void OpenDoor()
+    {
+        Route(MapEvent.This, DoorOpening, MoveStep.FaceRight, MoveStep.FaceUp);
+        FinishMoving();
+    }
+
+    internal void Flash() => Add(Cmd.FlashSprite, MapEvent.Player, White, White, White, White, 10, 1);
 
     public void ShakeHead() =>
         Move(MoveStep.TurnLeft, MoveStep.Pause, MoveStep.TurnAround, MoveStep.Pause, MoveStep.TurnAround, MoveStep.Pause, MoveStep.TurnAround, MoveStep.Pause, MoveStep.TurnLeft);
@@ -121,9 +147,9 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
 
     public void Tint(int light, int tenths) => Add(Cmd.TintScreen, light, light, light, 100, tenths, 1);
 
-    public void HideScreen() => Add(Cmd.EraseScreen, -1);
+    public void HideScreen(int how = AsUsual) => Add(Cmd.EraseScreen, how);
 
-    public void ShowScreen() => Add(Cmd.ShowScreen, -1);
+    public void ShowScreen(int how = AsUsual) => Add(Cmd.ShowScreen, how);
 
     public void Teleport(int map, int x, int y, int direction = -1) => Add(Cmd.Teleport, direction >= 0 ? [map, x, y, direction] : [map, x, y]);
 

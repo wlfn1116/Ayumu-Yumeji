@@ -45,9 +45,11 @@ public sealed record CommandDef(int Code, string TextLabel, string TextFolder, b
     public int Absent(IReadOnlyList<int> args, int index)
     {
         foreach (var (code, echo, source) in CommandForms.Echoes)
-            if (code == Code && echo == index) return source < args.Count ? args[source] : 0;
+            if (code == Code && echo == index) return source < args.Count ? Echoed(args[source]) : 0;
         return Array.Find(Params, param => param.Index == index && param.Absent != 0)?.Absent ?? 0;
     }
+
+    public static int Echoed(int value) => Math.Clamp(value, 0, 0xFF);
 
     public IEnumerable<int> Echoing(int source) =>
         CommandForms.Echoes.Where(echo => echo.Code == Code && echo.Source == source).Select(echo => echo.Index);
@@ -55,7 +57,7 @@ public sealed record CommandDef(int Code, string TextLabel, string TextFolder, b
     public int Kept(IReadOnlyList<int> args, int original)
     {
         int end = Params.Select(param => param.Index + param.Span).Append(TextIndex + 1).Max();
-        if (args.Count > end || original >= args.Count) return args.Count;
+        if (args.Count > end || original >= args.Count || HoldsManiac(args)) return args.Count;
         for (int index = original; index < args.Count; index++)
             if (args[index] != Absent(args, index)) return args.Count;
         return original;

@@ -177,7 +177,7 @@ internal sealed partial class ExplorerTab
     {
         if (colour == "none") return;
         Style(graph, RoutesAlone, ConnectionsAlone);
-        ImGui.SeparatorText(colour == "distance" ? "Colour: distance from the Start/Center" : "Colour: map tree folder");
+        ImGui.SeparatorText(colour == "distance" ? "Color: distance from the Start/Center" : "Color: map tree folder");
         if (colour == "distance")
         {
             DrawDistances(graph);

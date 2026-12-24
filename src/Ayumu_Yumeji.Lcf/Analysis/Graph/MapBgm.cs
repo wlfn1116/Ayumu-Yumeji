@@ -1,21 +1,18 @@
 using System.Collections.Concurrent;
-using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
 
 public sealed class MapBgm(Game game, GameIndex index)
 {
-    public static readonly (string Name, int Volume, int Tempo, int Balance) Silence = (Words.Silence, 100, 100, 50);
-
     private readonly ILookup<int, MapLink> _from = index.Links.ToLookup(link => link.At.Map);
     private readonly ILookup<int, int> _into = index.Links.Where(link => link.At.Map != link.ToMap).ToLookup(link => link.ToMap, link => link.At.Map);
     private readonly HashSet<int> _commons = [.. game.Database.CommonEvents.Values.Where(common => common.Commands.Any(Touches)).Select(common => common.Id)];
-    private readonly ConcurrentDictionary<int, Dictionary<CommandPlace, (bool Echo, (string Name, int Volume, int Tempo, int Balance)? Music)>> _beside = new();
+    private readonly ConcurrentDictionary<int, Dictionary<CommandPlace, (bool Echo, Sound? Music)>> _beside = new();
 
-    public static (bool Known, (string Name, int Volume, int Tempo, int Balance)? Music) Own(Game game, Map map, IPageState pages)
+    public static (bool Known, Sound? Music) Own(Game game, Map map, IPageState pages)
     {
-        (string Name, int Volume, int Tempo, int Balance)? start = null;
-        var songs = new List<(string Name, int Volume, int Tempo, int Balance)>();
+        Sound? start = null;
+        var songs = new List<Sound>();
         var openers = new List<int>();
         bool stops = false, clash = false;
         foreach (var ev in map.Events.Values.OrderBy(ev => ev.Id))
@@ -42,8 +39,8 @@ public sealed class MapBgm(Game game, GameIndex index)
                 else if (command.Code is Cmd.JumpToLabel or Cmd.EndEvent) sure = false;
                 else if (command.Code is Cmd.PlayBgm or Cmd.FadeOutBgm)
                 {
-                    var music = command.Code == Cmd.PlayBgm ? Music(command, game.Encoding) : Silence;
-                    if (music == Silence) stops |= always;
+                    var music = command.Code == Cmd.PlayBgm ? Heard(Sound.Of(command, game.Encoding)) : Sound.None;
+                    if (music == Sound.None) stops |= always;
                     else
                     {
                         if (!songs.Exists(song => Same(song, music))) songs.Add(music);
@@ -55,14 +52,14 @@ public sealed class MapBgm(Game game, GameIndex index)
         }
         if (clash) return (true, null);
         if (start != null) return (true, start);
-        if (stops) return (true, songs.Count switch { 0 => Silence, 1 => songs[0], _ => null });
-        if (game.Tree.MusicOf(map.Id) is { Music.Length: > 0 } info) return (true, Heard(info.Music, info.MusicVolume, info.MusicTempo, info.MusicBalance));
+        if (stops) return (true, songs.Count switch { 0 => Sound.None, 1 => songs[0], _ => null });
+        if (game.Tree.MusicOf(map.Id) is { Music.Length: > 0 } info) return (true, Heard(info.Bgm));
         return songs.Count switch { 0 => (false, null), 1 => (true, songs[0]), _ => (true, null) };
     }
 
-    public (string Name, int Volume, int Tempo, int Balance)? ArrivalMusic(int target)
+    public Sound? ArrivalMusic(int target)
     {
-        var heard = new List<(string Name, int Volume, int Tempo, int Balance)>();
+        var heard = new List<Sound>();
         int ways = 0;
         foreach (var link in index.Links)
         {
@@ -77,9 +74,9 @@ public sealed class MapBgm(Game game, GameIndex index)
             : null;
     }
 
-    private Dictionary<CommandPlace, (bool Echo, (string Name, int Volume, int Tempo, int Balance)? Music)> Leaving(int source)
+    private Dictionary<CommandPlace, (bool Echo, Sound? Music)> Leaving(int source)
     {
-        var found = new Dictionary<CommandPlace, (bool Echo, (string Name, int Volume, int Tempo, int Balance)? Music)>();
+        var found = new Dictionary<CommandPlace, (bool Echo, Sound? Music)>();
         if (source == 0)
         {
             foreach (var link in _from[0])
@@ -98,7 +95,7 @@ public sealed class MapBgm(Game game, GameIndex index)
         return found;
     }
 
-    private (bool Near, (string Name, int Volume, int Tempo, int Balance)? Music) Around(EventCommand[] commands, int line, Map? map, int self)
+    private (bool Near, Sound? Music) Around(EventCommand[] commands, int line, Map? map, int self)
     {
         if (line < 0 || line >= commands.Length) return (true, null);
         foreach (int step in (int[])[1, -1])
@@ -115,7 +112,7 @@ public sealed class MapBgm(Game game, GameIndex index)
                     break;
                 }
                 if (Touches(command) || command.Code == Cmd.CallEvent && Calls(command, map, self))
-                    return (true, command.Code == Cmd.PlayBgm ? Music(command, game.Encoding) : command.Code == Cmd.FadeOutBgm ? Silence : null);
+                    return (true, command.Code == Cmd.PlayBgm ? Heard(Sound.Of(command, game.Encoding)) : command.Code == Cmd.FadeOutBgm ? Sound.None : null);
             }
         }
         return (false, null);
@@ -134,13 +131,8 @@ public sealed class MapBgm(Game game, GameIndex index)
 
     private static bool Touches(EventCommand command) => command.Code is Cmd.PlayBgm or Cmd.FadeOutBgm or Cmd.PlayMemorizedBgm;
 
-    private static bool Same((string Name, int Volume, int Tempo, int Balance) a, (string Name, int Volume, int Tempo, int Balance) b) =>
+    private static bool Same(Sound a, Sound b) =>
         string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
 
-    private static (string Name, int Volume, int Tempo, int Balance) Music(EventCommand command, Encoding encoding) =>
-        Heard(command.Text(encoding), command.Args.Length > 1 ? command.Arg(1) : 100,
-              command.Args.Length > 2 ? command.Arg(2) : 100, command.Args.Length > 3 ? command.Arg(3) : 50);
-
-    private static (string Name, int Volume, int Tempo, int Balance) Heard(string name, int volume, int tempo, int balance) =>
-        ResourceUses.IsNone(name) || volume <= 0 ? Silence : (name, volume, tempo, balance);
+    private static Sound Heard(Sound music) => music.Plays && music.Volume > 0 ? music : Sound.None;
 }

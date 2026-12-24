@@ -34,6 +34,7 @@ internal sealed partial class MainWindow
     internal bool Loading => _work.IndexBuilding;
 
     internal bool RoundedCorners => _settings.RoundedCorners;
+    internal ThemeColors Colors => _settings.Colors;
 
     private bool _refocused;
     private long _lookedAt;

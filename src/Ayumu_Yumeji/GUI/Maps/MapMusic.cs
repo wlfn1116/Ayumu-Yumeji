@@ -7,14 +7,14 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed class MapMusic
 {
     private readonly SoundPlayer _player = new();
-    private (string Path, int Volume, int Tempo, int Balance) _asked = ("", 0, 0, 0);
-    private string _name = "";
-    private (string Name, int Volume, int Tempo, int Balance)? _found;
-    private (Map? Map, PageOverlay? Pages) _foundFor;
+    private string _asked = "", _name = "";
+    private (Map? Map, PageOverlay? Pages) _askedFor;
+    private Sound? _found;
+    private (Map? Map, PageOverlay? Pages, int Edits) _foundFor;
     private double _foundAt = double.NegativeInfinity;
-    private Task<(string Name, int Volume, int Tempo, int Balance)?>? _arrivals;
+    private Task<Sound?>? _arrivals;
     private (int Map, GameIndex? Index) _arrivalsFor;
-    private (Game? Game, int Map, (string Name, int Volume, int Tempo, int Balance)? Music) _arrived;
+    private (Game? Game, int Map, Sound? Music) _arrived;
     private (GameIndex? Index, MapBgm Bgm) _bgm;
 
     public string FileName { get; private set; } = "";
@@ -30,33 +30,32 @@ internal sealed class MapMusic
             return;
         }
         double now = ImGui.GetTime();
-        var foundFor = (map, work.Pages);
+        var foundFor = (map, work.Pages, game.Tree.Edits);
         if (foundFor != _foundFor || now - _foundAt > 1.0 || _arrivals is { IsCompleted: true })
         {
             (_found, _foundFor, _foundAt) = (Wanted(work, game, map), foundFor, now);
-            FileName = _found is not { Name: var name } || ResourceUses.IsNone(name) ? "" : Path.GetFileName(game.FilePath("Music", name)) ?? name;
+            FileName = _found is { Plays: true } found ? Path.GetFileName(game.FilePath("Music", found.Name)) ?? found.Name : "";
         }
-        if (!on || work.Sounds.Playing || _found is not { } music || ResourceUses.IsNone(music.Name))
+        if (on && !work.Sounds.Playing && _arrivals != null) return;
+        if (!on || work.Sounds.Playing || _found is not { Plays: true } music)
         {
             Stop();
             return;
         }
-        string path = game.FilePath("Music", music.Name) ?? "";
-        var asked = (path, music.Volume, music.Tempo, music.Balance);
-        if (asked != _asked)
+        string? path = game.FilePath("Music", music.Name);
+        string asked = path ?? music.Name;
+        var askedFor = (map, work.Pages);
+        bool same = string.Equals(asked, _asked, StringComparison.OrdinalIgnoreCase), elsewhere = askedFor != _askedFor;
+        if (!same || elsewhere && (music.Tempo, music.Balance) != (_player.Playback.Tempo, _player.Playback.Balance))
         {
-            bool goesOn = path.Length > 0 && string.Equals(path, _player.Path, StringComparison.OrdinalIgnoreCase) &&
-                          (music.Tempo, music.Balance) == (_asked.Tempo, _asked.Balance);
-            _asked = asked;
-            if (!goesOn)
-            {
-                _player.Stop();
-                _name = music.Name;
-                if (path.Length == 0) work.Log.LogError($"Music\\{music.Name} is not in the game folder.");
-                else _player.Play(path, music.Volume, music.Tempo, music.Balance, loop: true);
-            }
+            _player.Stop();
+            (_asked, _name) = (asked, music.Name);
+            if (path == null) work.Log.LogError($"Music\\{music.Name} is not in the game folder.");
+            else _player.Play(path, same ? music with { FadeIn = 0 } : music, loop: true);
         }
-        if (_player.Playing) _player.SetVolume(_asked.Volume);
+        if (elsewhere) _player.Take(music);
+        _askedFor = askedFor;
+        _player.Follow(music);
     }
 
     public void Advance(Workspace work)
@@ -67,10 +66,10 @@ internal sealed class MapMusic
     public void Stop()
     {
         _player.Stop();
-        _asked = ("", 0, 0, 0);
+        _asked = "";
     }
 
-    private (string Name, int Volume, int Tempo, int Balance)? Wanted(Workspace work, Game game, Map map)
+    private Sound? Wanted(Workspace work, Game game, Map map)
     {
         var (known, music) = MapBgm.Own(game, map, work.Pages);
         if (known || work.Index is not { } index)

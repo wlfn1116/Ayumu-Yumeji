@@ -70,7 +70,7 @@ internal sealed partial class MainWindow
         if (found.News.Count > 0) ImGui.SeparatorText("What's new");
         foreach (var (name, text) in found.News)
         {
-            if (found.News.Count > 1) ColoredText(Theme.Accent, name);
+            if (found.News.Count > 1) ColoredText(Theme.Title, name);
             WrappedText(text);
         }
         EndCard();

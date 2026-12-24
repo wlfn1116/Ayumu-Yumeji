@@ -167,7 +167,7 @@ internal sealed class GridCursor
     public static void Draw(ImDrawListPtr dl, Vector2 min, Vector2 max, bool inside = false)
     {
         (min, max) = (UI.Snap(min), UI.Snap(max));
-        uint focus = ImGui.GetColorU32(Theme.Focus), dark = 0x96000000;
+        uint focus = ImGui.GetColorU32(Theme.Focus.OnCanvas), dark = 0x96000000;
         if (inside && max.X - min.X >= 6f && max.Y - min.Y >= 6f)
         {
             dl.AddOutline(min, max, focus);

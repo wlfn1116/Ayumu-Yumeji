@@ -5,6 +5,8 @@ public sealed partial class YnfgTemplate
     public readonly record struct Door(int X, int Y, int InX, int InY)
     {
         internal static Door Upright(int x, int y) => new(x, y, x, y + 1);
+
+        internal int Way => X == InX ? EventPage.Up : X > InX ? EventPage.Right : EventPage.Left;
     }
 
     public readonly record struct NexusPlan(int Width, int Height, Door Home, Door[] Doors, bool Loops = false);

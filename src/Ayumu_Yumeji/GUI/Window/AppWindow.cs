@@ -7,6 +7,7 @@ using Hexa.NET.SDL3;
 using SDLWindow = Hexa.NET.ImGui.Backends.SDL3.SDLWindow;
 using SDLWindowPtr = Hexa.NET.SDL3.SDLWindowPtr;
 
+using Ayumu_Yumeji.Config;
 using Ayumu_Yumeji.Core;
 
 namespace Ayumu_Yumeji.GUI;
@@ -20,6 +21,7 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
     private DrawDataRenderer? _renderer;
     private bool _sdlBackend, _openGLBackend, _rounded;
     private float _scale;
+    private ThemeColors _colors;
 
     public SDLWindowPtr Handle { get; private set; }
     public uint Id { get; private set; }
@@ -57,7 +59,7 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
 
         float shown = DisplayScale();
         if (Platform.SizesOpenWindow && width <= 0 && shown > 1f) Resize(MathF.Min(shown, MostStartScale));
-        Style(shown, rounded: false);
+        Style(shown, AppSettings.ReadyThemes[0].Colors, rounded: false);
         return StartDrawing();
     }
 
@@ -109,7 +111,7 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
         string marked = WindowPixelFormat.MarkedSrgb(Handle) switch
         {
             true => ", window marked sRGB",
-            false => ", linear window: dark colours turn grey if Windows' \"Automatically manage color for apps\" is on",
+            false => ", linear window: dark colors turn gray if Windows' \"Automatically manage color for apps\" is on",
             null => "",
         };
         log.Log($"Graphics: {Text(GLStringName.Renderer)} ({Text(GLStringName.Vendor)}), OpenGL {Text(GLStringName.Version)}{marked}.");
@@ -129,10 +131,10 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
             SDL.SetWindowSize(Handle, (int)MathF.Round(width * ratio), (int)MathF.Round(height * ratio));
     }
 
-    private void Style(float scale, bool rounded)
+    private void Style(float scale, ThemeColors colors, bool rounded)
     {
-        (_scale, _rounded) = (scale, rounded);
-        Theme.Apply(ImGui.GetStyle(), scale, rounded);
+        (_scale, _colors, _rounded) = (scale, colors, rounded);
+        Theme.Apply(ImGui.GetStyle(), colors, scale, rounded);
     }
 
     public void Rescale()
@@ -140,19 +142,20 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
         float next = DisplayScale();
         if (MathF.Abs(next - _scale) <= 0.01f) return;
         Resize(next / _scale);
-        Style(next, _rounded);
+        Style(next, _colors, _rounded);
     }
 
-    public void Round(bool rounded)
+    public void Restyle(ThemeColors colors, bool rounded)
     {
-        if (rounded != _rounded) Style(_scale, rounded);
+        if (colors != _colors || rounded != _rounded) Style(_scale, colors, rounded);
     }
 
     public void NewFrame()
     {
         // The theme's colours are already sRGB. A driver or overlay that enables this turns dark colours grey.
         Gl.Disable(GLEnableCap.FramebufferSrgb);
-        Gl.ClearColor(0.082f, 0.090f, 0.114f, 1f);
+        var ground = Theme.Palette.Background;
+        Gl.ClearColor(ground.X, ground.Y, ground.Z, 1f);
         Gl.Clear(GLClearBufferMask.ColorBufferBit);
         if (_openGLBackend) ImGuiImplOpenGL3.NewFrame();
         ImGuiImplSDL3.NewFrame();

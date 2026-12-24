@@ -10,7 +10,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class MainWindow
 {
-    private readonly record struct LogLine(string Level, List<(Vector4 Color, string Text)> Segments);
+    private readonly record struct LogLine(string Level, List<(ThemeColor Color, string Text)> Segments);
     private readonly ConcurrentQueue<(string lvl, string msg)> _incoming = new();
     private readonly List<LogLine> _lines = [];
     private int _queued;
@@ -21,8 +21,8 @@ internal sealed partial class MainWindow
     private float _rowsWidth;
     private int _rowsLines;
 
-    private readonly record struct LogRow(string Prefix, Vector4 PrefixColor, float Indent,
-                                          List<(Vector4 Color, string Text)> Segments);
+    private readonly record struct LogRow(string Prefix, ThemeColor PrefixColor, float Indent,
+                                          List<(ThemeColor Color, string Text)> Segments);
 
     private const int MaxLines = 4000;
 
@@ -92,7 +92,7 @@ internal sealed partial class MainWindow
         float indent = ImGui.CalcTextSize(levelText).X + LevelGap;
         float avail = MathF.Max(width - indent, 1f);
 
-        var row = new List<(Vector4 Color, string Text)>();
+        var row = new List<(ThemeColor Color, string Text)>();
         float used = 0f;
         bool first = true;
 
@@ -197,7 +197,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static (Vector4 color, string text) LevelStyle(string level) => level switch
+    private static (ThemeColor color, string text) LevelStyle(string level) => level switch
     {
         LogLevel.PrefixWarning => (Yellow, "[WARN]"),
         LogLevel.PrefixError => (Red, "[ERROR]"),
@@ -205,16 +205,16 @@ internal sealed partial class MainWindow
         _ => (PrefixGray, "[INFO]"),
     };
 
-    private static List<(Vector4 Color, string Text)> Colored(string message)
+    private static List<(ThemeColor Color, string Text)> Colored(string message)
     {
-        var parts = new List<(Vector4, string)>();
+        var parts = new List<(ThemeColor, string)>();
         var color = Gray;
         int from = 0;
         foreach (Match code in LogColor.Code().Matches(message))
         {
             if (code.Index > from) parts.Add((color, message[from..code.Index]));
             var rgb = code.Groups;
-            color = rgb[1].Success ? Rgb(int.Parse(rgb[1].Value), int.Parse(rgb[2].Value), int.Parse(rgb[3].Value)) : Gray;
+            color = rgb[1].Success ? ThemeColor.Of(int.Parse(rgb[1].Value), int.Parse(rgb[2].Value), int.Parse(rgb[3].Value)) : Gray;
             from = code.Index + code.Length;
         }
         if (from < message.Length) parts.Add((color, message[from..]));

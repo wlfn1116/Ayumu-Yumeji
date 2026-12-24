@@ -201,7 +201,7 @@ internal sealed partial class DatabaseTab
     private static void MarkPicked(ImDrawListPtr dl, Vector2 min, Vector2 max)
     {
         dl.AddOutline(min - Vector2.One, max + Vector2.One, TroopDark);
-        dl.AddOutline(min, max, ImGui.GetColorU32(Theme.AccentActive));
+        dl.AddOutline(min, max, ImGui.GetColorU32(Theme.Mark.OnCanvas));
     }
 
     private void DrawTroopBackdrop(Game game, Database db)

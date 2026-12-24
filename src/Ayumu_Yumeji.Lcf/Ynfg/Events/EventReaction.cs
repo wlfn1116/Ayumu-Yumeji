@@ -1,10 +1,11 @@
 namespace Ayumu_Yumeji.Lcf;
 
-public enum ReactionKind { RunAway, ComeCloser, StandStill, ChangeLook, Disappear, RunEvent, OnlyThere, OnlyWork }
+public enum ReactionKind { RunAway, ComeCloser, StandStill, LetThrough, ChangeLook, Disappear, RunEvent, OnlyThere, OnlyWork }
 
 public sealed class EventReaction(Map map, MapEvent ev, EventPage page)
 {
-    private const int Quick = 6;
+    private const int ThickestWall = 10;
+    private static readonly (int Direction, int X, int Y)[] Sides = [(EventPage.Up, 0, -1), (EventPage.Right, 1, 0), (EventPage.Down, 0, 1), (EventPage.Left, -1, 0)];
 
     public EventPage Page = page;
     public ReactionKind Kind;
@@ -14,8 +15,9 @@ public sealed class EventReaction(Map map, MapEvent ev, EventPage page)
     public Sound Refusing = Sound.None;
     public bool ShakesHead;
 
-    public string? Problem(Test when) =>
+    public string? Problem(Database db, Test when) =>
         Kind != ReactionKind.OnlyWork && !Page.Condition.Takes(when) ? "This page's conditions have no room for another one of that kind."
+        : Kind == ReactionKind.LetThrough && !Open(db, ev.X, ev.Y) && Ways(db).Count == 0 ? "The player can't stand anywhere behind this wall."
         : Kind == ReactionKind.ChangeLook && Graphic.Length == 0 ? "Pick the graphic it changes to."
         : Kind == ReactionKind.RunEvent && Runs == 0 ? "Pick the common event." : null;
 
@@ -43,13 +45,13 @@ public sealed class EventReaction(Map map, MapEvent ev, EventPage page)
 
     private EventPage Reacting(Database db)
     {
-        var reacting = Kind == ReactionKind.Disappear ? new EventPage() : Page.Clone();
-        reacting.Condition = Page.Condition.With(When);
+        var reacting = (Kind == ReactionKind.Disappear ? new EventPage { Condition = Page.Condition } : Page).Needing(When);
         switch (Kind)
         {
-            case ReactionKind.RunAway: Move(EventPage.Fleeing); break;
-            case ReactionKind.ComeCloser: Move(EventPage.Approaching); break;
-            case ReactionKind.StandStill: reacting.MoveType = EventPage.Still; break;
+            case ReactionKind.RunAway: reacting.MoveQuickly(EventPage.Fleeing); break;
+            case ReactionKind.ComeCloser: reacting.MoveQuickly(EventPage.Approaching); break;
+            case ReactionKind.StandStill: reacting.StandStill(); break;
+            case ReactionKind.LetThrough: LetThrough(db, reacting); break;
             case ReactionKind.ChangeLook: (reacting.CharSet, reacting.CharIndex) = (Graphic, Place); break;
             case ReactionKind.RunEvent:
                 var to = new CommandWriter(db);
@@ -58,7 +60,42 @@ public sealed class EventReaction(Map map, MapEvent ev, EventPage page)
                 break;
         }
         return reacting;
+    }
 
-        void Move(int how) => (reacting.MoveType, reacting.MoveFrequency) = (how, Math.Max(reacting.MoveFrequency, Quick));
+    private void LetThrough(Database db, EventPage page)
+    {
+        var to = new CommandWriter(db);
+        if (Open(db, ev.X, ev.Y)) page.Layer = page.UsesTile && !TileSet.Passable(Tiles(db)!, 0, TileId.Upper + page.CharIndex) ? EventPage.AboveCharacters : EventPage.BelowCharacters;
+        else
+        {
+            void Walk(int steps)
+            {
+                to.Move([MoveStep.ThroughOn, .. Enumerable.Repeat(MoveStep.Forward, steps), MoveStep.ThroughOff]);
+                to.FinishMoving();
+            }
+            var ways = Ways(db);
+            if (ways.DistinctBy(way => way.Steps).Count() == 1) Walk(ways[0].Steps);
+            else
+                foreach (var (direction, steps) in ways) to.If(Test.Faces(MapEvent.Player, direction), () => Walk(steps));
+            (page.Trigger, page.Layer) = (EventPage.PlayerTouch, EventPage.SameLayer);
+        }
+        page.Commands = to.Commands;
+    }
+
+    private Chipset? Tiles(Database db) => db.Chipsets.GetValueOrDefault(map.ChipsetId);
+
+    private bool Open(Database db, int x, int y)
+    {
+        var (column, line) = map.Square(x, y);
+        return map.Holds(column, line) && Tiles(db) is { } chipset && TileSet.Passable(chipset, map.LowerAt(column, line), map.UpperAt(column, line));
+    }
+
+    private List<(int Direction, int Steps)> Ways(Database db)
+    {
+        var ways = new List<(int, int)>();
+        foreach (var (direction, x, y) in Sides)
+            if (Open(db, ev.X - x, ev.Y - y) && Enumerable.Range(1, ThickestWall).FirstOrDefault(step => Open(db, ev.X + x * step, ev.Y + y * step)) is > 0 and var wall)
+                ways.Add((direction, wall + 1));
+        return ways;
     }
 }

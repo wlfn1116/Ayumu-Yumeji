@@ -4,7 +4,8 @@ namespace Ayumu_Yumeji.Lcf;
 
 internal static class WalkingSpeed
 {
-    private const int Slowest = 1, Fastest = 6;
+    private const int Slowest = 1;
+    public const int Fastest = 6;
 
     public static int[] Steps(int speed) => [.. Enumerable.Repeat(MoveStep.Slower, Fastest - Slowest), .. Enumerable.Repeat(MoveStep.Faster, speed - Slowest)];
 

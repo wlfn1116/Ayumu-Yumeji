@@ -150,7 +150,9 @@ internal sealed partial class MapsTab
             musicSet |= NamePicker.File("##music", ref music, work, "Music", Words.None);
             ImGui.SameLine(0, inner);
             ImGui.EndDisabled();
-            SoundButton.Draw(work, "##play_music", "Music", music, info.MusicSound, game);
+            ImGui.PushID(info.Id);
+            SoundButton.Draw(work, "##play_music", "Music", info.Bgm, game);
+            ImGui.PopID();
             ImGui.BeginDisabled(Locked);
         }
         if (musicSet) game.Tree.SetMusic(info.Id, musicType, music);

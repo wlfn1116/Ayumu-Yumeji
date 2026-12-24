@@ -8,7 +8,7 @@ namespace Ayumu_Yumeji.GUI;
 internal enum Glyph
 {
     None,
-    Select, Rectangle, Oval, Fill, Lower, Upper, Layer, Grid,
+    Select, Line, Curve, Rectangle, Oval, Fill, Lower, Upper, Layer, Grid,
     Back = 0xE72B, Forward = 0xE72A, ZoomOut = 0xE71F, ZoomIn = 0xE8A3, GameView = 0xE7FC, EditorView = 0xE80A,
     Show = 0xE890, Events = 0xE945, Pencil = 0xE70F, Cut = 0xE8C6, Copy = 0xE8C8, Paste = 0xE77F, Clear = 0xE75C,
     Undo = 0xE7A7, Redo = 0xE7A6, Save = 0xE74E, SaveAs = 0xE792, Revert = 0xE777, Play = 0xE768, TestPlay = 0xEBE8,
@@ -51,27 +51,31 @@ internal static partial class Glyphs
     {
         var style = ImGui.GetStyle();
         if (width < 0f) width = MathF.Max(4f, ImGui.GetContentRegionAvail().X + width);
-        if (!Shown || glyph == Glyph.None) return Frame(label, width, filled, small);
-
-        float side = Side, pad = style.FramePadding.X, text = TextWidth(label), both = side + style.ItemInnerSpacing.X + text;
-        bool named = _mode != Mode.Only && name && (width <= 0f || both + pad * 2f <= width);
-        if (width <= 0f) width = named ? both + pad * 2f : ImGui.GetFrameHeight();
-        float at = MathF.Floor((width - (named ? both : side)) * 0.5f);
-        bool pressed;
-        if (named)
-        {
-            float room = width - pad * 2f - text;
-            ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2((at - pad + both - text + 0.25f) / room, 0.5f));
-            pressed = Frame(label, width, filled, small);
-            ImGui.PopStyleVar();
-        }
+        if (filled) Theme.PushFilled();
+        bool named = true, pressed;
+        if (!Shown || glyph == Glyph.None) pressed = Frame(label, width, small);
         else
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, 0u);
-            pressed = Frame(label, width, filled, small);
-            ImGui.PopStyleColor();
+            float side = Side, pad = style.FramePadding.X, text = TextWidth(label), both = side + style.ItemInnerSpacing.X + text;
+            named = _mode != Mode.Only && name && (width <= 0f || both + pad * 2f <= width);
+            if (width <= 0f) width = named ? both + pad * 2f : ImGui.GetFrameHeight();
+            float at = MathF.Floor((width - (named ? both : side)) * 0.5f);
+            if (named)
+            {
+                float room = width - pad * 2f - text;
+                ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2((at - pad + both - text + 0.25f) / room, 0.5f));
+                pressed = Frame(label, width, small);
+                ImGui.PopStyleVar();
+            }
+            else
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, 0u);
+                pressed = Frame(label, width, small);
+                ImGui.PopStyleColor();
+            }
+            Draw(glyph, at, side);
         }
-        Draw(glyph, at, side);
+        if (filled) Theme.PopFilled();
         if (!named && tip && Hovered())
         {
             int end = label.IndexOf("##", StringComparison.Ordinal);
@@ -125,10 +129,10 @@ internal static partial class Glyphs
 
     public static float MarkWidth => Available ? Side + InnerGap : 0f;
 
-    private static bool Frame(string label, float width, bool filled, bool small)
+    private static bool Frame(string label, float width, bool small)
     {
         var size = new Vector2(MathF.Max(width, 0f), 0f);
-        if (!small) return filled ? Theme.PrimaryButton(label, size) : ImGui.Button(label, size);
+        if (!small) return ImGui.Button(label, size);
         if (width <= 0f) return ImGui.SmallButton(label);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, 0f));
         bool pressed = ImGuiP.ButtonEx(label, size, (ImGuiButtonFlags)ImGuiButtonFlagsPrivate.AlignTextBaseLine);
@@ -166,6 +170,14 @@ internal static partial class Glyphs
                         list.AddRectFilled(corner + new Vector2(x, y), corner + new Vector2(x + thick, y + dash), color);
                 break;
             }
+            case Glyph.Line:
+            case Glyph.Curve:
+                Vector2 start = P(3, 13), end = P(13, 3);
+                if (glyph == Glyph.Line) list.AddLine(start, end, color, line);
+                else list.AddBezierQuadratic(start, P(3, 3), end, color, line);
+                list.AddCircleFilled(start, unit * 1.8f, color);
+                list.AddCircleFilled(end, unit * 1.8f, color);
+                break;
             case Glyph.Rectangle:
                 list.AddRect(P(1, 3), P(15, 13), color, unit, line);
                 break;

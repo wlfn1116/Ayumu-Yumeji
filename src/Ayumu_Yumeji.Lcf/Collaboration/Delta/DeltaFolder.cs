@@ -248,7 +248,7 @@ public static partial class DeltaFolder
         Say("Place in the tree", was.Parent != now.Parent, Under(under, was), Under(over, now));
         Say("Encounters", !was.Encounters.SequenceEqual(now.Encounters), Troops(under, was), Troops(over, now));
         Say("Encounter rate", was.EncounterSteps != now.EncounterSteps, $"{was.EncounterSteps}", $"{now.EncounterSteps}");
-        Say("BGM", (was.MusicType, was.Music, How(was)) != (now.MusicType, now.Music, How(now)), Music(was, now), Music(now, was));
+        Say("BGM", (was.MusicType, was.Bgm) != (now.MusicType, now.Bgm), Music(was, now), Music(now, was));
         Say("Battle background", (was.BackgroundType, was.Background) != (now.BackgroundType, now.Background), Picked(MapText.BackgroundTypes, was.BackgroundType, was.Background),
             Picked(MapText.BackgroundTypes, now.BackgroundType, now.Background));
         foreach (var (name, of) in new (string, Func<MapInfo, int>)[] { ("Teleport", info => info.Teleport), ("Escape", info => info.Escape), ("Save", info => info.Save) })
@@ -267,11 +267,10 @@ public static partial class DeltaFolder
 
         static string Picked(string[] types, int type, string file) => type == 2 ? file : Words.Named(types, type);
 
-        static string How(MapInfo info) =>
-            $"{(info.MusicFadeIn != 0 ? $", fade in {info.MusicFadeIn} ms" : "")}, volume {info.MusicVolume}, tempo {info.MusicTempo}, balance {info.MusicBalance}";
+        static string How(Sound bgm) => $"{(bgm.FadeIn != 0 ? $", fade in {bgm.FadeIn} ms" : "")}, volume {bgm.Volume}, tempo {bgm.Tempo}, balance {bgm.Balance}";
 
         static string Music(MapInfo info, MapInfo other) =>
-            Picked(MapText.MusicTypes, info.MusicType, info.Music) + (info.MusicType == 2 && (info.MusicType, info.Music) == (other.MusicType, other.Music) ? How(info) : "");
+            Picked(MapText.MusicTypes, info.MusicType, info.Music) + (info.MusicType == 2 && (info.MusicType, info.Music) == (other.MusicType, other.Music) ? How(info.Bgm) : "");
 
         static string Corners(MapInfo info) => $"{info.Area.Left}, {info.Area.Top} to {info.Area.Right}, {info.Area.Bottom}";
     }

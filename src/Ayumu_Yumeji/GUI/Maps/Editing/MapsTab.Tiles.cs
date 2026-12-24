@@ -44,17 +44,11 @@ internal sealed partial class MapsTab
 
     private void Stamp(Map map, int x, int y, bool exact)
     {
-        var brush = Current;
-        if (Scattered)
-        {
-            SetTile(map, x, y, BrushAt(map, x, y));
-            if (!exact) Join(map, x, y, x, y);
-            return;
-        }
-        int gx = x - Map.Wrapped(x - _strokeStart.X, brush.Width), gy = y - Map.Wrapped(y - _strokeStart.Y, brush.Height);
-        for (int j = 0; j < brush.Height; j++)
-            for (int i = 0; i < brush.Width; i++) SetTile(map, gx + i, gy + j, brush.Tiles[i + j * brush.Width]);
-        if (!exact) Join(map, gx, gy, gx + brush.Width - 1, gy + brush.Height - 1);
+        var (left, top) = StampAt(_strokeStart, x, y);
+        var (right, bottom) = (left + StampSize.Width - 1, top + StampSize.Height - 1);
+        for (int j = top; j <= bottom; j++)
+            for (int i = left; i <= right; i++) SetTile(map, i, j, BrushAt(map, i, j));
+        if (!exact) Join(map, left, top, right, bottom);
     }
 
     private bool Scattered => work.Settings.RandomTiles && Current.Tiles.Length > 1;
@@ -206,7 +200,11 @@ internal sealed partial class MapsTab
         if (Locked) return;
         if (hovered && !_stroking && ImGui.GetIO().KeyShift && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) StartArea(view, ImGuiMouseButton.Right);
         if (DragArea(dl, map, view) is { } area) PickTiles(map, area);
-        else if (hover is var (x, y) && ImGui.IsMouseReleased(ImGuiMouseButton.Right) && !_panned && hovered && !_stroking) PickTiles(map, (x, y, 1, 1));
+        else if (hover is var (x, y) && ImGui.IsMouseReleased(ImGuiMouseButton.Right) && !_panned && hovered && !_stroking)
+        {
+            if (_bending != null) Deselect();
+            else PickTiles(map, (x, y, 1, 1));
+        }
     }
 
     private void BeginStroke((int X, int Y) from, (int X, int Y) to)
@@ -223,7 +221,7 @@ internal sealed partial class MapsTab
         {
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && hovered && !_selecting)
             {
-                BeginStroke(at, at);
+                BeginStroke(_bending?.From ?? at, at);
                 if (_tool == Tool.Pencil) Stamp(map, at.X, at.Y, exact);
                 else if (_tool == Tool.Fill)
                 {
@@ -234,29 +232,31 @@ internal sealed partial class MapsTab
             else if (_stroking && at != _strokeLast)
             {
                 if (_tool == Tool.Pencil)
-                {
-                    int steps = Math.Max(Math.Abs(at.X - _strokeLast.X), Math.Abs(at.Y - _strokeLast.Y));
-                    for (int i = 1; i <= steps; i++)
-                        Stamp(map, _strokeLast.X + (at.X - _strokeLast.X) * i / steps, _strokeLast.Y + (at.Y - _strokeLast.Y) * i / steps, exact);
-                }
+                    foreach (var (x, y) in TileLine.Straight(_strokeLast, at).Skip(1)) Stamp(map, x, y, exact);
                 _strokeLast = at;
             }
         }
         if (_stroking && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
         {
-            if (_tool is Tool.Rectangle or Tool.Oval) FillShape(map, _strokeStart, _strokeLast, exact);
+            if (Spans) UseShape(map, _strokeStart, _strokeLast, exact);
             EndStroke(map);
         }
         Rebake();
     }
 
+    private static readonly uint OutlineInside = Rgba(255, 255, 255, 70), OutlineDark = Rgba(0, 0, 0, 170), OutlineLight = Rgba(255, 255, 255, 230);
+
     private void DrawBrushOutline(ImDrawListPtr dl, Map map, in MapOnScreen view, (int X, int Y)? hover, (int X, int Y)? stretchedFrom = null)
     {
-        if (hover is not { } at) return;
-        var brush = Current;
-        (int X, int Y)? from = _stroking ? _strokeStart : stretchedFrom;
+        if ((hover ?? _bending?.Peak) is not { } at) return;
+        (int X, int Y)? from = _bending?.From ?? (_stroking ? _strokeStart : stretchedFrom);
+        if (from is { } end && _tool is Tool.Line or Tool.Curve)
+        {
+            DrawLineOutline(dl, map, view, end, at);
+            return;
+        }
         var (left, top, width, height) = (from is { } start && _tool is Tool.Rectangle or Tool.Oval ? Spanned(map, start, at) : null)
-            ?? (_tool == Tool.Pencil && !Scattered ? (at.X, at.Y, brush.Width, brush.Height) : (at.X, at.Y, 1, 1));
+            ?? (_tool is Tool.Pencil or Tool.Line or Tool.Curve ? (at.X, at.Y, StampSize.Width, StampSize.Height) : (at.X, at.Y, 1, 1));
         Vector2 min = view.At(left, top), max = view.At(left + width, top + height);
         if (from != null && _tool == Tool.Oval)
         {
@@ -265,12 +265,12 @@ internal sealed partial class MapsTab
             {
                 if (j + 1 < rows.Length && rows[j + 1] == rows[first]) continue;
                 if (rows[first].First <= rows[first].Last)
-                    dl.AddRectFilled(view.At(left + rows[first].First, top + first), view.At(left + rows[first].Last + 1, top + j + 1), Rgba(255, 255, 255, 70));
+                    dl.AddRectFilled(view.At(left + rows[first].First, top + first), view.At(left + rows[first].Last + 1, top + j + 1), OutlineInside);
                 first = j + 1;
             }
         }
-        dl.AddOutline(min - Vector2.One, max + Vector2.One, Rgba(0, 0, 0, 170));
-        dl.AddOutline(min, max, Rgba(255, 255, 255, 230));
+        dl.AddOutline(min - Vector2.One, max + Vector2.One, OutlineDark);
+        dl.AddOutline(min, max, OutlineLight);
     }
 
     private void DrawPalette(MapScene scene)

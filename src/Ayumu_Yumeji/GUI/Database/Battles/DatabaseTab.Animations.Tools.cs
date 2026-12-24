@@ -145,7 +145,7 @@ internal sealed partial class DatabaseTab
         ImGui.Checkbox("Position/zoom", ref _tween.Place);
         ImGui.SameLine();
         ImGui.Checkbox("Transparency", ref _tween.Tone);
-        Tip("The cell's transparency and colour.");
+        Tip("The cell's transparency and color.");
         if (DialogButtons())
         {
             InOrder(ref _tween.First, ref _tween.Last);
@@ -265,7 +265,7 @@ internal sealed partial class DatabaseTab
         Part("Blue", "##blue", ref _batch.Blue);
         Part("Saturation", "##gray", ref _batch.Gray);
         Name("Sample");
-        ColorSample.Tint(slider, _batch.Red, _batch.Green, _batch.Blue, _batch.Gray);
+        ColorSample.Tint(slider, new(_batch.Red, _batch.Green, _batch.Blue, _batch.Gray));
         ImGui.EndDisabled();
 
         void Number(string name, string id, ref bool on, ref int value, int least, int most, bool percent = true)

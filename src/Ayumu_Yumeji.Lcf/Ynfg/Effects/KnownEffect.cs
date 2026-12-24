@@ -2,8 +2,13 @@ namespace Ayumu_Yumeji.Lcf;
 
 internal sealed record KnownEffect(Effect Effect, EventCommand[] List, EffectParts Parts)
 {
-    public static KnownEffect? Of(Database db, Effect effect) =>
-        db.Commands(effect.CommonEvent) is var list && EffectParts.Of(list) is { } parts ? new(effect, list, parts) : null;
+    public static KnownEffect? Of(Database db, Effect effect)
+    {
+        var list = db.Commands(effect.CommonEvent);
+        var parts = EffectParts.Of(list);
+        if (effect.With is { } other) parts = EffectParts.Of(db.Commands(other.CommonEvent)) is { } second ? parts?.While(list, second.Equipped) : null;
+        return parts == null ? null : new(effect, list, parts);
+    }
 
     public EventCommand[] On => Parts.Equipping.In(List).ToArray();
 

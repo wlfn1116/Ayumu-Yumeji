@@ -20,8 +20,8 @@ internal sealed partial class MapsTab
             List<MapEvent> chosen = several ? Chosen(map) : [ev];
             if (MakeItem(several ? "Make the events rare...###make_rare" : "Make the event rare...###make_rare", "Lets chance decide when the event appears or what it does.", chosen.Exists(one => one.Pages.Count > 0)))
                 _making = new RareDialog(work, map, chosen, work.NewRecords(work.FullIndex!).Free(switches: false));
-            if (MakeItem("Make the event a chaser...", "The event chases the player. You pick when it starts, what stops it, and what happens when it touches them.", pages))
-                _making = new ChaserDialog(work, map, ev, Shown(ev));
+            if (MakeItem(several ? "Make the events NPCs...###make_npc" : "Make the event an NPC...###make_npc", "You pick how it answers, what effects can do to it, and if it chases the player.", chosen.Exists(one => one.Pages.Count > 0)))
+                _making = new NpcDialog(work, map, chosen);
             if (MakeItem("Make the event react...", $"Changes what the event does while a switch is ON{(work.EffectsOn ? ", an item is held, or an effect is equipped" : " or an item is held")}.", pages))
                 _making = new ReactionDialog(work, map, ev, Shown(ev), work.EffectsOn ? work.EffectSystem.WithSwitch.FirstOrDefault() : 0);
             if (MakeItem("Make the event an ending...", "You pick what the player needs for it, the credits, and what comes afterwards.", pages)) _making = new EndingDialog(work, map, ev, Shown(ev));

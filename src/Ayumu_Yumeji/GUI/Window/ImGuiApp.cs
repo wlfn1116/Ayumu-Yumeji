@@ -166,7 +166,7 @@ internal sealed unsafe class ImGuiApp
         if (_displayChanged) _pacer.Follow(_window.Handle);
         if (_scaleChanged) _window.Rescale();
         (_displayChanged, _scaleChanged) = (false, false);
-        _window.Round(_main.RoundedCorners);
+        _window.Restyle(_main.Colors, _main.RoundedCorners);
         _window.NewFrame();
         string? shot = PlayScript();
         ImGui.NewFrame();

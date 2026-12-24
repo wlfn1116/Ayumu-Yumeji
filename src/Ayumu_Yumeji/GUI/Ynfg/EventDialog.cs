@@ -40,15 +40,16 @@ internal abstract class EventDialog(Workspace workspace, string title)
         ImGui.SetNextItemWidth(width > 0f ? width : Field);
     }
 
+    protected string PageLine(EventPage page) => $"{page.Number}: {(page.Condition.Flags == 0 ? "no conditions" : work.Text!.PageCondition(page.Condition))}";
+
     protected void PageRow(MapEvent ev, ref EventPage page)
     {
-        string Line(EventPage at) => $"{at.Number}: {(at.Condition.Flags == 0 ? "no conditions" : work.Text!.PageCondition(at.Condition))}";
         Row("Page");
         ImGui.BeginDisabled(ev.Pages.Count == 1);
-        if (FittedCombo("##page", Line(page)))
+        if (FittedCombo("##page", PageLine(page)))
         {
             foreach (var other in ev.Pages)
-                if (ComboRow(Line(other), other == page)) page = other;
+                if (ComboRow(PageLine(other), other == page)) page = other;
             ImGui.EndCombo();
         }
         ImGui.EndDisabled();
@@ -64,6 +65,12 @@ internal abstract class EventDialog(Workspace workspace, string title)
     {
         Row(text);
         NamePicker.Record(id, ref commonEvent, work.Records(DbSections.CommonEvents), Words.None);
+    }
+
+    protected void AnimationRow(string text, string id, ref int animation)
+    {
+        Row(text);
+        NamePicker.Record(id, ref animation, work.Records(DbSections.Animations), Words.None);
     }
 
     protected void SoundRow(string text, string key, ref Sound sound)
@@ -84,9 +91,8 @@ internal abstract class EventDialog(Workspace workspace, string title)
         }
         _place ??= new PlacePicker();
         ImGui.BeginDisabled(!transfers);
-        if (AskField("##place", work.Text!.Place(to.Map, to.X, to.Y), width)) _place.Ask(field, "Where the player goes", to.Map, to.X, to.Y);
+        _place.Field(game, work, field, "Where the player goes", ref to, width);
         ImGui.EndDisabled();
         _place.Draw(game, work);
-        if (_place.Took(field, out int map, out int x, out int y)) to = (map, x, y);
     }
 }

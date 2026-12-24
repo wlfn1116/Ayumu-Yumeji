@@ -11,8 +11,8 @@ internal sealed class TemplateDialog(Workspace work)
     private const string Title = "Add a YNFG template";
     private const float Column = 26f;
     private const int MostWorlds = 99, MostNumbers = 5, PictureRows = 4, TextLines = 4;
+    private static readonly string[] Speeds = EventPage.SpeedNames[(YnfgTemplate.SlowestSpeed - 1)..];
     private static readonly string[] Layouts = ["In a circle", "In a grid", "In a row", "Along a corridor"];
-    private static readonly string[] EffectsAfter = ["Grayed out until the next dream", "Lost", "Unequipped, but still usable", "Stay as they are"];
     private static readonly string[] Saves = ["Never", "Only while awake", "Always"];
     private static readonly string[] Endings = ["(nothing)", "The bedroom door opens", "A stepladder is on the balcony"], WithoutBalcony = Endings[..2];
 
@@ -32,15 +32,9 @@ internal sealed class TemplateDialog(Workspace work)
     {
         OpenAsked(Title, ref _open);
         if (!BeginDialog(Title)) return;
-        var style = ImGui.GetStyle();
-        ImGui.PushStyleVar(ImGuiStyleVar.SeparatorTextPadding, new Vector2(style.SeparatorTextPadding.X, style.FramePadding.Y));
-        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(Em(0.7f), style.CellPadding.Y));
         bool wide = ImGui.GetMainViewport().WorkSize.X > Em(Column * 3f + 6f);
-        bool open = ImGui.BeginTable("##parts", wide ? 3 : 2, ImGuiTableFlags.SizingFixedFit);
-        ImGui.PopStyleVar();
-        if (open)
+        if (BeginColumns("##parts", wide ? 3 : 2, Em(Column)))
         {
-            for (int column = wide ? 3 : 2; column > 0; column--) ImGui.TableSetupColumn($"##column_{column}", ImGuiTableColumnFlags.WidthFixed, Em(Column));
             float left = LabelWidth("Doors in the nexus"), right = LabelWidth("Save in the main menu");
             ImGui.TableNextColumn();
             DrawMaps(left);
@@ -62,14 +56,13 @@ internal sealed class TemplateDialog(Workspace work)
             ImGui.EndTable();
         }
         DrawAdded();
-        ImGui.PopStyleVar();
         if (DialogButtons("Add", problem: work.FullIndex == null ? work.MapsUnread : _template.Problem) && work.Game is { } game) Add(game);
         ImGui.EndPopup();
     }
 
     private void DrawMaps(float label)
     {
-        ImGui.SeparatorText("Maps");
+        Heading("Maps");
         Part("Bedroom", _template.Bedroom, label);
         ImGui.BeginDisabled(!_template.Bedroom.On);
         Part("Balcony", _template.Balcony, label);
@@ -119,17 +112,24 @@ internal sealed class TemplateDialog(Workspace work)
         if (square > 1f) square = MathF.Floor(square);
         Vector2 whole = new Vector2(plan.Width, plan.Height) * square, corner = Snap(at + (size - whole) * 0.5f);
         var dl = ImGui.GetWindowDrawList();
-        dl.AddRectFilled(corner, corner + whole, ImGui.GetColorU32(ImGuiCol.Button));
-        void Mark(int x, int y, Vector4 color) => dl.AddRectFilled(corner + new Vector2(x, y) * square, corner + new Vector2(x + 1, y + 1) * square, ImGui.GetColorU32(color));
-        foreach (var door in plan.Doors) Mark(door.X, door.Y, Theme.AccentActive);
-        Mark(plan.Home.InX, plan.Home.InY, Yellow);
+        dl.AddRectFilled(corner, corner + whole, Rgba(38, 43, 53));
+        void Mark(int x, int y, uint color) => dl.AddRectFilled(corner + new Vector2(x, y) * square, corner + new Vector2(x + 1, y + 1) * square, color);
+        foreach (var door in plan.Doors) Mark(door.X, door.Y, Rgba(96, 178, 255));
+        Mark(plan.Home.InX, plan.Home.InY, Rgba(255, 253, 0));
         Tip("Blue squares are the doors to the worlds. The player comes in on the yellow one.");
     }
 
     private void DrawNewGame(float label)
     {
-        ImGui.SeparatorText("New game");
+        Heading("New game");
         ImGui.Checkbox("Only one character, without skills of their own", ref _template.OneCharacter);
+        FormLabel("Walking speed", label);
+        ImGui.SetNextItemWidth(Fill);
+        int speed = _template.Speed;
+        ImGui.BeginDisabled(_template.KnowsSpeed);
+        if (Dropdown("##speed", ref speed, Speeds, YnfgTemplate.SlowestSpeed)) _template.Speed = speed;
+        Tip(_template.KnowsSpeed ? "The game already sets it." : "It's 3 in Yume Nikki and its fangames. Effects like a bicycle add 1.", disabled: true);
+        ImGui.EndDisabled();
         FormLabel("Introduction", label);
         InputLines("##introduction", ref _template.Introduction, new Vector2(Fill, LinesTall(TextLines)));
         Tip("Text a new game starts with. Leave it empty for none.");
@@ -137,7 +137,7 @@ internal sealed class TemplateDialog(Workspace work)
 
     private void DrawInstructions(float label)
     {
-        ImGui.SeparatorText("Instructions");
+        Heading("Instructions");
         Part("Item", _template.Instructions, label);
         Tip("The player gets it when a new game starts and sees the text right away. Using it shows the text again, awake or asleep.", disabled: true);
         ImGui.BeginDisabled(!_template.Instructions.On);
@@ -149,19 +149,19 @@ internal sealed class TemplateDialog(Workspace work)
 
     private void DrawEnding(float label)
     {
-        ImGui.SeparatorText("Ending");
+        Heading("Ending");
         ImGui.BeginDisabled(!_template.Bedroom.On);
         FormLabel("With every effect", label);
         ImGui.SetNextItemWidth(Fill);
         int ending = (int)_template.EndsWith;
         if (Dropdown("##ending", ref ending, _template.Balcony.On ? Endings : WithoutBalcony)) _template.Ending = (TemplateEnding)ending;
-        Tip("Once the player has every effect of the game, including the ones you make later. For other endings, right-click a map in the Editor.", disabled: true);
+        Tip("Once the player has found every effect of the game, including the ones you make later. For other endings, right-click a map in the Editor.", disabled: true);
         ImGui.EndDisabled();
     }
 
     private void DrawCredits()
     {
-        ImGui.SeparatorText("Credits");
+        Heading("Credits");
         ImGui.BeginDisabled(!_template.HasEnding);
         InputLines("##credits", ref _credits, new Vector2(Fill, LinesTall(TextLines)));
         Tip("Text that rolls over a black screen at the end. Leave it empty for none.");
@@ -170,7 +170,7 @@ internal sealed class TemplateDialog(Workspace work)
 
     private void DrawWaking(float label)
     {
-        ImGui.SeparatorText("Waking up");
+        Heading("Waking up");
         ImGui.BeginDisabled(!_template.Sleeps);
         Part("Skill", _template.WakingSkill, label);
         Tip("It's in the main menu, and grayed out while the player is awake.", disabled: true);
@@ -181,19 +181,12 @@ internal sealed class TemplateDialog(Workspace work)
         ImGui.SetNextItemWidth(Fill);
         Dropdown("##key", ref _template.Key, GameKeys.Of(_template.Is2003), GameKeys.Name);
         ImGui.EndDisabled();
-        if (_template.WithEffects)
-        {
-            FormLabel("Effects", label);
-            ImGui.SetNextItemWidth(Fill);
-            int after = (int)_template.Awake;
-            if (Dropdown("##effects", ref after, EffectsAfter)) _template.Awake = (EffectsAwake)after;
-        }
         ImGui.EndDisabled();
     }
 
     private void DrawMenu(float label)
     {
-        ImGui.SeparatorText("Main menu");
+        Heading("Main menu");
         if (_template.Is2003) ImGui.Checkbox(_template.SkillWorks ? "Only Items and Skills###short" : "Only Items###short", ref _template.ShortMenu);
         string items = _template.ItemsCalled;
         Called("Items", ref items, label);
@@ -224,7 +217,7 @@ internal sealed class TemplateDialog(Workspace work)
 
     private void DrawNights(float label)
     {
-        ImGui.SeparatorText("Every night");
+        Heading("Every night");
         ImGui.BeginDisabled(!_template.Sleeps);
         ImGui.Checkbox("Count the nights slept", ref _template.CountsNights);
         FormLabel("Random numbers", label);
@@ -273,7 +266,7 @@ internal sealed class TemplateDialog(Workspace work)
 
     private void DrawAdded()
     {
-        ImGui.SeparatorText("What it adds");
+        Heading("What it adds");
         if (!BeginFacts("##added", ImGui.CalcTextSize("Common events").X)) return;
         foreach (var (what, names) in _template.Makes())
         {

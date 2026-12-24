@@ -43,7 +43,9 @@ internal sealed class BgmTest
         bool play = DrawMusic(new Vector2(listWidth, space.Y - under));
         ImGui.SameLine();
         play |= DrawPlayer(work, side);
-        if (play) work.PlaySound("Music", _picked, _volume, _tempo, _balance, _fadeIn);
+        var sound = new Sound(_picked, _volume, _tempo, _balance, _fadeIn * 1000);
+        if (play) work.PlaySound("Music", sound);
+        else if (work.Sounds.Playing) work.Sounds.Shown(sound, ImGui.GetID(Title));
 
         ImGui.Spacing();
         if (ImGui.Button("Close", DialogButton) || EscapePressed()) ImGui.CloseCurrentPopup();
@@ -104,7 +106,7 @@ internal sealed class BgmTest
         if (ImGui.Button("Stop", button)) work.Sounds.Stop();
         ImGui.EndDisabled();
         ImGui.SameLine(0, InnerGap);
-        if (ImGui.Checkbox("Loop", ref work.Settings.LoopMusic) && work.IsPlaying("Music", _picked)) work.Sounds.SetLoop(work.Settings.LoopMusic);
+        if (ImGui.Checkbox("Loop", ref work.Settings.LoopMusic)) work.Sounds.SetLoop(work.Settings.LoopMusic);
         Tip("Keeps playing music over and over until you press Stop.");
         ImGui.EndGroup();
         return play;

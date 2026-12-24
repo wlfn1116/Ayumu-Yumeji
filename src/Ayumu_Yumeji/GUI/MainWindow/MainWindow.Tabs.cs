@@ -25,7 +25,7 @@ internal sealed partial class MainWindow
         var list = ImGui.GetForegroundDrawList();
         var shown = context.NavWindowingTargetAnim;
         if (!shown.IsNull && shown.Active && context.NavWindowingHighlightAlpha > 0f)
-            list.AddOutline(shown.Pos, shown.Pos + shown.Size, ImGui.GetColorU32(Theme.Focus with { W = context.NavWindowingHighlightAlpha }), 2f, shown.WindowRounding);
+            list.AddOutline(shown.Pos, shown.Pos + shown.Size, ImGui.GetColorU32((Vector4)Theme.Focus with { W = context.NavWindowingHighlightAlpha }), 2f, shown.WindowRounding);
         var target = context.NavWindowingTarget;
         if (target.IsNull) return;
         var overlay = ImGuiP.FindWindowByName("##NavWindowingOverlay");

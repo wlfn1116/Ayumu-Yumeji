@@ -24,6 +24,6 @@ public sealed partial class Ending(Map map, int x, int y, MapEvent? on = null)
     public string? Problem =>
         Name.Length == 0 ? "The ending needs a name."
         : Page is { Condition.TakesSwitch: false } ? "This page already needs two switches, so it can't get one for the ending."
-        : After == AfterEnding.WakeUp && Wakes == 0 ? "Pick the common event that wakes the player up."
+        : After == AfterEnding.WakeUp && Wakes == 0 ? DreamEvents.NoWakingUp
         : After == AfterEnding.Transfer && To.Map == 0 ? "Pick where the player goes." : null;
 }

@@ -131,7 +131,7 @@ internal static partial class UI
     public static bool Dropdown(string id, ref int value, string[] names, int first = 0)
     {
         int before = value, at = value - first;
-        if (!FittedCombo(id, at >= 0 && at < names.Length ? names[at] : value.ToString())) return false;
+        if (!FittedCombo(id, at >= 0 && at < names.Length ? names[at] : value.ToString(), ImGuiComboFlags.HeightLarge)) return false;
         for (int i = 0; i < names.Length; i++)
             if (ComboRow(names[i], i == at)) value = i + first;
         ImGui.EndCombo();
@@ -141,7 +141,7 @@ internal static partial class UI
     public static bool Dropdown(string id, ref int value, int[] values, Func<int, string> name)
     {
         int before = value;
-        if (!FittedCombo(id, name(value))) return false;
+        if (!FittedCombo(id, name(value), ImGuiComboFlags.HeightLarge)) return false;
         foreach (int other in values)
             if (ComboRow(name(other), other == before)) value = other;
         ImGui.EndCombo();
@@ -204,6 +204,14 @@ internal static partial class UI
         ImGui.EndDisabled();
         if (hovered) ImGui.SetTooltip(clearTooltip);
         return clicked;
+    }
+
+    public static bool ColorSquare(string label, ref string color)
+    {
+        var picked = FromHex(color);
+        if (!ImGui.ColorEdit3(label, ref picked, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoOptions)) return false;
+        color = $"#{(int)MathF.Round(picked.X * 255f):X2}{(int)MathF.Round(picked.Y * 255f):X2}{(int)MathF.Round(picked.Z * 255f):X2}";
+        return true;
     }
 
     public static float BrowseWidth => Glyphs.Width("Browse...", Glyph.Browse);

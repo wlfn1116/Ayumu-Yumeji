@@ -262,7 +262,7 @@ internal sealed partial class ItemCompare
 
     private string Numbered(MapEventChange ev) => Chooses && ev.There != null && ev.DeltaId != ev.Id ? $", {MapEvent.DefaultName(ev.DeltaId)} in {_merge!.Theirs}" : "";
 
-    private static Vector4? PageColor(MergeChange change, PageSlot slot) =>
+    private static ThemeColor? PageColor(MergeChange change, PageSlot slot) =>
         change is MapEventChange { Here: null } or MapEventChange { There: null } || slot.Parts.Count == 0 ? null
         : slot.Parts.Any(part => part.Side == MergeSide.Both) ? Theme.Conflict
         : slot.Whole is not { } whole ? Theme.Changed
@@ -355,7 +355,7 @@ internal sealed partial class ItemCompare
         dl.PushClipRect(origin, origin + size, true);
         dl.AddRectFilled(origin, origin + size, GameArt.Back);
         MapCanvas.WholeMap(dl, layer.Scene, work.Settings, layer.Events, work.Settings.EditorView, view);
-        MapCanvas.SquaresFrame(dl, view, mark.Rim, MapCanvas.Faded(ImGui.GetColorU32(ColorOf(tiles)), 235), SquareRange.All);
+        MapCanvas.SquaresFrame(dl, view, mark.Rim, MapCanvas.Faded(ImGui.GetColorU32(ColorOf(tiles).OnCanvas), 235), SquareRange.All);
         dl.PopClipRect();
         dl.AddOutline(origin, origin + size, ImGui.GetColorU32(ImGuiCol.Border));
     }
@@ -382,10 +382,10 @@ internal sealed partial class ItemCompare
             foreach (var field in fields)
             {
                 string value = MapText.Value(field, map, game.Database.ChipsetName);
-                bool differs = changed.TryGetValue(field, out var color);
-                if (value.Length == 0 && !differs) continue;
+                var color = changed.GetValueOrDefault(field);
+                if (value.Length == 0 && color == null) continue;
                 FactName(MapText.Name(field));
-                if (differs) TextFitted(color, value.Length > 0 ? value : "Different");
+                if (color != null) TextFitted(color, value.Length > 0 ? value : "Different");
                 else TextFitted(value);
             }
             EndFacts();

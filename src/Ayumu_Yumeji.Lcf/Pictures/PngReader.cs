@@ -28,7 +28,7 @@ internal sealed class PngReader
         _packed = new MemoryStream(data.Length);
         ReadChunks(data);
         PictureFile.CheckSize(_width, _height);
-        _channels = _kind switch { Grey or Indexed => 1, GreyAlpha => 2, Colour => 3, ColourAlpha => 4, _ => throw new InvalidDataException("Unknown PNG colour type.") };
+        _channels = _kind switch { Grey or Indexed => 1, GreyAlpha => 2, Colour => 3, ColourAlpha => 4, _ => throw new InvalidDataException("Unknown PNG color type.") };
         if (_depth is not (1 or 2 or 4 or 8 or 16)) throw new InvalidDataException("Unknown PNG bit depth.");
         if (keyed) _palette[0] &= 0x00FFFFFF;
         else

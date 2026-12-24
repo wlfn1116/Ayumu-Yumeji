@@ -38,6 +38,17 @@ internal static class EffectSwaps
         }
     }
 
+    public static ILookup<int, int> Copies(Database db)
+    {
+        var given = new HashSet<(int From, int To)>();
+        foreach (var common in db.CommonEvents.Values)
+            for (int line = 0; line < common.Commands.Length; line++)
+                if (Test.Of(common.Commands[line])?.Item is > 0 and var held)
+                    foreach (var c in CommandPart.Of(common.Commands, line).Then.In(common.Commands))
+                        if (c.GivenItem is > 0 and var with && with != held) given.Add((held, with));
+        return given.Where(way => given.Contains((way.To, way.From))).ToLookup(way => way.From, way => way.To);
+    }
+
     public static List<EffectSwap> Made(Database db)
     {
         var swaps = new List<EffectSwap>();

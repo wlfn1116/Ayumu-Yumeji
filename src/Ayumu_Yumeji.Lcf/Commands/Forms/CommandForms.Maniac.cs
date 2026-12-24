@@ -77,7 +77,7 @@ public static partial class CommandForms
     private static string ZoomHeight(string mode, string at, bool flagged = false)
     {
         var (choices, variable, pointer) = flagged ? ("Same as zoom;Constant;;Variable;;Variable ID", 3, 5) : ("Same as zoom;Constant;Variable;Variable ID", 2, 3);
-        return $"{mode}:Zoom height:C({choices})?;{at}:+:N(0,2000,%)@{mode}=1;{at}:+:V@{mode}={variable};{at}:+:V*@{mode}={pointer}";
+        return $"{mode}:Zoom height:C({choices})?;{at}:+:N(0,2000,%)^100@{mode}=1;{at}:+:V@{mode}={variable};{at}:+:V*@{mode}={pointer}";
     }
 
     private static string Blending(string at) =>

@@ -8,18 +8,15 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private void StartAnimationTimings(SortedDictionary<int, ChunkList> timings, int frame)
+    private void StartAnimationTimings(Database db, SortedDictionary<int, ChunkList> timings, int frame)
     {
         foreach (var (key, timing) in timings)
         {
             if (_form.Int(AnimationTimingDef, timing, "frame") != frame) continue;
-            var sound = _form.Nested(AnimationTimingDef, timing, "se");
-            string name = _form.Str(AnimationSoundDef, sound, "name");
-            if (name.Length > 0 && name != Words.Silence)
+            if (Sound.Of(_form.Nested(AnimationTimingDef, timing, "se"), db) is { Plays: true } sound)
             {
-                work.PlaySound("Sound", name, _form.Int(AnimationSoundDef, sound, "volume"), _form.Int(AnimationSoundDef, sound, "tempo"),
-                               _form.Int(AnimationSoundDef, sound, "balance"));
-                _animationSound = name;
+                work.PlaySound("Sound", sound);
+                _animationSound = sound.Name;
             }
             int scope = _form.Int(AnimationTimingDef, timing, "flash_scope");
             if (scope == 1) _animationTargetFlash = key;

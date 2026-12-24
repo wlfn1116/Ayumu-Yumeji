@@ -75,7 +75,11 @@ public sealed partial class Ending
     private EventCommand[] Write(NewRecords records, EventPage page, int seen)
     {
         var to = new CommandWriter(records.Database);
-        if (Scene == EndingScene.Door) to.Climb(MoveStep.Forward);
+        if (Scene == EndingScene.Door)
+        {
+            to.OpenDoor();
+            to.Climb(MoveStep.Forward);
+        }
         if (Scene == EndingScene.Jump)
         {
             to.Climb(MoveStep.Forward);
@@ -119,16 +123,18 @@ public sealed partial class Ending
     private void GoOn(CommandWriter to, NewRecords records, int seen)
     {
         to.Turn(seen, true);
-        if (LosesEffects)
-        {
-            to.Call(new EffectSystem(records.Database).UnequipEvent(records));
-            to.Call(EveryEffect.Losing(records));
-        }
-        if (Look.Length > 0) to.Look(Look, LookPlace);
-        if (Face.Length > 0) to.Face(Face, FacePlace);
         if (Music.Plays) to.Add(Cmd.PlayMemorizedBgm);
         if (After == AfterEnding.WakeUp) to.Call(Wakes);
         if (After == AfterEnding.Transfer) to.Teleport(To.Map, To.X, To.Y);
+        if (LosesEffects)
+        {
+            var effects = new EffectSystem(records.Database);
+            to.Call(effects.UnequipEvent(records));
+            to.Call(effects.LoseEvent(records));
+            to.FinishMoving();
+        }
+        if (Look.Length > 0) to.Look(Look, LookPlace);
+        if (Face.Length > 0) to.Face(Face, FacePlace);
         if (After == AfterEnding.Here && Scene == EndingScene.Door) to.Climb(MoveStep.TurnAround, MoveStep.Forward);
         if (After == AfterEnding.Here && Scene == EndingScene.Jump) to.Climb(MoveStep.TurnAround, MoveStep.Forward, MoveStep.Forward, MoveStep.Forward);
         to.Tint(Bright, Second);

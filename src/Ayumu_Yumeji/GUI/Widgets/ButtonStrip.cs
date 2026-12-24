@@ -19,7 +19,7 @@ internal sealed class ButtonStrip
         return labels.Sum(label => TextWidth(label) + style.FramePadding.X * 2f) + style.ItemInnerSpacing.X * (labels.Count - 1);
     }
 
-    public int Draw(string id, IReadOnlyList<string> labels, int selected, float width, Func<int, Vector4?>? color = null)
+    public int Draw(string id, IReadOnlyList<string> labels, int selected, float width, Func<int, ThemeColor?>? color = null)
     {
         RightClicked = -1;
         var style = ImGui.GetStyle();
@@ -57,13 +57,13 @@ internal sealed class ButtonStrip
         {
             if (i > _first) ImGui.SameLine(0, gap);
             bool on = i == selected;
-            var text = color?.Invoke(i);
-            if (on) ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
-            if (text is { } shown) ImGui.PushStyleColor(ImGuiCol.Text, shown);
+            var text = on ? null : color?.Invoke(i);
+            if (on) Theme.PushFilled();
+            if (text != null) ImGui.PushStyleColor(ImGuiCol.Text, text);
             if (ImGui.SmallButton(labels[i])) clicked = i;
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) RightClicked = i;
             if (text != null) ImGui.PopStyleColor();
-            if (on) ImGui.PopStyleColor();
+            if (on) Theme.PopFilled();
         }
         if (arrows)
         {

@@ -197,7 +197,9 @@ internal sealed class RouteEditor
             if (NamePicker.File("##sound", ref name, work, "Sound", Words.Silence)) to = to with { Text = name };
             ImGui.EndDisabled();
             ImGui.SameLine(0, inner);
-            SoundButton.Draw(work, "##play", "Sound", step.Text, step.A, step.B, step.C);
+            ImGui.PushID(_picked);
+            SoundButton.Draw(work, "##play", "Sound", new Sound(step.Text, step.A, step.B, step.C));
+            ImGui.PopID();
             float label = LabelWidth("Volume", "Tempo", "Balance");
             ImGui.BeginDisabled(locked);
             int Number(string text, string id, int value, int least, int most)

@@ -14,6 +14,8 @@ public sealed class MapEvent
 
     public static string DefaultName(int id) => $"EV{id:0000}";
 
+    internal string On(Map map) => $"{DefaultName(Id)} on {map.Id:0000}";
+
     public int Id { get; init; }
     public string Name { get; set; } = "";
     public int X { get; set; }

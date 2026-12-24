@@ -126,8 +126,9 @@ public sealed partial class GameIndex
         private void PageUses(EventPage page, CommandPlace at)
         {
             var cond = page.Condition;
-            if ((cond.Flags & PageCondition.UsesSwitchA) != 0) Add(Switches, cond.SwitchA, at, UseKind.PageCondition);
-            if ((cond.Flags & PageCondition.UsesSwitchB) != 0) Add(Switches, cond.SwitchB, at, UseKind.PageCondition);
+            int shows = (cond.Flags & (PageCondition.UsesSwitchA | PageCondition.UsesSwitchB)) != 0 ? (int)page.Shows() : 0;
+            if ((cond.Flags & PageCondition.UsesSwitchA) != 0) Add(Switches, cond.SwitchA, at, UseKind.PageCondition, shows);
+            if ((cond.Flags & PageCondition.UsesSwitchB) != 0) Add(Switches, cond.SwitchB, at, UseKind.PageCondition, shows);
             if ((cond.Flags & PageCondition.UsesVariable) != 0) Add(Variables, cond.Variable, at, UseKind.PageCondition, 1, cond.Value);
             if ((cond.Flags & PageCondition.UsesItem) != 0) Add(Items, cond.Item, at, UseKind.PageCondition);
             if ((cond.Flags & PageCondition.UsesActor) != 0) Add(Actors, cond.Actor, at, UseKind.PageCondition);

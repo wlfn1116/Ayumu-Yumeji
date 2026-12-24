@@ -6,17 +6,20 @@ internal sealed record SharedEvent(string Name, string Purpose)
         Unequip = new("Unequip effects", "Unequips every effect. New ones are added here."),
         GrayOut = new("Gray out effects", "Grays out every effect. New ones are added here."),
         MakeUsable = new("Make effects usable", "Makes effects usable. New ones are added here."),
-        Lose = new("Lose effects", "Takes every effect away. New ones are added here.");
+        Lose = new("Lose effects", "Takes every effect away. New ones are added here."),
+        Attack = new("Attack", "What the player does when attacking an NPC."),
+        Revive = new("Bring NPCs back to life", "Brings dead NPCs back. New ones are added here."),
+        Walk = new("Normal walking speed", "Sets how fast the player normally walks.");
 
-    public static readonly SharedEvent[] All = [Unequip, GrayOut, MakeUsable, Lose];
+    public static readonly SharedEvent[] All = [Unequip, GrayOut, MakeUsable, Lose, Attack, Revive, Walk];
 
-    public int In(Database db)
+    public IEnumerable<CommonEvent> Named(Database db)
     {
         db.Refresh();
-        foreach (var common in db.CommonEvents.Values)
-            if (common.Name == Name || common.Commands is [{ Code: Cmd.Comment } first, ..] && first.Text(db.Encoding) == Purpose) return common.Id;
-        return 0;
+        return db.CommonEvents.Values.Where(common => common.Name == Name || common.Commands is [{ Code: Cmd.Comment } first, ..] && first.Text(db.Encoding) == Purpose);
     }
+
+    public int In(Database db) => Named(db).FirstOrDefault()?.Id ?? 0;
 
     public int Of(NewRecords records)
     {

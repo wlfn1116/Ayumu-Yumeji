@@ -1,4 +1,3 @@
-using System.Numerics;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -17,7 +16,7 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
     private const string AlsoPopup = "Lock###y2_also";
     private readonly PictureWindow _picture = new("y2_picture");
     private static readonly string[] Units = ["h", "m", "s"];
-    private static readonly Vector4 SameFile = Theme.Accent * new Vector4(0.33f, 0.33f, 0.33f, 1f);
+    private static readonly ThemeColor SameFile = ThemeColor.Surface(18, 46, 72);
 
     private readonly Background<Completion> _building = new();
     private readonly Background<Tally> _counting = new();

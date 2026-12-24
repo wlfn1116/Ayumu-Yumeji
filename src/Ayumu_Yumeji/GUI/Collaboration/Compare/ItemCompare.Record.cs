@@ -72,7 +72,7 @@ internal sealed partial class ItemCompare
         var row = new OptionRow();
         row.Place(_counted + gap + ArrowsWidth);
         ImGui.AlignTextToFramePadding();
-        TextSlot(ImGui.GetStyle().Colors[(int)ImGuiCol.Text], counted, _counted);
+        TextSlot(TextColor, counted, _counted);
         ImGui.SameLine();
         DrawArrows();
         if (!Filters) return;
@@ -163,7 +163,7 @@ internal sealed partial class ItemCompare
         var cell = _cells[change].Name;
         float room = ImGui.GetContentRegionAvail().X;
         var (text, most) = columns.Name.Within(room);
-        TextFitted(change.Open && _of!.Waits ? Yellow : ImGui.GetStyle().Colors[(int)ImGuiCol.Text], cell.Text, cell.Plain ? 0f : room - text);
+        TextFitted(change.Open && _of!.Waits ? Yellow : TextColor, cell.Text, cell.Plain ? 0f : room - text);
         DrawBeside(change, cell, at, text, room, most, tall);
     }
 

@@ -170,7 +170,7 @@ internal sealed class CommandPair
                 _at = at;
             if (_choose != null && place.RowEnd - place.Row > 1)
                 dl.AddVLine(origin.X + side * 0.5f, top + above + side + 1f, bottom - above, ImGui.GetColorU32(place.Part.Side == MergeSide.Both ? Theme.Conflict : PrefixGray));
-            if (Steps && at == _at) dl.AddOutline(new Vector2(left, top), new Vector2(right, bottom), ImGui.GetColorU32(Theme.AccentActive));
+            if (Steps && at == _at) dl.AddOutline(new Vector2(left, top), new Vector2(right, bottom), ImGui.GetColorU32(Theme.Mark));
         }
         if (here) _hereLine = list.Line;
         else _thereLine = list.Line;
@@ -208,7 +208,7 @@ internal sealed class CommandPair
             ImGui.SameLine(0, gap);
         }
         ImGui.AlignTextToFramePadding();
-        TextSlot(ImGui.GetStyle().Colors[(int)ImGuiCol.Text], _said[_at], SaidWidth);
+        TextSlot(TextColor, _said[_at], SaidWidth);
         if (chooses)
         {
             var part = _places[_at].Part;

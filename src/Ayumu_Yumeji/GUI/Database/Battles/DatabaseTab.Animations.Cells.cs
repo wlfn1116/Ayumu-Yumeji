@@ -103,7 +103,7 @@ internal sealed partial class DatabaseTab
         AnimationPair(cell, ("Red", "tone_red"), ("Green", "tone_green"), second, 200, percent: true);
         AnimationPair(cell, ("Blue", "tone_blue"), ("Saturation", "tone_gray"), second, 200, percent: true);
         RecordForm.Row("Sample");
-        ColorSample.Tint(ImGui.GetContentRegionAvail().X + BeforeUnit("%"), cell.Int("tone_red"), cell.Int("tone_green"), cell.Int("tone_blue"), cell.Int("tone_gray"));
+        ColorSample.Tint(ImGui.GetContentRegionAvail().X + BeforeUnit("%"), new(cell.Int("tone_red"), cell.Int("tone_green"), cell.Int("tone_blue"), cell.Int("tone_gray")));
         RecordForm.CloseRows();
     }
 

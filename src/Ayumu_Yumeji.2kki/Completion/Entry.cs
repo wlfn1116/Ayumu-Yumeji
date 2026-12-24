@@ -25,7 +25,7 @@ public sealed record Place(int Map, int X, int Y, int Event);
 
 public sealed record Art(string Folder, string Name, bool Keyed);
 
-public sealed record Tune(string Folder, string Name, int Volume, int Tempo, int Balance);
+public sealed record Tune(string Folder, Sound Sound);
 
 public sealed class Entry
 {

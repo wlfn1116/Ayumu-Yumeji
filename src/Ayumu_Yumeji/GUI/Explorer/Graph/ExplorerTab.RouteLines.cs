@@ -57,7 +57,7 @@ internal sealed partial class ExplorerTab
     private void DrawRouteLines(ImDrawListPtr dl)
     {
         foreach (var line in _routeLines)
-            if (line.Wide >= RouteWide) Link(dl, line.Tail, line.Head, line.Wide + 2f, Ground, 0f);
+            if (line.Wide >= RouteWide) Link(dl, line.Tail, line.Head, line.Wide + 2f, GameArt.Back, 0f);
         foreach (var line in _routeLines) Link(dl, line.Tail, line.Head, line.Wide, line.Color, line.Wide >= RouteWide ? MathF.Max(_view.Arrow, 8f) : _view.Arrow, line.Dash);
     }
 

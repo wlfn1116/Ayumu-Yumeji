@@ -79,6 +79,23 @@ internal static partial class UI
         return true;
     }
 
+    public static bool BeginColumns(string id, int count, float width)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(Em(0.7f), ImGui.GetStyle().CellPadding.Y));
+        bool open = ImGui.BeginTable(id, count, ImGuiTableFlags.SizingFixedFit);
+        ImGui.PopStyleVar();
+        for (int column = open ? count : 0; column > 0; column--) ImGui.TableSetupColumn($"##column_{column}", ImGuiTableColumnFlags.WidthFixed, width);
+        return open;
+    }
+
+    public static void Heading(string text)
+    {
+        var style = ImGui.GetStyle();
+        ImGui.PushStyleVar(ImGuiStyleVar.SeparatorTextPadding, new Vector2(style.SeparatorTextPadding.X, style.FramePadding.Y));
+        ImGui.SeparatorText(text);
+        ImGui.PopStyleVar();
+    }
+
     public static Vector2 DialogButton => new(Em(6f), 0f);
 
     private const int MostListed = 12;

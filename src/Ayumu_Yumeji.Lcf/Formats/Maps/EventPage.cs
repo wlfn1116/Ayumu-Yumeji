@@ -16,6 +16,14 @@ public readonly record struct PageCondition(int Flags, int SwitchA, int SwitchB,
 
     public bool TakesSwitch => (Flags & (UsesSwitchA | UsesSwitchB)) != (UsesSwitchA | UsesSwitchB);
 
+    public int[] Switches => ((Flags & UsesSwitchA) != 0, (Flags & UsesSwitchB) != 0) switch
+    {
+        (true, true) => [SwitchA, SwitchB],
+        (true, false) => [SwitchA],
+        (false, true) => [SwitchB],
+        _ => [],
+    };
+
     public PageCondition WithVariable(int id, int least) =>
         this with { Flags = Flags | UsesVariable, Variable = id, Value = least, Operator = 1 };
 
@@ -109,12 +117,14 @@ public sealed class EventPage
     public static readonly string[] TriggerNames = ["Action button", "Player touch", "Event touch", "Autorun", "Parallel process"];
     public const int ActionButton = 0, PlayerTouch = 1, EventTouch = 2, Autorun = 3, Parallel = 4, CallOnly = 5;
     public static readonly string[] LayerNames = ["Below characters", "Same as characters", "Above characters"];
-    public const int SameLayer = 1;
+    public const int BelowCharacters = 0, SameLayer = 1, AboveCharacters = 2;
     public static readonly string[] MoveTypeNames = ["Fixed", "Random", "Vertical", "Horizontal", "Approach player", "Away from player", "Custom"];
     public static readonly string[] AnimationNames =
         ["Standing animation", "Walking animation", "Direction fix/inanimate", "Direction fix/animated", "Fixed graphic", "Spin"];
+    internal const int Standing = 0, Walking = 1, Inanimate = 2, Animated = 3, FixedGraphic = 4, Spinning = 5;
     public static readonly string[] SpeedNames = ["1: x8 slower", "2: x4 slower", "3: x2 slower", "4: Normal", "5: x2 faster", "6: x4 faster"];
     public static readonly string[] DirectionNames = ["Up", "Right", "Down", "Left"];
+    internal const int Up = 0, Right = 1, Down = 2, Left = 3;
     public static readonly string[] PatternNames = ["Left", "Middle", "Right"];
 
     public string TriggerName => Words.Named(TriggerNames, Trigger);
@@ -128,6 +138,13 @@ public sealed class EventPage
         Translucent = Translucent, MoveType = MoveType, MoveFrequency = MoveFrequency, Trigger = Trigger, Layer = Layer,
         NoOverlap = NoOverlap, AnimationType = AnimationType, MoveSpeed = MoveSpeed, Commands = [.. Commands],
     };
+
+    internal EventPage Needing(Test test)
+    {
+        var page = Clone();
+        page.Condition = Condition.With(test);
+        return page;
+    }
 
     public const int Still = 0, Wandering = 1, Approaching = 4, Fleeing = 5, CustomRoute = 6;
     private static readonly int[] Fields = [2, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, RouteField, 0x33, 0x34];

@@ -100,7 +100,7 @@ internal sealed partial class MapsTab
         MapCanvas.Layers(dl, scene, sprites, copies, motion, EventAlpha, ref budget);
         Sampling.Smooth(dl);
         foreach (ref readonly var copy in copies) DrawCopyMarks(dl, game, scene, copy);
-        uint veil = MapCanvas.Faded(Rgba(12, 13, 17), 255 - CopyAlpha);
+        uint veil = MapCanvas.Faded(GameArt.Back, 255 - CopyAlpha);
         foreach (ref readonly var copy in copies) dl.AddRectFilled(Vector2.Max(copy.TopLeft, view.Origin), Vector2.Min(copy.MapEnd(map), view.End), veil);
         Sampling.Pixel(dl);
     }

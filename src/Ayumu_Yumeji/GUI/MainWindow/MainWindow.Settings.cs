@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
 {
     private string _settingsSection = "";
 
-    private static readonly string[] SettingsSections = ["Interface", "Game files", "Performance", "Experimental", "Log", UpdatesSection, "Help", "About"];
+    private static readonly string[] SettingsSections = ["Interface", "Theme", "Game files", "Performance", "Experimental", "Log", UpdatesSection, "Help", "About"];
 
     internal static readonly (string Key, string Name, string Help)[] Experiments =
     [
@@ -22,7 +22,7 @@ internal sealed partial class MainWindow
         ("ynfg_template", "YNFG template", "A button on the Game tab that adds the start of a Yume Nikki fangame: a bedroom, a dream room, a nexus, and worlds, with the parts you pick."),
         ("commands_as_text", "Commands as TKcode", "An As TKcode button and Add from TKcode... above every command list, to read, edit and write commands in TkoolBridge's TKcode."),
         ("changed_save", "Load savegame with changes", "A play mode that plays a copy of a save with some switches, variables, and the party's position changed."),
-        ("rare_and_chaser", "Rare events, chasers, and endings", "In the Editor's right-click menu: make an event rare, a chaser, or an ending, or make it react to a switch, an item, or an effect."),
+        ("rare_and_chaser", "Rare events, NPCs, and endings", "In the Editor's right-click menu: make an event rare, an NPC, a chaser, or an ending, or make it react to a switch, an item, or an effect."),
     ];
 
     internal static readonly (int Page, string Name)[] CodePages =
@@ -57,11 +57,12 @@ internal sealed partial class MainWindow
         ImGui.EndChild();
         ImGui.SameLine();
 
-        ImGui.BeginChild("##settings_page");
+        ImGui.BeginChild(Id("##settings_", _settingsSection));
         float width = ImGui.GetContentRegionAvail().X;
         switch (_settingsSection)
         {
             case "Interface": DrawInterfaceSettings(width); break;
+            case "Theme": DrawThemeSettings(width); break;
             case "Game files": DrawFileSettings(width); break;
             case "Performance": DrawPerformanceSettings(width); break;
             case "Experimental": DrawExperimentalSettings(width); break;

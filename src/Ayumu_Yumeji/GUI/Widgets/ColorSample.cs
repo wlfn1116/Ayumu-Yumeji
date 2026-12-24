@@ -1,29 +1,38 @@
 using System.Numerics;
 using Hexa.NET.ImGui;
 
+using Ayumu_Yumeji.Lcf;
+
 namespace Ayumu_Yumeji.GUI;
 
 internal static class ColorSample
 {
-    public static void Tint(float width, int red, int green, int blue, int saturation)
+    private const int HueCount = 48;
+
+    private static readonly Picture Hues = AllHues();
+
+    private static Picture AllHues()
     {
-        const int hues = 48;
+        var hues = new uint[HueCount];
+        for (int i = 0; i < hues.Length; i++)
+        {
+            float sixth = i * 6f / hues.Length;
+            static byte Part(float turn) => (byte)(Math.Clamp(MathF.Abs((turn % 6f + 6f) % 6f - 3f) - 1f, 0f, 1f) * 255f + 0.5f);
+            hues[i] = Picture.Rgba(Part(sixth), Part(sixth - 2f), Part(sixth - 4f));
+        }
+        return new Picture(hues.Length, 1, hues);
+    }
+
+    public static void Tint(float width, Tone tone)
+    {
         Vector2 size = new(width, ImGui.GetFrameHeight()), at = ImGui.GetCursorScreenPos();
         ImGui.Dummy(size);
         var dl = ImGui.GetWindowDrawList();
-        static float Toned(float value, float grey, int saturation, int percent)
+        uint[] toned = tone.On(Hues).Pixels;
+        for (int i = 0; i < toned.Length; i++)
         {
-            value = Math.Clamp(grey + (value - grey) * saturation / 100f, 0f, 1f);
-            return percent <= 100 ? value * percent / 100f : value + (1f - value) * (percent - 100) / 100f;
-        }
-        for (int i = 0; i < hues; i++)
-        {
-            float sixth = i * 6f / hues;
-            static float Part(float turn) => Math.Clamp(MathF.Abs((turn % 6f + 6f) % 6f - 3f) - 1f, 0f, 1f);
-            float r = Part(sixth), g = Part(sixth - 2f), b = Part(sixth - 4f), grey = r * 0.299f + g * 0.587f + b * 0.114f;
-            uint color = ImGui.GetColorU32(new Vector4(Toned(r, grey, saturation, red), Toned(g, grey, saturation, green), Toned(b, grey, saturation, blue), 1f));
-            float x0 = MathF.Floor(at.X + size.X * i / hues), x1 = MathF.Floor(at.X + size.X * (i + 1) / hues);
-            dl.AddRectFilled(new Vector2(x0, at.Y), new Vector2(x1, at.Y + size.Y), color);
+            float x0 = MathF.Floor(at.X + size.X * i / toned.Length), x1 = MathF.Floor(at.X + size.X * (i + 1) / toned.Length);
+            dl.AddRectFilled(new Vector2(x0, at.Y), new Vector2(x1, at.Y + size.Y), ImGui.GetColorU32(toned[i]));
         }
     }
 

@@ -8,8 +8,6 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class DatabaseTab
 {
-    private Task<Picture?>? _animationShapeReading;
-
     private void StopAnimation()
     {
         if (_animationPlayFrom >= 0.0 && _animationSound.Length > 0 && work.IsPlaying("Sound", _animationSound)) work.Effects.Stop();
@@ -29,41 +27,21 @@ internal sealed partial class DatabaseTab
         return Part("flash_red") | Part("flash_green") << 8 | Part("flash_blue") << 16 | (uint)(strength * 8) << 24;
     }
 
-    private Texture? AnimationTargetShape(Game game, Database db)
-    {
-        string? path = db.Table(DbSections.Enemies).TryGetValue(_animationTarget, out var enemy)
-            ? game.Asset("Monster", _form.Str(LcfSchema.Struct("Enemy"), enemy, "battler_name")) : null;
-        if (_animationTargetShape.File?.Still(game, path) != true)
-        {
-            _animationTargetShape.Shape?.Release();
-            _animationTargetShape = (new SeenFile(game, path), null);
-            _animationShapeReading = path == null ? null : ReadShape(path);
-        }
-        if (_animationShapeReading is { IsCompleted: true } done)
-        {
-            _animationShapeReading = null;
-            if (done.Result is { } shape) _animationTargetShape.Shape = new Texture(shape);
-        }
-        return _animationTargetShape.Shape;
-    }
+    private Texture? AnimationTargetShape(Game game, Database db) =>
+        _animationTargetShape.Get(game, db.Table(DbSections.Enemies).TryGetValue(_animationTarget, out var enemy)
+            ? game.Asset("Monster", _form.Str(LcfSchema.Struct("Enemy"), enemy, "battler_name")) : null, keyed: true, Tone.White);
 
-    private static Task<Picture?> ReadShape(string path) => Task.Run(() =>
+    private (int Cell, FrameGrip Grip) AnimationCellAt(SortedDictionary<int, ChunkList> cells, Vector2 place, in AnimationStage stage)
     {
-        if (PictureFile.Load(path, keyed: true) is not { } picture) return null;
-        var pixels = new uint[picture.Pixels.Length];
-        for (int i = 0; i < pixels.Length; i++) pixels[i] = picture.Pixels[i] | 0x00FFFFFF;
-        return new Picture(picture.Width, picture.Height, pixels);
-    });
-
-    private static int AnimationCellAt(SortedDictionary<int, ChunkList> cells, Vector2 place, in AnimationStage stage)
-    {
+        if (cells.TryGetValue(_animationCell, out var picked) && GameArt.InUse(picked) && stage.Grip(picked, place) is { Holds: true } held) return (_animationCell, held);
         foreach (var (key, cell) in cells.Reverse())
         {
             if (!GameArt.InUse(cell)) continue;
             var (min, max) = stage.Box(cell);
-            if (Inside(place, min, max)) return key;
+            var grip = stage.Grip(cell, place);
+            if (grip.Holds || Inside(place, min, max)) return (key, grip);
         }
-        return 0;
+        return default;
     }
 
     private static int CellInUse(SortedDictionary<int, ChunkList> cells, int nth)
@@ -82,6 +60,12 @@ internal sealed partial class DatabaseTab
             Vector2 center = Middle + new Vector2(cell.Int(3), cell.Int(4)) * Scale, half = new(Side * cell.Int(5, 100) / 100f * Scale * 0.5f);
             return (center - half, center + half);
         }
+
+        public FrameGrip Grip(ChunkList cell, Vector2 at)
+        {
+            var (min, max) = Box(cell);
+            return FrameGrip.Under(at, min, max, FrameGrip.Center);
+        }
     }
 
     private readonly record struct AnimationMoment(int Frame, SortedDictionary<int, ChunkList>? Timings = null, double Since = 0.0);
@@ -94,14 +78,10 @@ internal sealed partial class DatabaseTab
     {
         var cells = CellsOf(frame);
         if (_animationDrag.Frame != _animationFrame) StopCellDrag();
-        if (_animationDragTo is not var (x, y) || !cells.TryGetValue(_animationDrag.Cell, out var cell)) return cells;
-        var dragged = new ChunkList(cell);
-        dragged.SetInt(3, x);
-        dragged.SetInt(4, y);
-        return new(cells) { [_animationDrag.Cell] = dragged };
+        return _animationDragged is { } dragged && cells.ContainsKey(_animationDrag.Cell) ? new(cells) { [_animationDrag.Cell] = dragged } : cells;
     }
 
-    private void StopCellDrag() => (_animationDrag, _animationDragTo) = (default, null);
+    private void StopCellDrag() => (_animationDrag, _animationDragged) = (default, null);
 
     private void DrawAnimationScreen(Game game, Database db, Bound animation, SortedDictionary<int, ChunkList> frames)
     {
@@ -111,7 +91,7 @@ internal sealed partial class DatabaseTab
         var sheet = work.Previews.Get(game, large ? "Battle2" : "Battle", animation.Str("animation_name"), keyed: true);
         frames.TryGetValue(_animationFrame, out var frame);
         DrawAnimationTools(animation, frames, frame);
-        var moment = PlayAnimation(animation);
+        var moment = PlayAnimation(db, animation);
         var cells = frame != null ? CellsShown(frame) : null;
         var shownCells = moment.Frame == _animationFrame ? cells : frames.TryGetValue(moment.Frame, out var other) ? CellsOf(other) : null;
 
@@ -141,7 +121,7 @@ internal sealed partial class DatabaseTab
         DrawPatterns(animation, frames, sheet, side, strip);
     }
 
-    private AnimationMoment PlayAnimation(Bound animation)
+    private AnimationMoment PlayAnimation(Database db, Bound animation)
     {
         if (!AnimationPlays) return new(_animationFrame);
         double since = ImGui.GetTime() - _animationPlayFrom;
@@ -153,7 +133,7 @@ internal sealed partial class DatabaseTab
         }
         int shown = passed + 1;
         var timings = animation.Records("timings");
-        for (int reached = _animationPlayed + 1; reached <= shown; reached++) StartAnimationTimings(timings, reached);
+        for (int reached = _animationPlayed + 1; reached <= shown; reached++) StartAnimationTimings(db, timings, reached);
         _animationPlayed = shown;
         return new(shown, timings, since);
     }
@@ -161,10 +141,7 @@ internal sealed partial class DatabaseTab
     private void DrawAnimationStage(ImDrawListPtr dl, Game game, Database db, Bound animation, in AnimationStage stage, AnimationMoment moment)
     {
         var (middle, half, scale) = (stage.Middle, stage.Half, stage.Scale);
-        dl.AddRectFilled(middle - half, middle + half, 0xFF000000);
-        dl.AddHLine(middle.Y, middle.X - half.X, middle.X + half.X, GameArt.Edge);
-        dl.AddVLine(middle.X, middle.Y - half.Y, middle.Y + half.Y, GameArt.Edge);
-        dl.AddOutline(middle - half, middle + half, GameArt.Edge);
+        GameArt.EmptyScreen(dl, middle - half, middle + half);
         Sampling.Pixel(dl);
         if (TroopPicture(game, db, _animationTarget) is not { } target) return;
         int tall = target.Height / 2;
@@ -181,14 +158,14 @@ internal sealed partial class DatabaseTab
         var picker = _cellCursor;
         bool menu = false;
         Vector2 mouse = io.MousePos;
+        var (under, grip) = AnimationCellAt(cells, mouse, stage);
         if (MouseActivated())
         {
-            _animationCell = AnimationCellAt(cells, mouse, stage);
-            if (cells.TryGetValue(_animationCell, out var taken) && !work.ReadOnly)
-                (_animationDrag, _animationDragTo) = ((_animationFrame, _animationCell, mouse, taken.Int(3), taken.Int(4)), null);
+            _animationCell = under;
+            if (under > 0 && !work.ReadOnly) (_animationDrag, _animationDragged) = ((_animationFrame, under, mouse, grip, cells[under]), null);
         }
-        if (MouseOver() && ImGui.IsMouseReleased(ImGuiMouseButton.Right) && AnimationCellAt(cells, mouse, stage) is var under and > 0)
-            (_animationCell, menu, _cellMenuAt) = (under, true, null);
+        if (MouseOver() && ImGui.IsMouseReleased(ImGuiMouseButton.Right) && under > 0) (_animationCell, menu, _cellMenuAt) = (under, true, null);
+        if (_animationDrag.Was != null || MouseOver() && under > 0 && !work.ReadOnly) (_animationDrag.Was != null ? _animationDrag.Grip : grip).Point();
         if ((picker.Space || picker.Enter || picker.Menu) && CellInUse(cells, picker.X) is var keyed and > 0)
         {
             _animationCell = keyed;
@@ -198,7 +175,7 @@ internal sealed partial class DatabaseTab
                 (menu, _cellMenuAt) = (true, GridCursor.Beside(min, max));
             }
         }
-        DragAnimationCell(animation, frames, frame, cells, stage.Scale);
+        DragAnimationCell(animation, frames, frame, cells, stage);
         if ((ImGui.IsItemHovered() || picker.Keyboard) && !io.WantTextInput && !work.ReadOnly && ImGui.IsKeyPressed(ImGuiKey.Delete, false) &&
             cells.TryGetValue(_animationCell, out var gone) && GameArt.InUse(gone))
         {
@@ -208,23 +185,33 @@ internal sealed partial class DatabaseTab
         return menu;
     }
 
-    private void DragAnimationCell(Bound animation, SortedDictionary<int, ChunkList> frames, ChunkList frame, SortedDictionary<int, ChunkList> cells, float scale)
+    private void DragAnimationCell(Bound animation, SortedDictionary<int, ChunkList> frames, ChunkList frame, SortedDictionary<int, ChunkList> cells, in AnimationStage stage)
     {
-        if (!cells.TryGetValue(_animationDrag.Cell, out var dragged)) return;
+        if (_animationDrag.Was is not { } was || !cells.TryGetValue(_animationDrag.Cell, out var shown)) return;
         if (!MouseActive())
         {
-            if (_animationDragTo != null) StoreAnimationCells(animation, frames, frame, cells);
+            if (_animationDragged != null) StoreAnimationCells(animation, frames, frame, cells);
             StopCellDrag();
             return;
         }
-        Vector2 way = ImGui.GetIO().MousePos - _animationDrag.From;
-        int x = _animationDrag.X + (int)MathF.Round(way.X / scale), y = _animationDrag.Y + (int)MathF.Round(way.Y / scale);
-        if (x != dragged.Int(3) || y != dragged.Int(4)) _animationDragTo = (x, y);
+        Vector2 way = (ImGui.GetIO().MousePos - _animationDrag.From) / stage.Scale;
+        var dragged = new ChunkList(shown);
+        if (_animationDrag.Grip.Holds)
+        {
+            Vector2 growth = _animationDrag.Grip.Growth(way, new Vector2(stage.Side), FrameGrip.Center);
+            dragged.SetInt(5, Math.Max(1, was.Int(5, 100) + (int)MathF.Round(MathF.Max(growth.X, growth.Y) * 100f)));
+        }
+        else
+        {
+            dragged.SetInt(3, was.Int(3) + (int)MathF.Round(way.X));
+            dragged.SetInt(4, was.Int(4) + (int)MathF.Round(way.Y));
+        }
+        if ((dragged.Int(3), dragged.Int(4), dragged.Int(5, 100)) != (shown.Int(3), shown.Int(4), shown.Int(5, 100))) _animationDragged = dragged;
     }
 
     private void DrawCellFrames(ImDrawListPtr dl, SortedDictionary<int, ChunkList> cells, in AnimationStage stage, bool keys)
     {
-        uint accent = ImGui.GetColorU32(Theme.AccentActive), faint = 0x70FFFFFF;
+        uint accent = ImGui.GetColorU32(Theme.Mark.OnCanvas), faint = 0x70FFFFFF;
         (Vector2 Min, Vector2 Max)? onCursor = null;
         _cellsShown = 0;
         foreach (var (key, cell) in cells)

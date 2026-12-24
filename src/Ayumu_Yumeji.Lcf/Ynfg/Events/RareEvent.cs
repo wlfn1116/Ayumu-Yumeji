@@ -28,9 +28,7 @@ public sealed partial class RareEvent(Map map, IReadOnlyList<MapEvent> events)
 
     private bool EndsWhenUsed => Kind == RareKind.Appears && End == RareEnd.Used;
 
-    private string Called(MapEvent ev) => $"{MapEvent.DefaultName(ev.Id)} on {map.Id:0000}";
-
-    private string Label => Called(events[0]);
+    private string Label => events[0].On(map);
 
     private bool ByVariable(RarePage page) => page.Page.Condition.TakesVariable && !(Weighs && Several);
 
@@ -38,7 +36,7 @@ public sealed partial class RareEvent(Map map, IReadOnlyList<MapEvent> events)
 
     public string? SwitchFor(RarePage page) =>
         Kind == RareKind.Responds || ByVariable(page) ? null
-        : Weighs ? Several ? $"{Called(page.Event)} appears" : $"{Label} shows page {page.Page.Number}" : $"{Label} appears";
+        : Weighs ? Several ? $"{page.Event.On(map)} appears" : $"{Label} shows page {page.Page.Number}" : $"{Label} appears";
 
     private IEnumerable<RarePage> Chosen => Pages.Where(page => page.On && Takes(page));
 
@@ -65,6 +63,6 @@ public sealed partial class RareEvent(Map map, IReadOnlyList<MapEvent> events)
     public string? Problem =>
         !Chosen.Any() ? "Tick at least one page."
         : Kind == RareKind.Responds && Runs == 0 ? "Pick the common event it runs then."
-        : PerDream && Kind != RareKind.Responds && Wakes == 0 ? "Pick the common event that wakes the player up."
+        : PerDream && Kind != RareKind.Responds && Wakes == 0 ? DreamEvents.NoWakingUp
         : Kind != RareKind.Responds && MapEdits.FreeSquare(map) == null ? "This map has no free square for the event that rolls the chance." : null;
 }

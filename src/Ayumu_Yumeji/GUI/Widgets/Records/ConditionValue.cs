@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -9,7 +8,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal static class ConditionValue
 {
-    private static readonly Vector4 Changed = Theme.Accent * new Vector4(0.4f, 0.4f, 0.4f, 1f);
+    private static readonly ThemeColor Changed = ThemeColor.Surface(22, 56, 87);
 
     private static readonly (NeedKind Kind, DbSection Section)[] Sections =
         [(NeedKind.Switch, DbSections.Switches), (NeedKind.Variable, DbSections.Variables), (NeedKind.Item, DbSections.Items), (NeedKind.Actor, DbSections.Actors)];

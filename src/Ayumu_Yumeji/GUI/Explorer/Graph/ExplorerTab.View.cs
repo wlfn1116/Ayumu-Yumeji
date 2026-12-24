@@ -160,9 +160,9 @@ internal sealed partial class ExplorerTab
         bool hovered = MouseOver(), active = ImGui.IsItemActive(), released = ImGui.IsItemDeactivated();
         bool keys = GridCursor.TakeKeys(escape: _selected != 0);
         var dl = ImGui.GetWindowDrawList();
-        dl.AddRectFilled(origin, origin + size, Ground);
+        dl.AddRectFilled(origin, origin + size, GameArt.Back);
         (_canvasMin, _canvasSize) = (origin, size);
-        uint gray = ImGui.GetColorU32(ImGuiCol.TextDisabled);
+        uint gray = ImGui.GetColorU32(Theme.Faint.OnCanvas);
         var pad = ImGui.GetStyle().WindowPadding;
         float high = ImGui.GetTextLineHeight();
         static Vector2 Beside(Vector2 origin, Vector2 pad, float y, float high, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers) =>

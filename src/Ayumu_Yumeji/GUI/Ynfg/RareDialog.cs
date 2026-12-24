@@ -137,7 +137,7 @@ internal sealed class RareDialog(Workspace workspace, Map map, IReadOnlyList<Map
             if (ImGui.Checkbox($"{MapEvent.DefaultName(page.Event.Id)} page {page.Page.Number}", ref on)) page.On = on;
             ImGui.EndDisabled();
             Cell(work.Text!.PageCondition(page.Page.Condition), Gray);
-            Cell(!takes ? "No room: it already has two switches" : on ? Needs(page) : "", takes ? ImGui.GetStyle().Colors[(int)ImGuiCol.Text] : Yellow);
+            Cell(!takes ? "No room: it already has two switches" : on ? Needs(page) : "", takes ? TextColor : Yellow);
             ImGui.TableNextColumn();
             bool holds = _rare.HoldsWeight(page);
             ImGui.BeginDisabled(!holds);

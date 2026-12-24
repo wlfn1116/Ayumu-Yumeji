@@ -32,12 +32,12 @@ public sealed partial class RareEvent
                 if (!switches.TryGetValue(name, out var shown)) switches[name] = shown = (records.Switch(name), shows.From, shows.To);
                 own.Condition = own.Condition.WithSwitch(shown.Switch);
             }
-            if (EndsWhenUsed) own.Commands = [CommandWriter.TurnsOn(done), .. own.Commands];
+            if (EndsWhenUsed) own.Commands = [CommandWriter.Turns(done, true), .. own.Commands];
         }
         cleared = 0;
         if (Kind == RareKind.Responds) return change.Done();
         var resets = Resets(db, [.. switches.Values.Select(shown => shown.Switch)]);
-        if (PerDream) db.SetCommands(Wakes, LeavingMap.Resets(db.Commands(Wakes), 0, resets) ?? [.. resets, .. db.Commands(Wakes)]);
+        if (PerDream) DreamEvents.BeforeWaking(db, Wakes, resets);
         else cleared = ResetBeforeLeaving(db, change, resets, commonEvents);
         AddRoll(db, change, [.. switches.Values], roll);
         return change.Done();

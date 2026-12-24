@@ -11,10 +11,7 @@ public sealed class MapInfo : ITreeEntry
     public int MusicType { get; internal set; }
     public string Music { get; internal set; } = "";
     public ChunkList MusicSound { get; internal set; } = [];
-    public int MusicFadeIn => MusicSound.Int(2);
-    public int MusicVolume => MusicSound.Int(3, 100);
-    public int MusicTempo => MusicSound.Int(4, 100);
-    public int MusicBalance => MusicSound.Int(5, 50);
+    public Sound Bgm => new(Music, MusicSound.Int(3, 100), MusicSound.Int(4, 100), MusicSound.Int(5, 50), MusicSound.Int(2));
     public int Teleport { get; internal set; }
     public int Escape { get; internal set; }
     public int Save { get; internal set; }

@@ -197,7 +197,7 @@ internal sealed partial class ItemCompare
         if (under is (int hx, int hy)) dl.AddOutline(view.At(hx, hy), view.At(hx + 1, hy + 1), Rgba(255, 255, 255, 110));
         if (keys) GridCursor.Draw(dl, view.At(_cursor.X, _cursor.Y), view.At(_cursor.X + 1, _cursor.Y + 1), inside: true);
         DrawKey(dl, origin, size, covers);
-        if (layer.Scene.Problem != null) MapCanvas.ViewNote(dl, origin, ImGui.GetColorU32(Yellow), layer.Scene.Problem, covers);
+        if (layer.Scene.Problem != null) MapCanvas.ViewNote(dl, origin, layer.Scene.Problem, covers);
         dl.PopClipRect();
 
         if ((under ?? (keys ? (_cursor.X, _cursor.Y) : null)) is not { } square) return;
@@ -245,7 +245,7 @@ internal sealed partial class ItemCompare
         ImGui.BeginTooltip();
         foreach (var mark in here.Take(MostListed))
         {
-            Swatch(ImGui.GetColorU32(ColorOf(mark.Change)));
+            Swatch(ImGui.GetColorU32(ColorOf(mark.Change).OnCanvas));
             ImGui.TextUnformatted(NameOf(mark.Change));
             ColoredText(Gray, Summary(mark.Change));
         }
@@ -274,7 +274,7 @@ internal sealed partial class ItemCompare
     {
         float tile = view.Tile;
         bool chosen = mark.Change == _selected, left = Chooses && !mark.Change.Conflict && !Taken(new Row(mark.Change, mark.Change.Side == MergeSide.Here));
-        uint color = MapCanvas.Faded(ImGui.GetColorU32(ColorOf(mark.Change)), left ? 110 : 235);
+        uint color = MapCanvas.Faded(ImGui.GetColorU32(ColorOf(mark.Change).OnCanvas), left ? 110 : 235);
         foreach (var spot in mark.Spots)
             if (spot.Event is { } ev && seen.Holds(spot.X, spot.Y) && !Holds(layer, (MapEventChange)mark.Change, ev)) Ghost(dl, layer, ev, view);
         foreach (var (from, to) in mark.Lines) Connect(dl, view, from, to, color);
@@ -288,7 +288,7 @@ internal sealed partial class ItemCompare
         }
         if (mark.Rim.Length > 0) MapCanvas.SquaresFrame(dl, view, mark.Rim, color, seen);
         if (!chosen) return;
-        uint accent = ImGui.GetColorU32(Theme.AccentActive);
+        uint accent = ImGui.GetColorU32(Theme.Mark.OnCanvas);
         var reach = new Vector2(tile < 4f ? 2f : 4f);
         foreach (var spot in mark.Spots)
             if (seen.Holds(spot.X, spot.Y)) Pick(view.At(spot.X, spot.Y), view.At(spot.X + 1, spot.Y + 1));
@@ -327,7 +327,7 @@ internal sealed partial class ItemCompare
         if (Vector2.Dot(end - start, way) > 0f) dl.AddLine(start - new Vector2(0.5f), end - new Vector2(0.5f), color, 2f);
     }
 
-    private static readonly (string Name, Vector4 Color)[] KeyNames =
+    private static readonly (string Name, ThemeColor Color)[] KeyNames =
         [("Added", Theme.Added), ("Removed", Theme.Removed), ("Changed", Theme.Changed), ("Moved", Theme.Moved), ("Conflict", Theme.Conflict)];
 
     private void DrawKey(ImDrawListPtr dl, Vector2 origin, Vector2 size, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
@@ -346,8 +346,8 @@ internal sealed partial class ItemCompare
         foreach (var (name, color) in names)
         {
             Vector2 min = Snap(new Vector2(x, at.Y + (box.Y - side) * 0.5f));
-            dl.AddRectFilled(min, min + new Vector2(side), ImGui.GetColorU32(color));
-            dl.AddText(new Vector2(MathF.Round(x + side + gap), at.Y + pad.Y), ImGui.GetColorU32(ImGuiCol.Text), name);
+            dl.AddRectFilled(min, min + new Vector2(side), ImGui.GetColorU32(color.OnCanvas));
+            dl.AddText(new Vector2(MathF.Round(x + side + gap), at.Y + pad.Y), MapCanvas.LabelText, name);
             x += side + gap + TextWidth(name) + apart;
         }
     }

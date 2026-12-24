@@ -19,8 +19,8 @@ internal sealed partial class MapsTab
         if (map.Id != _cursorMap || jumped || toFlash) PlaceCursor(map, toFlash);
         bool onTiles = _layer != EditLayer.Events;
         var shift = !onTiles ? GridCursor.Shift.Leaves
-            : _tool is Tool.Select or Tool.Rectangle or Tool.Oval ? GridCursor.Shift.Stretches : GridCursor.Shift.Moves;
-        bool keys = _cursor.Update(reach, shift, escape: !onTiles && _chosen.Count > 0);
+            : _tool == Tool.Select || Spans ? GridCursor.Shift.Stretches : GridCursor.Shift.Moves;
+        bool keys = _cursor.Update(reach, shift, escape: onTiles ? _bending != null : _chosen.Count > 0);
         var io = ImGui.GetIO();
         if (!keys || MouseBusy || _cursor.Step == (0, 0) || !io.KeyShift || io.KeyCtrl || io.KeyAlt) return keys;
         if (!onTiles) MoveSelected(map, _cursor.Step);
@@ -104,11 +104,11 @@ internal sealed partial class MapsTab
         }
         if (!_cursor.Space && !_cursor.Enter) return;
         bool exact = io.KeyShift;
-        var from = _cursor.Stretched && _tool is Tool.Rectangle or Tool.Oval ? (_cursor.FromX, _cursor.FromY) : square;
+        var from = _bending?.From ?? (_cursor.Stretched && Spans ? (_cursor.FromX, _cursor.FromY) : square);
         BeginStroke(from, square);
         if (_tool == Tool.Pencil) Stamp(map, square.X, square.Y, exact);
         else if (_tool == Tool.Fill) FloodFill(map, square.X, square.Y, exact);
-        else FillShape(map, from, square, exact);
+        else UseShape(map, from, square, exact);
         EndStroke(map);
         Rebake();
         _cursor.Stretched = false;

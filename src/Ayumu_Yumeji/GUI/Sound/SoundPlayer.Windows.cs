@@ -7,6 +7,8 @@ using Windows.Media.Playback;
 using Windows.Media.Transcoding;
 using Windows.Storage.Streams;
 
+using Ayumu_Yumeji.Lcf;
+
 namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class SoundPlayer
@@ -25,6 +27,8 @@ internal sealed partial class SoundPlayer
     internal static int LetGo;
     private static (string Path, DateTime Written, byte[] Wave) _unpacked = ("", default, []);
     private string _unpackedFrom = "";
+    private int _fadeIn, _given;
+    private double _fadeFrom;
 
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
     private static extern int mciSendString(string command, StringBuilder? answer, int size, nint callback);
@@ -56,10 +60,15 @@ internal sealed partial class SoundPlayer
     {
         private static readonly BlockingCollection<Action> Queue = [];
 
-        static Mci() => new Thread(() =>
+        static Mci()
         {
-            foreach (var work in Queue.GetConsumingEnumerable()) work();
-        }) { IsBackground = true, Name = "winmm" }.Start();
+            var thread = new Thread(() =>
+            {
+                foreach (var work in Queue.GetConsumingEnumerable()) work();
+            }) { IsBackground = true, Name = "winmm" };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+        }
 
         public static void Post(Action work) => Queue.Add(work);
 
@@ -73,18 +82,18 @@ internal sealed partial class SoundPlayer
         public static int Send(string command) => mciSendString(command, null, 0, 0);
     }
 
-    private partial void Begin(string path) => Begin(path, Kind.Normal, "", (int)_fadeIn);
+    private partial void Begin(string path) => Begin(path, Kind.Normal, "");
 
-    private void Begin(string path, Kind kind, string why, int midiFadeIn = 0)
+    private void Begin(string path, Kind kind, string why)
     {
-        Path = path;
-        _given = Heard;
+        (Path, _fadeIn, _fadeFrom) = (path, _how.FadeIn, double.NaN);
+        _given = _fadeIn > 0 ? 0 : Heard * 10;
         var signals = new Signals();
-        var (how, heard, fade, loop) = (_how, Heard, _fadeIn, _loop);
+        var (how, heard, level, loop) = (_how, Heard, _given, _loop);
         var start = _starting = new Start();
         start.Task = Task.Run(() =>
         {
-            try { return Make(start, path, kind, why, how, heard, fade, midiFadeIn, loop, signals); }
+            try { return Make(start, path, kind, why, how, heard, level, loop, signals); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UriFormatException or COMException or InvalidOperationException)
             {
                 return new Started(null, null, false, false, ex.Message, signals);
@@ -92,8 +101,7 @@ internal sealed partial class SoundPlayer
         });
     }
 
-    private Started Make(Start start, string path, Kind kind, string why, (int Volume, int Tempo, int Balance) how, int heard,
-                                double fade, int midiFadeIn, bool loop, Signals signals)
+    private Started Make(Start start, string path, Kind kind, string why, Sound how, int heard, int level, bool loop, Signals signals)
     {
         if (kind == Kind.Normal)
         {
@@ -103,20 +111,20 @@ internal sealed partial class SoundPlayer
             if (head[0] == 'M' && head[1] == 'T' && head[2] == 'h' && head[3] == 'd')
             {
                 if (start.Cancelled) return new Started(null, null, false, false, null, signals);
-                var midi = MidiPlayer.Start(path, heard, how.Tempo, how.Balance, midiFadeIn);
+                var midi = MidiPlayer.Start(path, heard, how.Tempo, how.Balance, how.FadeIn);
                 if (midi != null)
                 {
                     midi.Loop = loop;
                     return new Started(null, midi, false, false, null, signals);
                 }
-                return Open(start, path, "sequencer", heard, "Windows could not play it as a MIDI file.", signals);
+                return Open(start, path, "sequencer", level, "Windows could not play it as a MIDI file.", signals);
             }
             if (how.Tempo != 100 && Retimed(path, how.Tempo) is { } retimed)
             {
                 if (start.Cancelled) return new Started(null, null, false, false, null, signals);
-                return new Started(Media(FromWave(retimed), how, heard, fade, loop, signals), null, false, false, null, signals);
+                return new Started(Media(FromWave(retimed), how.Balance, level, loop, signals), null, false, false, null, signals);
             }
-            return new Started(Media(MediaSource.CreateFromUri(new Uri(path)), how, heard, fade, loop, signals), null, false, false, null, signals);
+            return new Started(Media(MediaSource.CreateFromUri(new Uri(path)), how.Balance, level, loop, signals), null, false, false, null, signals);
         }
         if (kind == Kind.Unpack && path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) && Unpacked(path) is { } wave)
         {
@@ -124,18 +132,18 @@ internal sealed partial class SoundPlayer
             try
             {
                 byte[] played = how.Tempo != 100 ? WaveUnpacker.Retimed(wave, how.Tempo) ?? wave : wave;
-                return new Started(Media(FromWave(played), how, heard, fade, loop, signals), null, false, true, null, signals);
+                return new Started(Media(FromWave(played), how.Balance, level, loop, signals), null, false, true, null, signals);
             }
             catch (Exception ex) when (ex is COMException or InvalidOperationException)
             {
             }
         }
-        return Open(start, path, kind == Kind.Sequencer ? "sequencer" : "", heard, why, signals);
+        return Open(start, path, kind == Kind.Sequencer ? "sequencer" : "mpegvideo", level, why, signals);
     }
 
-    private static MediaPlayer Media(MediaSource source, (int Volume, int Tempo, int Balance) how, int heard, double fade, bool loop, Signals signals)
+    private static MediaPlayer Media(MediaSource source, int balance, int level, bool loop, Signals signals)
     {
-        var media = new MediaPlayer { Volume = fade > 0 ? 0 : heard / 100.0, AudioBalance = (how.Balance - 50) / 50.0, IsLoopingEnabled = loop };
+        var media = new MediaPlayer { Volume = level / 1000.0, AudioBalance = (balance - 50) / 50.0, IsLoopingEnabled = loop };
         // Keeps previews off Windows' media keys and media overlay.
         media.CommandManager.IsEnabled = false;
         media.MediaEnded += (_, _) => signals.Ended = true;
@@ -192,15 +200,14 @@ internal sealed partial class SoundPlayer
         }
     }
 
-    private Started Open(Start start, string path, string kind, int heard, string why, Signals signals)
+    private Started Open(Start start, string path, string type, int level, string why, Signals signals)
     {
-        string type = kind.Length > 0 ? $" type {kind}" : "";
         bool opened = Mci.Run(() =>
         {
             if (start.Cancelled) return false;
-            if (Mci.Send($"open \"{path}\"{type} alias {_alias}") != 0) return false;
+            if (Mci.Send($"open \"{path}\" type {type} alias {_alias}") != 0 && Mci.Send($"open \"{path}\" alias {_alias}") != 0) return false;
             Mci.Send($"set {_alias} time format milliseconds");
-            Mci.Send($"setaudio {_alias} volume to {heard * 10}");
+            Mci.Send($"setaudio {_alias} volume to {level}");
             if (Mci.Send($"play {_alias}") != 0)
             {
                 Mci.Send($"close {_alias}");
@@ -227,7 +234,7 @@ internal sealed partial class SoundPlayer
         return null;
     }
 
-    public string? Update()
+    private partial string? Advance()
     {
         double now = Environment.TickCount64 / 1000.0;
         if (_starting != null)
@@ -240,7 +247,6 @@ internal sealed partial class SoundPlayer
             string path = Path, unpackedFrom = _unpackedFrom;
             Stop();
             if (path.Length == 0) return failed;
-            (_fadeIn, _fadeFrom) = (0, double.NaN);
             Begin(path, unpackedFrom != path ? Kind.Unpack : Kind.Winmm, failed);
             return null;
         }
@@ -252,15 +258,6 @@ internal sealed partial class SoundPlayer
             return null;
         }
         if (_signals is { Ended: true } || _midi is { Ended: true }) Stop();
-        if (Playing) Give();
-        if (_fadeIn > 0 && _media is { } fading)
-        {
-            if (double.IsNaN(_fadeFrom)) _fadeFrom = now;
-            double part = Math.Min(1, (now - _fadeFrom) / _fadeIn);
-            try { fading.Volume = Heard / 100.0 * part; }
-            catch (COMException) { part = 1; }
-            if (part >= 1) _fadeIn = 0;
-        }
         if (_device && _answer is { } answer && now - _asked > 0.25)
         {
             _asked = now;
@@ -289,6 +286,7 @@ internal sealed partial class SoundPlayer
             : _media is { } media ? Timed(media)
             : _device && _answer is { } asked ? (TimeSpan.FromMilliseconds(asked.At), TimeSpan.FromMilliseconds(asked.Length))
             : default;
+        if (Playing) Give(now);
         return null;
     }
 
@@ -320,16 +318,27 @@ internal sealed partial class SoundPlayer
             catch (COMException) { }
     }
 
-    private void Give()
+    private void Give(double now)
     {
-        int heard = Heard;
-        if (heard == _given || _starting != null) return;
-        _given = heard;
-        if (_midi is { } midi) midi.Volume = heard;
-        if (_device) Mci.Post(() => Mci.Send($"setaudio {_alias} volume to {heard * 10}"));
-        if (_media is { } media && _fadeIn <= 0)
-            try { media.Volume = heard / 100.0; }
+        _midi?.Volume = Heard;
+        int level = (int)(Heard * 10 * Faded(now));
+        if (level == _given) return;
+        _given = level;
+        if (_device) Mci.Post(() => Mci.Send($"setaudio {_alias} volume to {level}"));
+        if (_media is { } media)
+            try { media.Volume = level / 1000.0; }
             catch (COMException) { }
+    }
+
+    private double Faded(double now)
+    {
+        if (_fadeIn == 0) return 1;
+        if (double.IsNaN(_fadeFrom))
+        {
+            if (_media != null && Time.At == TimeSpan.Zero) return 0;
+            _fadeFrom = now - Time.At.TotalSeconds;
+        }
+        return Math.Min(1, (now - _fadeFrom) * 1000 / _fadeIn);
     }
 
     public void Stop()
@@ -364,7 +373,7 @@ internal sealed partial class SoundPlayer
             Mci.Post(() => Mci.Send($"close {_alias}"));
             _device = false;
         }
-        (_signals, _answer, Path, _fadeIn, _unpackedFrom, Time) = (null, null, "", 0, "", default);
+        (_signals, _answer, Path, _unpackedFrom, Time) = (null, null, "", "", default);
     }
 
     private static void Discard(Started made)

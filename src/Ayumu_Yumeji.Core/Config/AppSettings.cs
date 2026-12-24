@@ -114,6 +114,8 @@ internal sealed partial class AppSettings
             foreach (var (name, value) in sorted)
                 if (value is TomlArray { Count: 2 } pair && pair[0] is string column && pair[1] is "ascending" or "descending")
                     s.TableSorts[name] = (column, pair[1] is "descending");
+        if (t.TryGetValue("themes", out var m) && m is TomlTable themes) s.LoadThemes(themes);
+        s.Theme = s.ThemeNames.FirstOrDefault(name => name.Equals(s.Theme, StringComparison.OrdinalIgnoreCase), ReadyThemes[0].Name);
         return s;
     }
 
@@ -125,19 +127,10 @@ internal sealed partial class AppSettings
         if (!on) ExperimentsOff.Add(key);
     }
 
-    private TomlTable DialogsTable()
+    private static TomlTable Table<T>(IEnumerable<KeyValuePair<string, T>> held, Func<T, TomlArray> row)
     {
         var table = new TomlTable();
-        foreach (var (name, (w, h)) in DialogSizes.OrderBy(d => d.Key, StringComparer.Ordinal))
-            table[name] = new TomlArray { (double)MathF.Round(w), (double)MathF.Round(h) };
-        return table;
-    }
-
-    private TomlTable SortedTable()
-    {
-        var table = new TomlTable();
-        foreach (var (name, (column, down)) in TableSorts.OrderBy(s => s.Key, StringComparer.Ordinal))
-            table[name] = new TomlArray { column, down ? "descending" : "ascending" };
+        foreach (var (name, value) in held.OrderBy(pair => pair.Key, StringComparer.Ordinal)) table[name] = row(value);
         return table;
     }
 
@@ -149,8 +142,9 @@ internal sealed partial class AppSettings
             foreach (var key in keys) table[key.Name] = key.Write(this);
         }
         StorePerformance(Held("performance"));
-        _file["dialogs"] = DialogsTable();
-        _file["sorted"] = SortedTable();
+        _file["dialogs"] = Table(DialogSizes, size => [(double)MathF.Round(size.W), (double)MathF.Round(size.H)]);
+        _file["sorted"] = Table(TableSorts, sort => [sort.Column, sort.Down ? "descending" : "ascending"]);
+        _file["themes"] = Table(OwnThemes, colors => [colors.Background, colors.Text, colors.Accent]);
         Held("experimental")["off"] = StringArray(ExperimentsOff);
         return Toml.FromModel(_file);
     }
@@ -217,6 +211,7 @@ internal sealed partial class AppSettings
         ]),
         ("options",
         [
+            Text("theme", s => ref s.Theme),
             Flag("help_popups", s => ref s.HelpPopups),
             Flag("rounded_corners", s => ref s.RoundedCorners),
             Flag("say_patch", s => ref s.SayPatch),

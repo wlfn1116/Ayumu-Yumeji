@@ -5,7 +5,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal static partial class UI
 {
-    private static readonly Vector4 CardBg = new(28f / 255f, 31f / 255f, 38f / 255f, 1f);
+    private static readonly ThemeColor CardBg = ThemeColor.Surface(28, 31, 38);
 
     private static readonly Dictionary<string, float> CardContentHeights = [];
     private static readonly Stack<string> OpenCards = new();
@@ -51,7 +51,7 @@ internal static partial class UI
         if (height <= 0f) flags |= ImGuiChildFlags.AutoResizeY;
         ImGui.BeginChild(id, new Vector2(width, height), flags, set ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None);
         OpenCards.Push(id);
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Title);
         ImGui.TextUnformatted(title);
         ImGui.PopStyleColor();
     }

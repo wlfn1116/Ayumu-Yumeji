@@ -52,7 +52,7 @@ internal static partial class UI
     public static void AddPicked(this ImDrawListPtr dl, Vector2 min, Vector2 max)
     {
         dl.AddOutline(min - Vector2.One, max + Vector2.One, 0xC8000000);
-        dl.AddOutline(min, max, ImGui.GetColorU32(Theme.AccentActive), 2f);
+        dl.AddOutline(min, max, ImGui.GetColorU32(Theme.Mark.OnCanvas), 2f);
     }
 
     public static void AddHLine(this ImDrawListPtr dl, float y, float x0, float x1, uint color, float width = 1f) =>

@@ -116,13 +116,13 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         Effects.Stop();
     }
 
-    public void PlaySound(string folder, string name, int volume = 100, int tempo = 100, int balance = 50, int fadeIn = 0, Game? from = null)
+    public void PlaySound(string folder, Sound sound, Game? from = null)
     {
         var player = Player(folder);
         player.Stop();
-        if ((from ?? Game) is not { } game || name.Length == 0 || name == Words.Silence) return;
-        if (game.FilePath(folder, name) is not { } path) Log.LogError($"{folder}\\{name} is not in the game folder.");
-        else player.Play(path, volume, tempo, balance, fadeIn, Loops(folder));
+        if ((from ?? Game) is not { } game || !sound.Plays) return;
+        if (game.FilePath(folder, sound.Name) is not { } path) Log.LogError($"{folder}\\{sound.Name} is not in the game folder.");
+        else player.Play(path, sound, Loops(folder));
     }
 
     public bool Loops(string folder) => folder == "Music" && Settings.LoopMusic;
@@ -130,7 +130,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
     public bool IsPlaying(string folder, string name, Game? from = null) =>
         Player(folder) is { Playing: true } player && (from ?? Game)?.FilePath(folder, name) is { } path && string.Equals(path, player.Path, StringComparison.OrdinalIgnoreCase);
 
-    public bool IsPlaying(string folder, string name, (int Volume, int Tempo, int Balance) how, Game? from = null) => IsPlaying(folder, name, from) && Player(folder).Playback == how;
+    public bool IsPlaying(string folder, Sound sound, Game? from = null) => IsPlaying(folder, sound.Name, from) && Player(folder).Playback == sound;
 
     public GameProfile Profile { get; private set; } = GameProfile.Unknown;
 
@@ -140,8 +140,12 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
 
     public DatabaseEdits Edits => _edits ??= new DatabaseEdits(this);
 
+    private TranslationEdits? _translationEdits;
+
+    public TranslationEdits TranslationEdits => _translationEdits ??= new TranslationEdits(this);
+
     private EffectSystem? _effectSystem;
-    private int _effectsOf;
+    private (int Version, GameIndex? Index) _effectsOf;
 
     public bool EffectsOn => Settings.Experiment("effects");
 
@@ -150,7 +154,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         get
         {
             var db = Game!.Database;
-            if (_effectSystem?.Database != db || _effectsOf != db.Version) (_effectSystem, _effectsOf) = (new EffectSystem(db), db.Version);
+            if (_effectSystem?.Database != db || _effectsOf != (db.Version, Index)) (_effectSystem, _effectsOf) = (new EffectSystem(db, Index), (db.Version, Index));
             return _effectSystem;
         }
     }

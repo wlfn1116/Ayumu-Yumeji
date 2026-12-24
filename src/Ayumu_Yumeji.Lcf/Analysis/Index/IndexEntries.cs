@@ -13,7 +13,11 @@ public readonly record struct CommandPlace(int Map, int Event, int Page, int Lin
 
 public enum UseKind : byte { Read, Write, PageCondition, Pointer, Sale, Name }
 
-public readonly record struct Use(CommandPlace At, UseKind Kind, byte Op = 0, int Value = int.MinValue);
+public readonly record struct Use(CommandPlace At, UseKind Kind, byte Op = 0, int Value = int.MinValue)
+{
+    public bool GivesItem => Kind == UseKind.Sale || Kind == UseKind.Write && Op == 0;
+    public bool TakesItem => Kind == UseKind.Write && Op == 1;
+}
 
 public readonly record struct Assignment(CommandPlace At, int First, int Last, bool ByPointer, byte Op, byte Operand, int X, int Y)
 {

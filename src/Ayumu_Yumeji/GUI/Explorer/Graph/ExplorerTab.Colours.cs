@@ -12,10 +12,12 @@ internal sealed partial class ExplorerTab
 
     private static uint Faded(uint color, float alpha) => color & 0x00FFFFFF | (uint)MathF.Round((color >> 24) * alpha) << 24;
 
-    private static readonly uint Ground = Hex(0x0C0D11), Plain = Hex(0x9AA3B2), Apart = Hex(0x6B7280), Empty = Hex(0x1A1C23),
-                                 Line = Hex(0x8C95A6), Lit = Hex(0xFFFFFF), NameText = Hex(0xD0D5DE), Backing = Hex(0x0C0D11, 0.82f);
+    private static readonly uint Plain = Hex(0x9AA3B2), Apart = Hex(0x6B7280), Empty = Hex(0x1A1C23),
+                                 Line = Hex(0x8C95A6), Lit = Hex(0xFFFFFF), NameText = Hex(0xD0D5DE);
     private static readonly uint[] RouteColours = [Hex(0xFFFD00), Hex(0xFF4FD8), Hex(0x2FE6FF), Hex(0xFF6A3D), Hex(0xA98BFF), Hex(0x9BFF4A)];
     private static readonly uint[] Hues = [Hex(0x338CED), Hex(0xE76624), Hex(0x00A888)];
+
+    private static uint Backing => Faded(GameArt.Back, 0.82f);
 
     private uint RouteColour(int number)
     {

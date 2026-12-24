@@ -7,29 +7,52 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class EffectsTab
 {
+    private const int Characters = 8;
+    private const string Tenths = "x0.1 sec", InPreview = "Plays it in the preview.";
+
     private bool _withMapsUnder = true;
-    private ((int Database, int Item) Of, string Part, Sound Sound) _typed = (default, "", Sound.None);
+    private ((EffectSystem?, (int, int)) Of, string Part, Sound Sound) _typed = (default, "", Sound.None);
     private (int Version, List<int> Ids) _maps = (-1, []);
+
+    private string Doing => $"what {work.Game!.Database.ItemName(_picked.Item)} does";
+
+    private bool SoundRow(string label, string key, Sound held, out Sound sound)
+    {
+        FormLabel(label, _label);
+        sound = held.Plays ? held : (_typed.Of, _typed.Part) == (_detailsOf, key) ? _typed.Sound : Sound.None;
+        if (!_form.Sound(key, ref sound, Inner)) return false;
+        _typed = (_detailsOf, key, sound);
+        return true;
+    }
+
+    private bool AbilityRow(bool takes, ref int ability)
+    {
+        ImGui.BeginDisabled(!takes || work.ReadOnly || work.FullIndex == null);
+        FormLabel("Ability", _label);
+        ImGui.SetNextItemWidth(Fill);
+        bool picked = Dropdown("##ability", ref ability, Abilities);
+        ImGui.EndDisabled();
+        if (!takes && ability > 0) Tip("The game's own events do this, so it can't be changed here.", disabled: true);
+        return picked;
+    }
 
     private void DrawPart(string key, EffectDetails details, EffectPart? part)
     {
         ImGui.PushID(key);
         ImGui.BeginDisabled(part == null || work.ReadOnly);
-        FormLabel("Sound", _label);
-        var sound = part == null ? Sound.None : part.Sound is { Plays: true } has ? has : (_typed.Of, _typed.Part) == (_detailsOf, key) ? _typed.Sound : Sound.None;
-        if (_form.Sound("sound", ref sound, Inner) && part != null) (part.Sound, _typed) = (sound, (_detailsOf, key, sound));
+        if (SoundRow("Sound", key, part?.Sound ?? Sound.None, out var sound) && part != null) part.Sound = sound;
         FormLabel("Animation", _label);
         int animation = part?.Animation ?? 0, runs = part?.Runs ?? 0;
         ImGui.SetNextItemWidth(Inner - ImGui.GetFrameHeight() - InnerGap);
         if (NamePicker.Record("##animation", ref animation, work.Records(DbSections.Animations), Words.None) && part != null)
         {
             part.Animation = animation;
-            _playing = (animation, ImGui.GetTime());
+            _playing = (animation, false, ImGui.GetTime());
         }
         ImGui.SameLine(0, InnerGap);
         ImGui.BeginDisabled(animation == 0);
-        if (PlayButton("##play", playing: false)) _playing = (animation, ImGui.GetTime());
-        Tip("Plays it in the preview.");
+        if (PlayButton("##play", playing: false)) _playing = (animation, false, ImGui.GetTime());
+        Tip(InPreview);
         ImGui.EndDisabled();
         FormLabel("Common event", _label);
         ImGui.SetNextItemWidth(Fill);
@@ -38,13 +61,14 @@ internal sealed partial class EffectsTab
         ImGui.PopID();
     }
 
-    private void DrawOff(EffectDetails details)
+    private void DrawChange(string key, EffectDetails details, EffectPart? part)
     {
-        DrawPart("off", details, details.Unequipping);
-        ImGui.BeginDisabled(details.Unequipping == null || work.ReadOnly);
-        FormLabel("", _label);
-        bool thrown = details.ThrownAway;
-        if (ImGui.Checkbox("Throw the item away", ref thrown)) details.ThrownAway = thrown;
+        DrawPart(key, details, part);
+        ImGui.BeginDisabled(part == null || work.ReadOnly);
+        FormLabel("Flash", _label);
+        bool flashes = part is { Flashes: true };
+        if (ImGui.Checkbox(Id("##flash_", key), ref flashes)) part!.Flashes = flashes;
+        Tip("The player flashes white.", disabled: true);
         ImGui.EndDisabled();
     }
 
@@ -52,11 +76,11 @@ internal sealed partial class EffectsTab
     {
         bool on = part != null;
         ImGui.BeginGroup();
-        FormLabel(label, _label);
         ImGui.BeginDisabled(details.Equipped == 0 || work.ReadOnly || work.FullIndex == null);
+        FormLabel(label, _label);
         if (ImGui.Checkbox(Id("##has_", label), ref on))
         {
-            if (part == null) Change($"what {work.Game!.Database.ItemName(_picked)} does", add);
+            if (part == null) Change(Doing, add);
             else details.Remove(part);
         }
         ImGui.SameLine(0, InnerGap);
@@ -71,29 +95,80 @@ internal sealed partial class EffectsTab
         NeedsSwitch(details);
     }
 
-    private void DrawAction(Database db, EffectDetails details)
+    private void DrawAction(Game game, EffectDetails details)
     {
+        ImGui.PushID("acting");
         BeginOwn("Key", details, details.Action, details.AddAction);
         int key = details.Action == null ? GameKeys.Shift : details.Key;
         ImGui.SetNextItemWidth(Fill);
-        if (Dropdown("##key", ref key, GameKeys.Of(db.Is2003), GameKeys.Name)) details.Key = key;
+        if (Dropdown("##key", ref key, GameKeys.Of(game.Database.Is2003), GameKeys.Name)) details.Key = key;
         EndOwn(details);
+        int ability = (int)details.ActionAbility, lasts = details.Action?.Lasts ?? 0;
+        void Act(int does, int time) => Change(Doing, records => details.SetAction(records, (Ability)does, time));
+        if (AbilityRow(details.TakesActionAbility, ref ability)) Act(ability, Lcf.Abilities.UsualTime((Ability)ability));
+        ImGui.BeginDisabled(!details.TakesActionAbility || ability == 0 || work.ReadOnly || work.FullIndex == null);
+        FormLabel("Duration", _label);
+        ImGui.SetNextItemWidth(NumberWidth);
+        ImGui.InputInt("##lasts", ref lasts, 0, 0);
+        if (TypedIn(out bool left)) work.Edits.WhenLeft(game.Database, left, _ => Act(ability, Math.Max(0, lasts)));
+        Tip("How long the ability lasts. With 0, it stays on until the key is pressed again.", disabled: true);
+        Unit(Tenths);
+        ImGui.EndDisabled();
         DrawPart("action", details, details.Action);
         ImGui.BeginDisabled(details.Action == null || work.ReadOnly);
         FormLabel("Toggle switch", _label);
         int toggles = details.Action?.Toggles ?? 0;
         ImGui.SetNextItemWidth(Fill);
-        if (NamePicker.Record("##toggles", ref toggles, work.Records(DbSections.Switches), Words.None) && details.Action is { } action) action.Toggles = toggles;
+        if (NamePicker.Record("##toggles", ref toggles, work.Records(DbSections.Switches), Words.None) && details.Action is { } toggling) toggling.Toggles = toggles;
+        FormLabel("Teleport", _label);
+        var to = details.Action?.Teleport ?? default;
+        float cross = ImGui.GetFrameHeight();
+        if (_places.Field(game, work, PlaceAsked, PlaceTitle, ref to, -(cross + InnerGap)) && details.Action is { } moving) moving.Teleport = to;
+        ImGui.SameLine(0, InnerGap);
+        ImGui.BeginDisabled(to.Map == 0);
+        if (GlyphButton("×##no_teleport", cross) && details.Action is { } staying) staying.Teleport = default;
+        Tip("Delete");
+        ImGui.EndDisabled();
+        ImGui.EndDisabled();
+        ImGui.PopID();
+    }
+
+    private void DrawAttack(Database db, EffectDetails details)
+    {
+        var attack = details.Attack;
+        void Set(EffectAttack to) => Change(Doing, records => details.SetAttack(records, to));
+        ImGui.BeginDisabled(!details.Attacks || work.ReadOnly || work.FullIndex == null);
+        FormLabel("Attack graphic", _label);
+        if (ImGui.Button("Set...")) _graphics.Ask(AttackField, "Attack graphic", CharacterFolder, attack.Graphic, attack.Place, GraphicKind.Character);
+        if (_graphics.Took(AttackField, out string graphic, out int place)) Set(attack with { Graphic = graphic, Place = place, Steps = Math.Min(attack.Steps, Characters - place) });
+        ImGui.BeginDisabled(attack.Graphic.Length == 0);
+        ImGui.SameLine(0, InnerGap);
+        int steps = attack.Steps;
+        ImGui.SetNextItemWidth(ShortNumberWidth);
+        ImGui.InputInt("##steps", ref steps, 0, 0);
+        if (TypedIn(out bool left)) work.Edits.WhenLeft(db, left, _ => Set(attack with { Steps = Math.Clamp(steps, 1, Characters - attack.Place) }));
+        Tip("How many characters of the CharSet it shows in a row, 0.1 sec each.", disabled: true);
+        Unit("frames");
+        ImGui.SameLine();
+        TextSlot(Gray, GraphicPicker.Shown(attack.Graphic, attack.Place), Inner - ImGui.GetFrameHeight() - InnerGap);
+        ImGui.SameLine(0, InnerGap);
+        if (PlayButton("##swing", playing: false)) _playing = (0, true, ImGui.GetTime());
+        Tip(InPreview);
+        ImGui.EndDisabled();
+        if (SoundRow("Attack sound", "attack", attack.Sound, out var sound)) Set(attack with { Sound = sound });
         ImGui.EndDisabled();
     }
 
-    private void DrawPassive(EffectDetails details)
+    private void DrawPassive(Database db, EffectDetails details)
     {
+        int ability = (int)details.Ability;
+        if (AbilityRow(details.TakesAbility, ref ability)) Change(Doing, records => details.SetAbility(records, (Ability)ability));
+        DrawAttack(db, details);
         BeginOwn("Repeat every", details, details.Passive, details.AddPassive);
         int every = details.Passive?.Every ?? 0;
         ImGui.SetNextItemWidth(NumberWidth);
         if (ImGui.InputInt("##every", ref every, 0, 0) && details.Passive is { } passive) passive.Every = Math.Max(0, every);
-        Unit("x0.1 sec");
+        Unit(Tenths);
         EndOwn(details);
         DrawPart("equipped", details, details.Passive);
     }
@@ -135,6 +210,6 @@ internal sealed partial class EffectsTab
         ImGui.EndDisabled();
         ImGui.EndGroup();
         NeedsSwitch(details);
-        if (to != null) Change($"the maps {game.Database.ItemName(_picked)} can't be equipped on", records => details.Forbid(records, [.. to.Distinct()]));
+        if (to != null) Change($"the maps {game.Database.ItemName(_picked.Item)} can't be equipped on", records => details.Forbid(records, [.. to.Distinct()]));
     }
 }

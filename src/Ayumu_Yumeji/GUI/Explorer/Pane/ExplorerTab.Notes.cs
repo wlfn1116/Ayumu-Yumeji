@@ -91,6 +91,6 @@ internal sealed partial class ExplorerTab
         float tall = Math.Clamp(MathF.Round(_view.NodeWide * 0.16f), 6f, 14f), wide = MathF.Ceiling(tall * 0.7f);
         float x = MathF.Round(right) - wide, y = MathF.Round(top) - tall - 2f;
         dl.AddRectFilled(new Vector2(x, y), new Vector2(x + wide, y + tall), BookmarkColour);
-        dl.AddTriangleFilled(new Vector2(x, y + tall), new Vector2(x + wide, y + tall), new Vector2(x + wide * 0.5f, y + tall - wide * 0.5f), Ground);
+        dl.AddTriangleFilled(new Vector2(x, y + tall), new Vector2(x + wide, y + tall), new Vector2(x + wide * 0.5f, y + tall - wide * 0.5f), GameArt.Back);
     }
 }

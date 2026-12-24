@@ -41,7 +41,7 @@ internal sealed partial class DatabaseTab
             if (over && !onStrip)
             {
                 Vector2 min = origin + new Vector2(under * side, 0f);
-                dl.AddOutline(min, min + new Vector2(side), ImGui.GetColorU32(Theme.AccentActive));
+                dl.AddOutline(min, min + new Vector2(side), ImGui.GetColorU32(Theme.Mark.OnCanvas));
             }
             if (clicked) AddAnimationCell(animation, frames, under);
             if (_patternCursor.Space || _patternCursor.Enter) AddAnimationCell(animation, frames, _patternCursor.X);

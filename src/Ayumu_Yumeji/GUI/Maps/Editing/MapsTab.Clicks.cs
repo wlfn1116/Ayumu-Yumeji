@@ -18,13 +18,15 @@ internal sealed partial class MapsTab
             return;
         }
         PickWithMouse(dl, map, view, hover, pointer);
+        BendTo(cursor ?? hover);
         PaintWithMouse(map, hover, pointer);
         if (!_selecting) DrawBrushOutline(dl, map, view, cursor ?? hover, cursor != null && _cursor.Stretched ? (_cursor.FromX, _cursor.FromY) : null);
     }
 
     private void TileKeys(Map map, (int X, int Y)? cursor)
     {
-        if (ImGui.IsKeyPressed(ImGuiKey.Delete, false)) ClearTiles(map);
+        if (_cursor.Escape) Deselect();
+        else if (ImGui.IsKeyPressed(ImGuiKey.Delete, false)) ClearTiles(map);
         else if (!ImGui.GetIO().KeyCtrl) return;
         else if (ImGui.IsKeyPressed(ImGuiKey.X, false)) CutTiles(map);
         else if (ImGui.IsKeyPressed(ImGuiKey.C, false)) CopyTiles();
@@ -86,7 +88,7 @@ internal sealed partial class MapsTab
             int dx = to.X - _dragFrom.X, dy = to.Y - _dragFrom.Y;
             bool fits = MapEdits.Fits(map, moving, dx, dy, Around);
             if (held)
-                DrawFrames(dl, map, view, FrameOf(map, moving.Select(e => Own(map, (e.X + dx, e.Y + dy)))), fits ? ImGui.GetColorU32(Theme.AccentActive) : Rgba(230, 70, 70));
+                DrawFrames(dl, map, view, FrameOf(map, moving.Select(e => Own(map, (e.X + dx, e.Y + dy)))), fits ? ImGui.GetColorU32(Theme.Mark.OnCanvas) : Rgba(230, 70, 70));
             else if (fits) MoveEvents(map, moving, dx, dy);
         }
         if (held) return;

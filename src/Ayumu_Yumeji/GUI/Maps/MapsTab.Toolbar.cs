@@ -63,7 +63,7 @@ internal sealed partial class MapsTab
         edit.Place(widths[8]);
         DrawClipButtons(map, nameClip);
         edit.Place(widths[9]);
-        int pressed = Glyphs.UndoButtons(!Locked && (_doc is { Undo.Count: > 0 } || _selection != null), !Locked && _doc is { Redo.Count: > 0 }, nameClip);
+        int pressed = Glyphs.UndoButtons(!Locked && (_doc is { Undo.Count: > 0 } || _selection != null || _bending != null), !Locked && _doc is { Redo.Count: > 0 }, nameClip);
         if (pressed < 0) TakeBack();
         else if (pressed > 0) MakeAgain();
         edit.Place(widths[10]);
@@ -186,6 +186,13 @@ internal sealed partial class MapsTab
             "Right-click the map, or press I, to pick up a tile; hold Shift and drag with the right button to pick up several.\n" +
             "With the keyboard, the arrow keys move a cursor on the map and Space draws there.");
         ImGui.SameLine(0, 1f);
+        ToolButton("Line", Glyph.Line, name, Tool.Line,
+            "Drag to draw a line with the selected tiles.\nWith the keyboard, hold Shift and press the arrow keys to go to its end, then press Space.");
+        ImGui.SameLine(0, 1f);
+        ToolButton("Curve", Glyph.Curve, name, Tool.Curve,
+            "Drag a line, then move the mouse to bend it and click to draw it with the selected tiles. Right-click or press Esc to drop it.\n" +
+            "With the keyboard, hold Shift and press the arrow keys to go to the line's end, press Space, bend it with the arrow keys, then press Space again.");
+        ImGui.SameLine(0, 1f);
         ToolButton("Rectangle", Glyph.Rectangle, name, Tool.Rectangle,
             "Drag to fill a rectangle with the selected tiles.\nWith the keyboard, hold Shift and press the arrow keys to size it, then press Space.");
         ImGui.SameLine(0, 1f);
@@ -303,8 +310,9 @@ internal sealed partial class MapsTab
         widths[3] = Width("Show...", Glyph.Show, view, 3);
         widths[4] = Width("Grid", Glyph.Grid, view, 3);
         widths[5] = Width("Lower", Glyph.Lower, edit, 4) + Width("Upper", Glyph.Upper, edit, 4) + Width("Events", Glyph.Events, edit, 4) + 2f;
-        widths[6] = Width("Select", Glyph.Select, edit, 3) + Width("Pencil", Glyph.Pencil, edit, 3) + Width("Rectangle", Glyph.Rectangle, edit, 3) +
-                    Width("Oval", Glyph.Oval, edit, 3) + Width("Fill", Glyph.Fill, edit, 3) + 4f;
+        widths[6] = Width("Select", Glyph.Select, edit, 3) + Width("Pencil", Glyph.Pencil, edit, 3) + Width("Line", Glyph.Line, edit, 3) +
+                    Width("Curve", Glyph.Curve, edit, 3) + Width("Rectangle", Glyph.Rectangle, edit, 3) + Width("Oval", Glyph.Oval, edit, 3) +
+                    Width("Fill", Glyph.Fill, edit, 3) + 6f;
         widths[7] = (edit < 0 ? 0f : Glyphs.Width("One layer", Glyph.Layer, edit == 0) + inner) + Width("Random", Glyph.Shuffle, edit, 3);
         widths[8] = Width("Cut", Glyph.Cut, edit, 2) + Width("Copy", Glyph.Copy, edit, 2) + Width("Paste", Glyph.Paste, edit, 2) +
                     Width("Clear", Glyph.Clear, edit, 2) + inner * 3f;

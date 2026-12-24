@@ -8,7 +8,11 @@ namespace Ayumu_Yumeji.GUI;
 
 internal static class GameArt
 {
-    public static readonly uint Back = Rgba(12, 13, 17), Edge = Rgba(70, 78, 96);
+    private static readonly ThemeColor Ground = ThemeColor.Surface(12, 13, 17), Frames = ThemeColor.Surface(70, 78, 96);
+
+    public static uint Back => ImGui.ColorConvertFloat4ToU32(Ground.OnCanvas);
+
+    public static uint Edge => ImGui.ColorConvertFloat4ToU32(Frames.OnCanvas);
 
     public static readonly Vector2 Screen = new(320f, 240f);
 
@@ -22,18 +26,27 @@ internal static class GameArt
         return at;
     }
 
+    public static void EmptyScreen(ImDrawListPtr dl, Vector2 min, Vector2 max)
+    {
+        Vector2 middle = (min + max) * 0.5f;
+        dl.AddRectFilled(min, max, 0xFF000000);
+        dl.AddHLine(middle.Y, min.X, max.X, Edge);
+        dl.AddVLine(middle.X, min.Y, max.Y, Edge);
+        dl.AddOutline(min, max, Edge);
+    }
+
     public static void ClipInside(ImDrawListPtr dl, Vector2 at, Vector2 size) => dl.PushClipRect(at + Vector2.One, at + size - Vector2.One, true);
 
     private static readonly int[] Walk = [1, 2, 1, 0], Turns = [2, 3, 0, 1], PoseSteps = [0, 1, 2, 1];
 
-    public static Cut Frame(Texture sheet, GraphicKind kind, int index = 0, double time = 0.0, int speed = 0)
+    public static Cut Frame(Texture sheet, GraphicKind kind, int index = 0, double time = 0.0, int speed = 0, int? way = null)
     {
         index = Math.Clamp(index, 0, kind == GraphicKind.Face ? 15 : 7);
         long tick = (long)(time * 6.0);
         var (across, down, x, y) = kind switch
         {
             GraphicKind.Face => (4f, 4f, index % 4, index / 4),
-            GraphicKind.Character => (12f, 8f, index % 4 * 3 + Walk[tick % 4], index / 4 * 4 + Turns[tick / 8 % 4]),
+            GraphicKind.Character => (12f, 8f, index % 4 * 3 + Walk[tick % 4], index / 4 * 4 + Turns[(way ?? tick / 8) % 4]),
             GraphicKind.Pose => (3f, 8f, PoseSteps[(long)(time * 60.0 / Math.Max(1, speed)) % PoseSteps.Length], index),
             _ => (1f, 1f, 0, 0),
         };

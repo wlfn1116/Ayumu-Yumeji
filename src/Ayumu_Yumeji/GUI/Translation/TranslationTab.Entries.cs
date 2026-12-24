@@ -33,7 +33,7 @@ internal sealed partial class TranslationTab
         Pick("##tr_show", ref work.Settings.TranslationShow, ShowNames, ShowKeys, ComboWidth(ShowNames));
         bar.Place(Glyphs.Width("Save file", Glyph.Save));
         ImGui.BeginDisabled(!po.Dirty || work.ReadOnly);
-        if (Glyphs.Button("Save file", Glyph.Save, filled: true) || SavePressed() && po.Dirty) Save(po);
+        if (Glyphs.Button("Save file", Glyph.Save, filled: true) || SavePressed() && po.Dirty) work.TranslationEdits.Save(po);
         ImGui.EndDisabled();
         Tip(work.ReadOnly ? "The game is open read-only." : "Saves this file's changed entries. The original file is kept as .bak.", disabled: true);
         if (_stateFor != (po, po.Dirty, po.Done))
@@ -88,7 +88,7 @@ internal sealed partial class TranslationTab
             ImGui.TableNextColumn();
             TextFitted(OneLine(e.Original));
             ImGui.TableNextColumn();
-            if (e.Translated) TextFitted(e.Fuzzy ? Yellow : Rgb(223, 226, 232), OneLine(e.Text));
+            if (e.Translated) TextFitted(e.Fuzzy ? Yellow : TextColor, OneLine(e.Text));
             else TextFitted(PrefixGray, e.Wanted ? "-" : "needs none");
         }
         _reveal = false;

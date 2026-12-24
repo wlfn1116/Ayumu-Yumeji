@@ -220,7 +220,7 @@ internal sealed partial class RecordForm
         {
             ImGui.EndDisabled();
             ImGui.SameLine(0, style.ItemInnerSpacing.X);
-            SoundButton.Draw(work, Id("##play_", key), folder, name, sound, _game!);
+            SoundButton.Draw(work, Id("##play_", key), folder, Lcf.Sound.Of(sound, Db), _game!);
             return false;
         }
         bool changed = false;
@@ -239,7 +239,7 @@ internal sealed partial class RecordForm
             }
             ImGui.SameLine();
         }
-        SoundButton.Draw(work, "##play", folder, name, sound, _game!);
+        SoundButton.Draw(work, "##play", folder, Lcf.Sound.Of(sound, Db), _game!);
         if (NamePicker.FileInside(ref name, work, folder, Words.Silence))
         {
             LcfValue.SetText(sound, file, name, Db.Encoding);
@@ -271,7 +271,7 @@ internal sealed partial class RecordForm
                 (change, to) = (i, (rank + (ImGui.GetIO().KeyShift && EnterKey() ? 4 : 1)) % 5);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) (change, to) = (i, (rank + 4) % 5);
             ImGui.SameLine(left + column * width);
-            ColoredText(rank == 2 ? Gray : Theme.AccentActive, RecordFields.Ranks[rank]);
+            ColoredText(rank == 2 ? Gray : Theme.Mark, RecordFields.Ranks[rank]);
             ImGui.SameLine(left + column * width + letter);
             TextFitted(names.Name(i + 1));
             ImGui.PopID();

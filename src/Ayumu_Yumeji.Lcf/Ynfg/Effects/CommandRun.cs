@@ -47,6 +47,12 @@ internal sealed class CommandRun(Database db, Effect effect) : IPageState
         }
     }
 
+    public EffectLook? Last(Func<int, EventCommand, bool> which) =>
+        Played.FindLast(line => which(line.CommonEvent, line.Command)) is { Command: { } c } line ? EffectLook.At(db, line.CommonEvent, line.Line, c) : null;
+
+    public bool Equips(KnownEffect known) =>
+        known.Parts.Equipped.Exactly is var (variable, value) ? Variable(variable) == value : Switch(known.Parts.Equipped.OnSwitch);
+
     public bool Switch(int id)
     {
         for (int i = _changes.Count - 1; i >= 0; i--)

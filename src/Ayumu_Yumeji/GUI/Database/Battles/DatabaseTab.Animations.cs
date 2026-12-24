@@ -28,12 +28,12 @@ internal sealed partial class DatabaseTab
     private int _animationPlayed, _animationTargetFlash, _animationScreenFlash;
     private string _animationSound = "";
     private int _animationTarget = 1;
-    private (SeenFile? File, Texture? Shape) _animationTargetShape;
+    private readonly TonedPicture _animationTargetShape = new();
     private TweenSetup _tween = new(), _tweenKept = new();
     private FrameSetup _frameTool = new(), _frameToolKept = new();
     private readonly BatchSetup _batch = new(), _batchKept = new();
-    private (int Frame, int Cell, Vector2 From, int X, int Y) _animationDrag;
-    private (int X, int Y)? _animationDragTo;
+    private (int Frame, int Cell, Vector2 From, FrameGrip Grip, ChunkList? Was) _animationDrag;
+    private ChunkList? _animationDragged;
     private ReadOnlyMemory<byte>? _animationTimingsFrom;
     private readonly List<(int Key, string Frame, string Sound, string Flash)> _animationTimingRows = [];
 

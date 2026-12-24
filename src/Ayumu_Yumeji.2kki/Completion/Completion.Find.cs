@@ -338,9 +338,8 @@ public sealed partial class Completion
             : [];
 
         private Tune? Heard(EventCommand? c) =>
-            c == null || code.Text(c) is not { Length: > 0 } name || name == Words.Silence ? null
-            : c.Code == Cmd.PlayBgm ? new Tune("Music", name, c.Arg(1), c.Arg(2), c.Arg(3))
-            : new Tune("Sound", name, c.Arg(0), c.Arg(1), c.Arg(2));
+            c != null && Sound.Of(c.Code, c.Args, code.Text(c)) is { Plays: true } sound
+                ? new Tune(c.Code == Cmd.PlayBgm ? "Music" : "Sound", sound with { FadeIn = 0 }) : null;
 
         private void FindLooks(ProgressScan scan)
         {

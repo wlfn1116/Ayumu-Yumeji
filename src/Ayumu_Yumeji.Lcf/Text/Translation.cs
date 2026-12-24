@@ -117,7 +117,7 @@ public sealed class Translation
     {
         try
         {
-            var file = Read(name);
+            var file = Read(name) ?? (name == DatabaseFile ? PoFile.Fresh(name, []) : null);
             if (file != null) file.File = new StoredFile(Path.Combine(Folder, name), Under(name), file.File.Stamp);
             return file;
         }
@@ -160,13 +160,7 @@ public sealed class Translation
         return files;
     }
 
-    public int Rereads { get; private set; }
-
-    public void Reread(string name)
-    {
-        _files.TryRemove(name, out _);
-        Rereads++;
-    }
+    public void Reread(string name) => _files.TryRemove(name, out _);
 
     public List<(string Name, PoFile? File)> Loaded() =>
         [.. _files.Where(file => file.Value.IsValueCreated).Select(file => (file.Key, file.Value.Value)).OrderBy(file => file.Key, StringComparer.OrdinalIgnoreCase)];
@@ -187,5 +181,7 @@ public sealed class Translation
 
     public string? MapName(string original) => original.Length == 0 ? null : Po(TreeFile)?.Lookup(original);
 
-    public string? Term(string original) => original.Length == 0 ? null : Po(DatabaseFile)?.Lookup(original);
+    public PoFile? Terms => Po(DatabaseFile);
+
+    public string? Term(string original) => original.Length == 0 ? null : Terms?.Lookup(original);
 }

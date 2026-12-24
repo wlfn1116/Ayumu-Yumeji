@@ -39,14 +39,12 @@ internal sealed class GraphicPicker
         Vector2 size = kind == GraphicKind.Face ? new(Em(4f)) : new(Em(3f), Em(4f));
         ImGui.PushID((int)field);
         Vector2 at = GameArt.Box("##preview", size);
-        bool ask = !work.ReadOnly && DoubleClicked();
+        bool ask = DoubleClicked();
         if (work.Previews.Get(game, folder, name, keyed: kind == GraphicKind.Character) is { } sheet) GameArt.Fit(ImGui.GetWindowDrawList(), GameArt.Frame(sheet, kind, index, ImGui.GetTime()), at, size);
         ImGui.SameLine();
         ImGui.BeginGroup();
-        ImGui.BeginDisabled(work.ReadOnly);
         ask |= ImGui.Button("Set...");
-        ImGui.EndDisabled();
-        NotedText(kind == GraphicKind.Character ? work.Previews.CharSetNote(game, name) : null, Gray, name.Length == 0 ? Words.None : $"{name}, number {index + 1}");
+        NotedText(kind == GraphicKind.Character ? work.Previews.CharSetNote(game, name) : null, Gray, Shown(name, index));
         ImGui.EndGroup();
         ImGui.PopID();
         if (ask) Ask(field, title, folder, name, index, kind);
@@ -54,6 +52,8 @@ internal sealed class GraphicPicker
         (name, index) = (picked, place);
         return true;
     }
+
+    public static string Shown(string name, int index) => name.Length == 0 ? Words.None : $"{name}, number {index + 1}";
 
     public void Draw(Game game, Workspace work)
     {

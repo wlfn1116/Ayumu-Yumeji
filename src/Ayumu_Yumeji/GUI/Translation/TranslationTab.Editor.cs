@@ -136,9 +136,8 @@ internal sealed partial class TranslationTab
     private void Edited(PoFile po)
     {
         (_filesTyped, _entriesTyped) = (true, true);
-        _edited.Add(po);
-        po.Forget();
-        _spotsFor = default;
+        work.TranslationEdits.Edited(_language!, po);
+        _followed.Translation = work.TranslationVersion;
         if (_files.Find(f => f.Name == po.File.Name) is { } file)
         {
             file.Count(po);
@@ -174,23 +173,5 @@ internal sealed partial class TranslationTab
             }
         }
         return false;
-    }
-
-    private void Save(PoFile po, bool force = false)
-    {
-        if (work.ReadOnly) return;
-        work.TrySave($"save {po.File.Name}", force, () =>
-        {
-            po.Save(force);
-            work.Log.Log($"Saved {po.File.Name}: {po.Done} of {po.Wanted} entries translated.");
-            _files.Find(f => f.Name == po.File.Name)?.Count(po);
-            Total();
-            _version++;
-            _gameVersion = -1;
-            work.TranslationChanged();
-        }, () =>
-        {
-            if (_edited.Contains(po)) Save(po, force: true);
-        }, backed: false);
     }
 }

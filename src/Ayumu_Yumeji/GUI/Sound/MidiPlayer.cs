@@ -17,6 +17,7 @@ internal sealed class MidiPlayer
     private int _volume;
     private volatile int _wanted;
     private readonly double _fadeIn;
+    private long _fadeFrom;
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _stop = new();
     private MidiDevice _device = null!;
@@ -51,13 +52,13 @@ internal sealed class MidiPlayer
     private MidiPlayer(string name, MidiMessage[] messages, long length, int volume, int tempo, int balance, int fadeIn)
     {
         (_name, _messages, _length) = (name, messages, length);
-        (_volume, _tempo, _balance, _fadeIn) = (Math.Clamp(volume, 0, 100), Math.Max(1, tempo), Math.Clamp(balance, 0, 100), Math.Max(0, fadeIn));
+        (_volume, _tempo, _balance, _fadeIn) = (Math.Clamp(volume, 0, 100), Math.Max(1, tempo), Math.Clamp(balance, 0, 100), fadeIn / 1000.0);
         _wanted = _volume;
         ResetChannels();
         _fading = _fadeIn > 0;
         Logger.Current.LogDebug(DebugArea.Sound, 
             $"MIDI {_name}: {_messages.Length} messages over {_length / 1e6:0.00} s; tempo {_tempo}%, volume {_volume}% (a channel volume of {DefaultVolume} is sent as " +
-            $"{(int)Math.Round(DefaultVolume * _volume / 100.0)}), balance {_balance} (a pan of {Middle} is sent as {MidiFile.Placed(_balance, Middle)}), fade-in {_fadeIn:0} s.");
+            $"{(int)Math.Round(DefaultVolume * _volume / 100.0)}), balance {_balance} (a pan of {Middle} is sent as {MidiFile.Placed(_balance, Middle)}), fade-in {_fadeIn:0.###} s.");
         _thread = new Thread(Run) { IsBackground = true, Name = "MIDI", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
     }
@@ -96,12 +97,13 @@ internal sealed class MidiPlayer
     private void Play()
     {
         var clock = Stopwatch.StartNew();
+        _fadeFrom = Stopwatch.GetTimestamp();
         for (int channel = 0; channel < Channels; channel++)
         {
             Control(channel, ResetControllers, 0);
             Control(channel, Pan, MidiFile.Placed(_balance, Middle));
         }
-        Level(0);
+        Level();
         do
         {
             clock.Restart();
@@ -127,9 +129,9 @@ internal sealed class MidiPlayer
             if (_wanted != _volume)
             {
                 _volume = _wanted;
-                Level(now);
+                Level();
             }
-            else if (_fading) Level(now);
+            else if (_fading) Level();
             double left = due - now;
             if (left <= 0) return !_stop.IsSet;
             int wait = (int)Math.Min(left * 1000.0 - 1.0, _fading ? 33.0 : 100.0);
@@ -145,9 +147,9 @@ internal sealed class MidiPlayer
         }
     }
 
-    private void Level(double seconds)
+    private void Level()
     {
-        double fade = _fadeIn > 0 ? Math.Min(1.0, seconds / _fadeIn) : 1.0;
+        double fade = _fadeIn > 0 ? Math.Min(1.0, Stopwatch.GetElapsedTime(_fadeFrom).TotalSeconds / _fadeIn) : 1.0;
         if (fade >= 1.0) _fading = false;
         _gain = _volume / 100.0 * fade;
         for (int channel = 0; channel < Channels; channel++) SendVolume(channel);

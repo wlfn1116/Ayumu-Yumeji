@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
 
+public readonly record struct PoText(string Text, bool Changed, string Previous);
+
 public sealed partial class PoEntry
 {
     public List<string> Notes { get; } = [];
@@ -53,9 +55,8 @@ public sealed partial class PoEntry
     {
         var entry = new PoEntry { Context = Context, Original = Original };
         entry.Notes.AddRange(Notes);
-        (entry.Comments, entry.Flags, entry.Text) = (slot.Comments, translated.Flags, translated.Text);
-        (entry.Fuzzy, entry.Previous) = changed ? (true, translated.Fuzzy && translated.Previous.Length > 0 ? translated.Previous : translated.Original)
-                                                : (translated.Fuzzy, translated.Previous);
+        (entry.Comments, entry.Flags) = (slot.Comments, translated.Flags);
+        (entry.Text, entry.Fuzzy, entry.Previous) = changed ? translated.Carried : translated.Held;
         entry.Edited = true;
         return entry;
     }
@@ -73,30 +74,29 @@ public sealed partial class PoEntry
         (_fromText, _fromFuzzy, _rewrite, Edited) = (Text, Fuzzy, false, false);
     }
 
+    internal PoText Held
+    {
+        get => new(Text, Fuzzy, Previous);
+        set
+        {
+            if (Fuzzy && !value.Changed) Comments = Array.FindAll(Comments, line => !line.StartsWith("#|", StringComparison.Ordinal));
+            (Text, Fuzzy, Previous) = value;
+            Edited = _rewrite || Text != _fromText || Fuzzy != _fromFuzzy;
+        }
+    }
+
+    internal PoText Carried => new(Text, true, Fuzzy && Previous.Length > 0 ? Previous : Original);
+
     public void SetText(string text)
     {
         text = text.Replace("\r", "");
-        if (text == Text) return;
-        Text = text;
-        if (Fuzzy) Clear();
-        Settle();
+        if (text != Text) Held = new(text, false, "");
     }
 
     public void SetChanged(bool changed)
     {
-        if (changed == Fuzzy) return;
-        if (changed) Fuzzy = true;
-        else Clear();
-        Settle();
+        if (changed != Fuzzy) Held = new(Text, changed, changed ? Previous : "");
     }
-
-    private void Clear()
-    {
-        (Fuzzy, Previous) = (false, "");
-        Comments = Array.FindAll(Comments, line => !line.StartsWith("#|", StringComparison.Ordinal));
-    }
-
-    private void Settle() => Edited = _rewrite || Text != _fromText || Fuzzy != _fromFuzzy;
 
     internal ReadOnlySpan<byte> Stored() => Edited || Raw.IsEmpty ? Encoding.UTF8.GetBytes(Layout()) : Raw.Span;
 

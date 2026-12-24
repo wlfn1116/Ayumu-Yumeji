@@ -18,14 +18,15 @@ public static class MapEdits
         return !map.Events.Values.Any(e => taken.Contains((e.X, e.Y)) && gone?.Contains(e) != true);
     }
 
-    public static (int X, int Y)? FreeSquare(Map map)
+    public static IEnumerable<(int X, int Y)> FreeSquares(Map map)
     {
         var taken = map.Events.Values.Select(ev => (ev.X, ev.Y)).ToHashSet();
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
-                if (!taken.Contains((x, y))) return (x, y);
-        return null;
+                if (!taken.Contains((x, y))) yield return (x, y);
     }
+
+    public static (int X, int Y)? FreeSquare(Map map) => FreeSquares(map).Cast<(int, int)?>().FirstOrDefault();
 
     public static string? RenumberProblem(Map map, int to, bool is2003) =>
         to < 1 || to > MapEvent.MostId ? $"Event numbers go from 1 to {MapEvent.MostId}."

@@ -27,7 +27,7 @@ internal sealed partial class ItemCompare
         }
     }
 
-    private sealed record Tune(string Folder, string Name, ChunkList Sound, Game Game);
+    private sealed record Tune(string Folder, Sound Sound, Game Game);
 
     private sealed record Cell(string Text)
     {
@@ -143,9 +143,8 @@ internal sealed partial class ItemCompare
 
         Tune? TuneOf(FieldDef part, ChunkList row)
         {
-            var sound = LcfIO.ReadStruct(row.Get(part.Id));
-            string name = sound.Str(LcfSchema.Struct(part.Of).Field("name")!.Id, game.Encoding);
-            return game.FilePath(part.Of, name) != null ? new(part.Of, name, sound, game) : null;
+            var sound = Sound.Of(LcfIO.ReadStruct(row.Get(part.Id)), game.Database);
+            return game.FilePath(part.Of, sound.Name) != null ? new(part.Of, sound, game) : null;
         }
 
         int Int(StructDef of, ChunkList row, string key) => of.Field(key) is { } part ? LcfValue.Int(row, part, is2003) : 0;
@@ -165,7 +164,7 @@ internal sealed partial class ItemCompare
         foreach (var (i, tune) in cell.Tunes.Take(most).Index())
         {
             Place(ImGui.GetFrameHeight());
-            SoundButton.Draw(work, Id("##play", i.ToString()), tune.Folder, tune.Name, tune.Sound, tune.Game, exact: true);
+            SoundButton.Draw(work, Id("##play", i.ToString()), tune.Folder, tune.Sound, tune.Game, exact: true);
             at.X += ImGui.GetFrameHeight() + gap;
         }
         return pressed;

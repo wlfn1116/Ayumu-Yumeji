@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Ayumu_Yumeji.Lcf;
 
@@ -23,9 +24,9 @@ public sealed partial class PoFile
         "X-CreatedBy: LcfTrans"
         """u8, "\r\n"u8, "\n"u8);
 
-    private PoFile() => _translated = new(Translated);
+    private PoFile() => Forget();
 
-    public bool Dirty => Entries.Any(e => e.Edited);
+    public bool Dirty => _shorter || Entries.Any(e => e.Edited);
     public int Wanted => Entries.Count(e => e.Wanted);
     public int Done => Entries.Count(e => e.Done);
 
@@ -81,6 +82,7 @@ public sealed partial class PoFile
         File.Write(bytes, keep: 0, force);
         foreach (var entry in Entries)
             if (entry.Edited || entry.Raw.IsEmpty) entry.Written();
+        _shorter = false;
         Forget();
     }
 
@@ -104,5 +106,6 @@ public sealed partial class PoFile
 
     public string? Lookup(string original) => _translated.Value.GetValueOrDefault(original);
 
-    public void Forget() => _translated = new(Translated);
+    [MemberNotNull(nameof(_translated), nameof(_terms))]
+    public void Forget() => (_translated, _terms) = (new(Translated), new(ByPlace));
 }

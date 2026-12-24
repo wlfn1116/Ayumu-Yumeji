@@ -54,7 +54,7 @@ internal sealed partial class MapsTab
             Vector2 lineMin = ImGui.GetItemRectMin(), lineMax = ImGui.GetItemRectMax();
             if (ImGui.IsItemClicked(ImGuiMouseButton.Left) || ImGui.IsItemClicked(ImGuiMouseButton.Right) || ImGui.IsItemFocused()) _encounterPicked = (info.Id, i);
             if (_encounterPicked == (info.Id, i))
-                ImGui.GetWindowDrawList().AddOutline(lineMin, lineMax, ImGui.GetColorU32(Theme.AccentActive), 2f, style.FrameRounding);
+                ImGui.GetWindowDrawList().AddOutline(lineMin, lineMax, ImGui.GetColorU32(Theme.Mark), 2f, style.FrameRounding);
             bool delete = DeleteOnItem();
             if (ImGui.BeginPopupContextItem("##encounter_menu"))
             {

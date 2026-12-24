@@ -86,7 +86,7 @@ internal sealed partial class MapsTab
             var padding = ImGui.GetStyle().WindowPadding;
             float y = origin.Y + padding.Y;
             dl.AddText(new Vector2(PanePlace.Uncovered(origin.X, padding.X, y, y + ImGui.GetTextLineHeight(), covers), y),
-                       ImGui.GetColorU32(ImGuiCol.TextDisabled), "Pick a map from the list.");
+                       ImGui.GetColorU32(Theme.Faint.OnCanvas), "Pick a map from the list.");
             return;
         }
         var map = scene.Map;
@@ -101,7 +101,7 @@ internal sealed partial class MapsTab
         DrawMarks(dl, game, scene, view);
         var io = ImGui.GetIO();
         var under = view.Under(io.MousePos);
-        bool spans = _stroking && _tool is Tool.Rectangle or Tool.Oval;
+        bool spans = _stroking && Spans || _bending != null && pointer;
         (int X, int Y)? hover = keys ? null : spans ? reach.Nearest(under.X, under.Y) : pointer && reach.Holds(under.X, under.Y) ? under : null,
                         cursor = keys ? (_cursor.X, _cursor.Y) : null;
         bool onTiles = _layer != EditLayer.Events;
@@ -112,7 +112,7 @@ internal sealed partial class MapsTab
             var (min, max) = view.Box(on.X, on.Y);
             GridCursor.Draw(dl, min, max, inside: true);
         }
-        if (scene.Problem != null) MapCanvas.ViewNote(dl, origin, ImGui.GetColorU32(Yellow), scene.Problem, covers);
+        if (scene.Problem != null) MapCanvas.ViewNote(dl, origin, scene.Problem, covers);
         DrawStatus(dl, scene, view, cursor ?? hover, covers);
         dl.PopClipRect();
 

@@ -4,7 +4,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class SaveFile
 {
-    private const int VehicleChunks = 0x68, Left = 3;
+    private const int VehicleChunks = 0x68, Left = 3, MoveSpeed = 0x25;
 
     public static SaveFile Of(PageOverlay state, Game game)
     {
@@ -37,11 +37,14 @@ public sealed partial class SaveFile
             vehicle.SetInt(0x0D, y);
             vehicle.SetInt(0x15, Left);
             vehicle.SetInt(0x16, Left);
-            vehicle.SetInt(0x25, who == MapTree.VehicleNames.Length ? 5 : 4);
+            vehicle.SetInt(MoveSpeed, who == MapTree.VehicleNames.Length ? 5 : 4);
             if (system.Get(def.Field(name + "_name")!.Id) is { } graphic) vehicle.Set(0x49, graphic);
             vehicle.SetInt(0x4A, LcfValue.Int(system, def.Field(name + "_index")!, game.Database.Is2003));
             file.Top.Set(VehicleChunks + who, LcfIO.StructBytes(vehicle));
         }
+        var player = new ChunkList();
+        player.SetInt(MoveSpeed, new EffectSystem(game.Database).NormalSpeed);
+        file.Top.Set(LocationChunk, LcfIO.StructBytes(player));
         var save = Of(file, game.Encoding);
         foreach (int actor in Database.InitialParty(system.Get(0x16))) save.SetInParty(actor, true);
         return save;

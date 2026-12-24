@@ -156,7 +156,7 @@ internal sealed partial class ItemCompare
             }
             ImGui.TableNextColumn();
             if (SelectableRow(row, framed: ticks)) ticked = row;
-            Swatch(ImGui.GetColorU32(ColorOf(row.Change)), framed: ticks);
+            Swatch(ImGui.GetColorU32(ColorOf(row.Change).OnCanvas), framed: ticks);
             Text(row, NameOf(row));
             ImGui.TableNextColumn();
             Text(row, WhatOf(row));
@@ -193,10 +193,10 @@ internal sealed partial class ItemCompare
         return change.Why + (change.Why.Length > 0 ? " " : "") + $"Tick this to {Outcome(change, row.Here ? MergePick.Here : MergePick.Delta)}." + both;
     }
 
-    private static Vector4 ColorOf(MergeChange change) =>
+    private static ThemeColor ColorOf(MergeChange change) =>
         change.Conflict && change.Side != MergeSide.Unknown ? Theme.Conflict : change is MapEventChange ev ? ColorOf(ev.Deed) : Theme.Changed;
 
-    private static Vector4 ColorOf(EventDeed deed) => deed switch
+    private static ThemeColor ColorOf(EventDeed deed) => deed switch
     {
         EventDeed.Added => Theme.Added,
         EventDeed.Removed => Theme.Removed,

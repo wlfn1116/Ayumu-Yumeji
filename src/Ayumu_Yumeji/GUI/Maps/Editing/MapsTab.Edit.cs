@@ -17,7 +17,7 @@ internal sealed partial class MapsTab
     private readonly HashSet<(int X, int Y)> _rebake = [];
 
     private enum EditLayer { Lower, Upper, Events }
-    private enum Tool { Select, Pencil, Rectangle, Oval, Fill }
+    private enum Tool { Select, Pencil, Line, Curve, Rectangle, Oval, Fill }
 
     private bool Locked => work.ReadOnly;
 
@@ -193,9 +193,9 @@ internal sealed partial class MapsTab
     private void TakeBack()
     {
         if (Locked || _stroking || _doc is not { } doc) return;
-        bool selectedOnly = _selection is { Edit: null };
+        bool undone = _selection is { Edit: null } || _bending != null;
         Deselect();
-        if (selectedOnly || doc.Undo.Count == 0) return;
+        if (undone || doc.Undo.Count == 0) return;
         var edit = doc.Undo[^1];
         if (edit is LinkedEdit linked)
         {
