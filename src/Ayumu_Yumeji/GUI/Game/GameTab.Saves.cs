@@ -74,7 +74,7 @@ internal sealed partial class GameTab
             if (!listed)
             {
                 if (ImGui.SmallButton(close)) work.Guard(CloseSave, SaveTab.Name);
-                if (HelpHovered()) ImGui.SetTooltip(CloseHelp);
+                Tip(CloseHelp);
                 ImGui.SameLine();
             }
         }
@@ -104,7 +104,7 @@ internal sealed partial class GameTab
             if (open)
             {
                 if (ImGui.Button(Id("Close##save", row.Path), button)) work.Guard(CloseSave, SaveTab.Name);
-                if (HelpHovered()) ImGui.SetTooltip(CloseHelp);
+                Tip(CloseHelp);
             }
             else if (ImGui.Button(Id("Open##save", row.Path), button))
             {

@@ -133,9 +133,7 @@ internal sealed partial class CommandListView
             Array.Exists(def.Params, param => param.Maniac && param.Slot == condition.Slot && !Shown(param, is2003)))));
 
     private bool ChoiceShown(ParamDef param, int choice, bool is2003) =>
-        param.Choices[choice].Length > 0 &&
-        (is2003 || choice >= param.ChoiceOnly2003.Length || !param.ChoiceOnly2003[choice] ||
-        param.Read(_editArgs) == param.First + choice) &&
+        param.Choices[choice].Length > 0 && (param.Offers(choice, is2003) || param.Read(_editArgs) == param.First + choice) &&
         (_maniac || choice >= param.ChoiceManiac.Length || !param.ChoiceManiac[choice] || param.Read(_editArgs) == param.First + choice);
 
     private void DrawEditor(Workspace work)

@@ -2,7 +2,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class Ending
 {
-    private const int Second = 10, Dark = 0, Bright = 100, ScreenHeight = 240, ScreenMiddle = 160, RollingPerTenth = 3, FirstPicture = 19;
+    private const int Second = 10, ScreenHeight = 240, ScreenMiddle = 160, RollingPerTenth = 3, FirstPicture = 19;
     private const string Seen = " seen";
 
     public List<EventChange> Make(NewRecords records)
@@ -86,10 +86,10 @@ public sealed partial class Ending
             to.Wait(Second);
             to.Move(MoveStep.ThroughOn, MoveStep.Jump, JumpsTo, JumpsTo, MoveStep.Land, MoveStep.ThroughOff);
         }
-        if (Scene != EndingScene.Own) to.Tint(Dark, Second);
+        if (Scene != EndingScene.Own) to.Tint(CommandWriter.Dark, Second);
         Written = (page, to.Count);
         to.Note("What happens in the ending goes here.");
-        to.Tint(Dark, Second);
+        to.Tint(CommandWriter.Dark, Second);
         if (Music.Plays)
         {
             if (seen > 0) to.Add(Cmd.MemorizeBgm);
@@ -137,7 +137,7 @@ public sealed partial class Ending
         if (Face.Length > 0) to.Face(Face, FacePlace);
         if (After == AfterEnding.Here && Scene == EndingScene.Door) to.Climb(MoveStep.TurnAround, MoveStep.Forward);
         if (After == AfterEnding.Here && Scene == EndingScene.Jump) to.Climb(MoveStep.TurnAround, MoveStep.Forward, MoveStep.Forward, MoveStep.Forward);
-        to.Tint(Bright, Second);
+        to.Tint(CommandWriter.Bright, Second);
     }
 
     private static void Keep(Database db, int seen, int code, string what, Action<CommandWriter> change)

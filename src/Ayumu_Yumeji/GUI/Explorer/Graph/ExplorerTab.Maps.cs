@@ -201,12 +201,7 @@ internal sealed partial class ExplorerTab
             ImGui.TextUnformatted(Name(graph, node));
             ColoredText(Gray, node == graph.Center ? "The Start/Center" : graph.Distances[node] < 0 ? "Not reached from the Start/Center" : $"{Words.Counted(graph.Distances[node], "teleport")} from the Start/Center");
         }
-        if (note.Length > 0)
-        {
-            ImGui.PushTextWrapPos(Em(24f));
-            ImGui.TextUnformatted(note);
-            ImGui.PopTextWrapPos();
-        }
+        if (note.Length > 0) TooltipText(note);
         ImGui.EndTooltip();
     }
 

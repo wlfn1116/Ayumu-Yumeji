@@ -189,7 +189,7 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
 
         Panel([1f, 1f], [0f, 3f, 2f], 10f);
         Box("While equipped", 0, 0, columns: 2);
-        DrawPassive(db, details);
+        DrawPassive(game, details);
         EndBox();
         Box("Event commands", 0, 1, columns: 2);
         DrawCommands(db, details);

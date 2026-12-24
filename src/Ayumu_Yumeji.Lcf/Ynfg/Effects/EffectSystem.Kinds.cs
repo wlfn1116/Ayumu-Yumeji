@@ -1,10 +1,10 @@
 namespace Ayumu_Yumeji.Lcf;
 
-public enum EffectKind { Look, Faster, Kills, Fits, Calls, Scares, Stops, Hides, Sounds, Returns }
+public enum EffectKind { Look, Faster, Slower, Weather, Kills, Fits, Calls, Scares, Stops, Hides, Sounds, Returns }
 
-public sealed record NewEffect(string Name, string Graphic, int Place, EffectKind Kind, Sound Sound, (int Map, int X, int Y) To)
+public sealed record NewEffect(string Name, string Graphic, int Place, EffectKind Kind, Sound Sound, Weather Weather, (int Map, int X, int Y) To)
 {
-    public static readonly NewEffect Empty = new("", "", 0, EffectKind.Look, Sound.None, default);
+    public static readonly NewEffect Empty = new("", "", 0, EffectKind.Look, Sound.None, Weather.StrongRain, default);
 
     public bool Sounds => Kind == EffectKind.Kills || HasAction;
 
@@ -32,7 +32,9 @@ public sealed partial class EffectSystem
     {
         int item = Make(records, wanted.Name, wanted.Graphic, wanted.Place);
         var ability = AbilityOf(wanted.Kind);
-        if (wanted.Kind == EffectKind.Faster) Change(details => details.Speed = Math.Min(NormalSpeed + 1, WalkingSpeed.Fastest));
+        int faster = wanted.Kind switch { EffectKind.Faster => 1, EffectKind.Slower => -2, _ => 0 };
+        if (faster != 0) Change(details => details.Speed = Math.Clamp(NormalSpeed + faster, WalkingSpeed.Slowest, WalkingSpeed.Fastest));
+        if (wanted.Kind == EffectKind.Weather) Change(details => details.Weather = wanted.Weather);
         if (wanted.Kind is EffectKind.Kills or EffectKind.Fits) Change(details => details.SetAbility(records, ability));
         if (wanted.Kind == EffectKind.Kills) Change(details => details.SetAttack(records, details.Attack with { Sound = wanted.Sound }));
         if (!wanted.HasAction) return item;

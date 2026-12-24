@@ -12,8 +12,9 @@ internal sealed partial class EffectsTab
     private const float NewField = 24f;
     private static readonly string[] Kinds =
     [
-        "(nothing special)", "Walks faster, like a bicycle", "Kills NPCs, like a knife", "Fits through gaps, like a fairy", "Calls NPCs, like a cat", "Scares NPCs away, like a wolf",
-        "Stops NPCs, like a traffic light", "Makes the player invisible, like a ghost", "Makes a sound, like a flute", "Goes back to the nexus, like an eyeball bomb",
+        "(nothing special)", "Walks faster (Bicycle)", "Walks slower (Severed Head)", "Changes the weather (Umbrella, Yuki-onna)", "Kills NPCs (Knife)", "Fits through gaps (Midget)",
+        "Calls NPCs (Cat)", "Scares NPCs away (Wolf from Yume 2kki)", "Stops NPCs (Stoplight)", "Makes the player invisible (Triangle Kerchief)", "Makes a sound (Flute)",
+        "Goes back to the nexus (Medamaude)",
     ];
 
     private readonly GraphicPicker _newGraphics = new();
@@ -27,8 +28,8 @@ internal sealed partial class EffectsTab
     {
         OpenAsked(NewTitle, ref _openNew);
         if (!BeginDialog(NewTitle)) return;
-        float label = LabelWidth("Graphic", "Ability"), field = Em(NewField);
-        var (name, graphic, at, kind, sound, to) = _new;
+        float label = LabelWidth("Graphic", "Weather"), field = Em(NewField);
+        var (name, graphic, at, kind, sound, weather, to) = _new;
         FormLabel("Name", label);
         ImGui.SetNextItemWidth(field);
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
@@ -44,12 +45,16 @@ internal sealed partial class EffectsTab
         FormLabel("Sound", label);
         _form.Sound("new_sound", ref sound, field);
         ImGui.EndDisabled();
+        ImGui.BeginDisabled(kind != EffectKind.Weather);
+        FormLabel("Weather", label);
+        WeatherField(game.Runtime.Commands2003, ref weather, field, Weather.StrongRain.Type);
+        ImGui.EndDisabled();
         ImGui.BeginDisabled(kind != EffectKind.Returns);
         FormLabel("Place", label);
         _newPlaces.Field(game, work, PlaceAsked, PlaceTitle, ref to, field);
         _newPlaces.Draw(game, work);
         ImGui.EndDisabled();
-        _new = new NewEffect(name, graphic, at, (EffectKind)ability, sound, to);
+        _new = new NewEffect(name, graphic, at, (EffectKind)ability, sound, weather, to);
         var made = _new with { Name = name.Trim() };
         if (DialogButtons(problem: work.FullIndex == null ? work.MapsUnread : made.Problem)) Change(made.Name, records => _picked = (work.EffectSystem.Make(records, made), 0));
         ImGui.EndPopup();

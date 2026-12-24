@@ -166,7 +166,7 @@ internal sealed partial class MapsTab
         _dragEvent = 0;
         square = Own(map, square);
         bool free = Free(map, square.X, square.Y);
-        Lead? arriving = (free ? ends : work.Settings.ShowLinks) && _leads.Arrivals.TryGetValue(square, out var list) ? list[0] : null;
+        Lead? arriving = (free ? ends : work.Settings.ShowLinks) && _leads.Arrivals.TryGetValue(square, out var list) ? Sources(list)[0].Way.Lead : null;
         if (free && arriving == null)
         {
             if (!Locked) NewEvent(map, square.X, square.Y);
@@ -175,10 +175,8 @@ internal sealed partial class MapsTab
         if (!free)
         {
             if (!map.Events.TryGetValue(_selected, out var ev) || (ev.X, ev.Y) != square) return;
-            var ways = Judged(ev);
-            if (ways.Length > 0)
+            if (Judged(ev) is [var (to, _), ..])
             {
-                var to = Likely(ways).First().To;
                 work.Asks.Put(new MapTarget(to.Map, to.Lead.ToX, to.Lead.ToY));
                 return;
             }

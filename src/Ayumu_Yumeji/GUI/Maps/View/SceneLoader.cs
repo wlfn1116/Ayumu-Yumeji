@@ -1,6 +1,5 @@
 using System.Numerics;
 using Hexa.NET.ImGui;
-using static Ayumu_Yumeji.GUI.UI;
 
 using Ayumu_Yumeji.Lcf;
 
@@ -69,30 +68,27 @@ internal sealed class SceneLoader : IDisposable
         return _scene;
     }
 
-    public void Draw(Game game, int mapId, int x, int y, Func<int, Map?>? inMemory, IPageState pages)
+    public void Draw(ImDrawListPtr dl, int x, int y, IPageState pages, Vector2 at, Vector2 size)
     {
-        Want(game, mapId, inMemory, (x, y));
+        dl.AddRectFilled(at, at + size, 0xFF000000);
         if (Scene() is not { } scene) return;
         var map = scene.Map;
         bool known = x >= 0 && y >= 0;
-        var (left, top, wide, high) = MapScene.Screen(map, x, y);
-        Vector2 at = Snap(ImGui.GetCursorScreenPos()), size = new(wide * 16f, high * 16f);
-        var view = new MapOnScreen(at, size, at - new Vector2(left, top) * 16f, 1f);
-        ImGui.Dummy(size);
-        var dl = ImGui.GetWindowDrawList();
+        var (left, top, _, _) = MapScene.Screen(map, x, y);
+        float zoom = size.X / GameArt.Screen.X;
+        var view = new MapOnScreen(at, size, at - new Vector2(left, top) * 16f * zoom, zoom);
         dl.PushClipRect(at, view.End, true);
-        dl.AddRectFilled(at, view.End, 0xFF000000);
         scene.NextFrame();
         Sampling.Pixel(dl);
         if (scene.Parallax is { } back) MapCanvas.Parallax(dl, back, map, view, Vector2.Zero);
-        if (_shown == null || !ReferenceEquals(_shownBy, pages)) (_shown, _shownBy) = (MapCanvas.Shown(map, pages, editor: false, game.Database.Is2003), pages);
+        if (_shown == null || !ReferenceEquals(_shownBy, pages)) (_shown, _shownBy) = (MapCanvas.Shown(map, pages, editor: false, _from.Game!.Database.Is2003), pages);
         int budget = MapScene.FrameBudget;
         MapCanvas.Layers(dl, scene, _shown, [view], default, 255, ref budget);
         Sampling.Smooth(dl);
         if (known)
         {
-            Vector2 square = view.At(x, y);
-            dl.AddPicked(square - new Vector2(2f), square + new Vector2(18f));
+            var (min, max) = view.Box(x, y);
+            dl.AddPicked(min - new Vector2(2f), max + new Vector2(2f));
         }
         dl.PopClipRect();
     }

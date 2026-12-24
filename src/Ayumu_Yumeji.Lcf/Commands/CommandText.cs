@@ -43,8 +43,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
         ["Fade in", "Random blocks across screen", "Random blocks from above", "Random blocks from below", "Open blinds",
          "Horizontal blinds", "Vertical blinds", "Inwards", "Center outwards", "Scroll down", "Scroll up", "Scroll right", "Scroll left",
          "Join horizontally", "Join vertically", "Omnidirectional", "Zoom out", "Mosaic", "Raster scroll", "Cut in", "Instantaneous"];
-    private static readonly string[] Weathers = FormChoices(Cmd.Weather, 0);
-    private static readonly string[] Powers = ["Weak", "Medium", "Strong"];
+    public static readonly string[] Weathers = FormChoices(Cmd.Weather, 0), WeatherPowers = FormChoices(Cmd.Weather, 1);
 
     public static CommandKind Kind(int code) => code switch
     {
@@ -270,7 +269,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
                     2 => $"{Named(EventPage.DirectionNames, A(1))} {A(2)}, Speed {A(3)}{Wait(A(4))}",
                     _ => $"Return to origin, Speed {A(3)}{Wait(A(4))}",
                 });
-            case Cmd.Weather: return Line(Named(Weathers, A(0)) + (A(0) != 0 ? ", " + Named(Powers, A(1)) : ""));
+            case Cmd.Weather: return Line(Named(Weathers, A(0)) + (A(0) != 0 ? ", " + Named(WeatherPowers, A(1)) : ""));
             case Cmd.ShowPicture:
                 return Line($"{Valued(A(17) & 15, A(0))}, {((A(17) >> 8 & 15) == 0 ? File(s) : StringSide(A(17) >> 8 & 15, A(30), s))}, " +
                             $"{Coordinates(A(1) & 255, A(2), A(3))}, Zoom {Percent(A(20) & 15, A(5))}, " +

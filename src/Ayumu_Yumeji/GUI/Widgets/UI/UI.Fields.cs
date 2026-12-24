@@ -138,7 +138,7 @@ internal static partial class UI
         return value != before;
     }
 
-    public static bool Dropdown(string id, ref int value, int[] values, Func<int, string> name)
+    public static bool Dropdown(string id, ref int value, ReadOnlySpan<int> values, Func<int, string> name)
     {
         int before = value;
         if (!FittedCombo(id, name(value), ImGuiComboFlags.HeightLarge)) return false;
@@ -202,7 +202,7 @@ internal static partial class UI
         if (clicked) value = "";
         bool hovered = HelpHovered();
         ImGui.EndDisabled();
-        if (hovered) ImGui.SetTooltip(clearTooltip);
+        if (hovered) WrappedTooltip(clearTooltip);
         return clicked;
     }
 

@@ -101,6 +101,8 @@ public sealed record ParamDef(int Index, string Label, ParamKind Kind, string[] 
 
     public bool AppliesTo(IReadOnlyList<int> args, bool is2003) => (!Only2003 || is2003) && Used(args);
 
+    public bool Offers(int choice, bool is2003) => is2003 || choice >= ChoiceOnly2003.Length || !ChoiceOnly2003[choice];
+
     public bool ManiacHeld(IReadOnlyList<int> args) => Maniac && (Kind, First) switch
     {
         (ParamKind.Flag, _) when Mask != 0 => (Read(args) & Mask) != 0,

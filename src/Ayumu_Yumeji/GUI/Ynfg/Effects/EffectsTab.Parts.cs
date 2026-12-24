@@ -10,6 +10,9 @@ internal sealed partial class EffectsTab
     private const int Characters = 8;
     private const string Tenths = "x0.1 sec", InPreview = "Plays it in the preview.";
 
+    private static readonly Weather NoChange = Weather.StrongRain with { Type = -1 };
+    private static readonly int[] Weathers = [NoChange.Type, .. Weather.Types(is2003: false)], Weathers2003 = [NoChange.Type, .. Weather.Types(is2003: true)];
+
     private bool _withMapsUnder = true;
     private ((EffectSystem?, (int, int)) Of, string Part, Sound Sound) _typed = (default, "", Sound.None);
     private (int Version, List<int> Ids) _maps = (-1, []);
@@ -33,6 +36,24 @@ internal sealed partial class EffectsTab
         bool picked = Dropdown("##ability", ref ability, Abilities);
         ImGui.EndDisabled();
         if (!takes && ability > 0) Tip("The game's own events do this, so it can't be changed here.", disabled: true);
+        return picked;
+    }
+
+    private static string WeatherName(int type) => type == NoChange.Type ? Unchanged : Words.Named(CommandText.Weathers, type);
+
+    private static bool WeatherField(bool is2003, ref Weather weather, float width, int first)
+    {
+        int[] types = is2003 ? Weathers2003 : Weathers;
+        var (type, power) = weather;
+        float powers = ComboWidth(CommandText.WeatherPowers);
+        ImGui.SetNextItemWidth(width - powers - InnerGap);
+        bool picked = Dropdown("##weather", ref type, types.AsSpan(Array.IndexOf(types, first)), WeatherName);
+        ImGui.SameLine(0, InnerGap);
+        ImGui.BeginDisabled(type <= Weather.None.Type);
+        ImGui.SetNextItemWidth(powers);
+        picked |= Dropdown("##power", ref power, CommandText.WeatherPowers);
+        ImGui.EndDisabled();
+        weather = new Weather(type, power);
         return picked;
     }
 
@@ -159,11 +180,16 @@ internal sealed partial class EffectsTab
         ImGui.EndDisabled();
     }
 
-    private void DrawPassive(Database db, EffectDetails details)
+    private void DrawPassive(Game game, EffectDetails details)
     {
         int ability = (int)details.Ability;
         if (AbilityRow(details.TakesAbility, ref ability)) Change(Doing, records => details.SetAbility(records, (Ability)ability));
-        DrawAttack(db, details);
+        var weather = details.Weather ?? NoChange;
+        ImGui.BeginDisabled(details.Equipping == null || work.ReadOnly);
+        FormLabel("Weather", _label);
+        if (WeatherField(game.Runtime.Commands2003, ref weather, Inner, NoChange.Type)) details.Weather = weather.Type < 0 ? null : weather;
+        ImGui.EndDisabled();
+        DrawAttack(game.Database, details);
         BeginOwn("Repeat every", details, details.Passive, details.AddPassive);
         int every = details.Passive?.Every ?? 0;
         ImGui.SetNextItemWidth(NumberWidth);
@@ -196,7 +222,7 @@ internal sealed partial class EffectsTab
             bool delete = DeleteOnItem();
             ImGui.SameLine(0, InnerGap);
             if (GlyphButton("×##delete", cross) || delete && to == null) to = [.. maps[..i], .. maps[(i + 1)..]];
-            if (HelpHovered()) ImGui.SetTooltip("Delete");
+            Tip("Delete");
             ImGui.PopID();
         }
         if (Glyphs.Button("Add map...", Glyph.Add)) ImGui.OpenPopup("##add_map");

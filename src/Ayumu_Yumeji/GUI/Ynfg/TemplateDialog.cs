@@ -128,7 +128,7 @@ internal sealed class TemplateDialog(Workspace work)
         int speed = _template.Speed;
         ImGui.BeginDisabled(_template.KnowsSpeed);
         if (Dropdown("##speed", ref speed, Speeds, YnfgTemplate.SlowestSpeed)) _template.Speed = speed;
-        Tip(_template.KnowsSpeed ? "The game already sets it." : "It's 3 in Yume Nikki and its fangames. Effects like a bicycle add 1.", disabled: true);
+        Tip(_template.KnowsSpeed ? "The game already sets it." : "It's 3 in Yume Nikki and its fangames. The Bicycle adds 1, the Severed Head takes away 2.", disabled: true);
         ImGui.EndDisabled();
         FormLabel("Introduction", label);
         InputLines("##introduction", ref _template.Introduction, new Vector2(Fill, LinesTall(TextLines)));
@@ -256,7 +256,7 @@ internal sealed class TemplateDialog(Workspace work)
             if (ImGui.InputInt("##highest", ref random.Highest, 0, 0)) random.Highest = Math.Max(2, random.Highest);
             ImGui.SameLine(0, InnerGap);
             if (GlyphButton("×##delete", cross) || delete) gone = random;
-            if (HelpHovered()) ImGui.SetTooltip("Delete");
+            Tip("Delete");
             ImGui.PopID();
         }
         ImGui.EndChild();

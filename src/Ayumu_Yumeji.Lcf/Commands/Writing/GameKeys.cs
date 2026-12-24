@@ -9,7 +9,7 @@ public static class GameKeys
     private static readonly string[] Names = ["Shift", "Decision", "Cancel", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "+", "-", "*", "/", ".", "Down", "Left", "Right", "Up"];
     private static readonly int[] Buttons = [Shift, Decision, Cancel, .. Enumerable.Range(FirstNumber, 10), .. Enumerable.Range(FirstSymbol, 5)], Values = [.. Buttons, 1, 2, 3, 4];
 
-    public static int[] Of(bool is2003) => is2003 ? Buttons : Buttons[..In2000];
+    public static ReadOnlySpan<int> Of(bool is2003) => is2003 ? Buttons : Buttons.AsSpan(..In2000);
 
     public static string Name(int key) => Array.IndexOf(Values, key) is >= 0 and var at ? Names[at] : key.ToString();
 

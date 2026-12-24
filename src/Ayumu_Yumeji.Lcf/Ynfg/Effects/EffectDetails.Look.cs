@@ -27,6 +27,28 @@ public sealed partial class EffectDetails
         }
     }
 
+    private bool ActsOnWeather => CommonEvents.Any(id => id != _effect.CommonEvent && _system.Does(_db.Commands(id), c => c.Code == Cmd.Weather && !Lcf.Weather.Clears(c)));
+
+    public Weather? Weather
+    {
+        get => Equipping?.Weather;
+        set
+        {
+            if (Equipping == null || _parts == null) return;
+            Equipping.Weather = value;
+            var unequipping = Part(_effect.CommonEvent, list => EffectParts.Of(list)?.Unequipping);
+            if (value is { Type: > 0 })
+            {
+                if (!_system.Does(unequipping.Commands.ToArray(), Lcf.Weather.Clears)) unequipping.Weather = Lcf.Weather.None;
+                var to = new CommandWriter(_db);
+                to.SetWeather(Lcf.Weather.None);
+                foreach (int waking in _system.Waking(_parts.Equipped))
+                    if (!_system.Does(_db.Commands(waking), Lcf.Weather.Clears)) DreamEvents.BeforeWaking(_db, waking, to.Lines);
+            }
+            else if (!ActsOnWeather) unequipping.Weather = null;
+        }
+    }
+
     public (string Name, int Place) Face
     {
         get => _effect.Face is { } face && (face.Graphic, face.Place) is var shown && shown != EffectLook.Own(_db, "face") ? shown : ("", 0);

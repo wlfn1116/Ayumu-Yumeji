@@ -231,18 +231,25 @@ internal sealed partial class Yume2kkiTab
     private List<Texture> Loaded(Game game, IReadOnlyList<Art> pictures) =>
         [.. pictures.Select(p => work.Previews.Get(game, p.Folder, p.Name, p.Keyed)).OfType<Texture>()];
 
+    private static Vector2 PeekSize(int pictures)
+    {
+        var (window, half) = TooltipRoom();
+        return Snap(GameArt.Screen * PixelFit(new Vector2(window.X, half.Y), GameArt.Screen * new Vector2(pictures, 1f), PixelZoom(1f)));
+    }
+
     private void Peek(Game game, IReadOnlyList<Art> pictures)
     {
         if (!ImGui.IsItemHovered() || Loaded(game, pictures) is not { Count: > 0 } loaded) return;
         ImGui.BeginTooltip();
+        Vector2 size = PeekSize(loaded.Count);
         var dl = ImGui.GetWindowDrawList();
         for (int i = 0; i < loaded.Count; i++)
         {
             if (i > 0) ImGui.SameLine();
             Vector2 at = Snap(ImGui.GetCursorScreenPos());
-            ImGui.Dummy(GameArt.Screen);
-            dl.AddRectFilled(at, at + GameArt.Screen, 0xFF000000);
-            Previews.DrawFitted(dl, loaded[i], at, GameArt.Screen);
+            ImGui.Dummy(size);
+            dl.AddRectFilled(at, at + size, 0xFF000000);
+            Previews.DrawFitted(dl, loaded[i], at, size);
         }
         ImGui.EndTooltip();
     }
@@ -315,7 +322,9 @@ internal sealed partial class Yume2kkiTab
         _spot.Want(game, place.Map, work.MapInMemory, (place.X, place.Y));
         if (_spot.Scene() == null) return;
         ImGui.BeginTooltip();
-        _spot.Draw(game, place.Map, place.X, place.Y, work.MapInMemory, game.Database.NewGame);
+        Vector2 at = Snap(ImGui.GetCursorScreenPos()), size = PeekSize(1);
+        ImGui.Dummy(size);
+        _spot.Draw(ImGui.GetWindowDrawList(), place.X, place.Y, game.Database.NewGame, at, size);
         ImGui.EndTooltip();
     }
 

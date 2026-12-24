@@ -371,7 +371,7 @@ internal sealed partial class CommandListView
         {
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) WrappedTooltip(note);
         }
-        else if (!Editable && Follows(_commands[i]) && HelpHovered()) ImGui.SetTooltip("Double-click or press Enter to follow.");
+        else if (!Editable && Follows(_commands[i])) Tip("Double-click or press Enter to follow.");
     }
 
     private void DrawLineText(int i, string? unsaid, bool unused, in LineLook look)

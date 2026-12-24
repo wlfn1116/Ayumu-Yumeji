@@ -67,7 +67,29 @@ public sealed partial class EffectSystem
         Effects.SelectMany(effect => new EffectDetails(this, effect).Abilities.Select(ability => (Ability: ability, Item: effect.Items[0]))).ToLookup(does => does.Ability, does => does.Item);
 
     private bool EndsMost(List<KnownEffect> known, int commonEvent) =>
-        known.Count(effect => Does(Database.Commands(commonEvent), c => EffectParts.Sets(c, effect.Parts.Equipped, on: false))) * 2 >= known.Count;
+        known.Count(effect => Does(Database.Commands(commonEvent), c => Ends(c, effect))) * 2 >= known.Count;
+
+    private bool IsEffect(int commonEvent) => Effects.Exists(effect => effect.CommonEvent == commonEvent);
+
+    internal int[] Enders
+    {
+        get
+        {
+            var known = Known;
+            int Ended(EventCommand[] sets) => known.Count(effect => Array.Exists(sets, c => Ends(c, effect)));
+            return [.. Database.CommonEvents.Values.Where(common => !IsEffect(common.Id) && Ended(Array.FindAll(common.Commands, SetsSomething)) * 2 > known.Count).Select(common => common.Id)];
+        }
+    }
+
+    private static bool SetsSomething(EventCommand c) => c.Code is Cmd.Switch or Cmd.Variable;
+
+    private static bool Ends(EventCommand c, KnownEffect effect) => EffectParts.Sets(c, effect.Parts.Equipped, on: false);
+
+    private static int LastEnding(EventCommand[] list, List<KnownEffect> known) => Array.FindLastIndex(list, c => SetsSomething(c) && known.Exists(effect => Ends(c, effect)));
+
+    internal int[] Waking(Test equipped) =>
+        [.. Database.CommonEvents.Values.Where(common => !IsEffect(common.Id) && !Shared.Contains(common.Id) && Array.Exists(common.Commands, c => c.PartyTarget != null || c.PartyMapVariable > 0) &&
+                                                         Does(common.Commands, c => EffectParts.Sets(c, equipped, on: false))).Select(common => common.Id)];
 
     internal static int[] Calls(ReadOnlySpan<EventCommand> lines)
     {

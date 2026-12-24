@@ -69,7 +69,7 @@ internal sealed partial class MapsTab
                 to = [.. met];
                 to.RemoveAt(i);
             }
-            if (HelpHovered()) ImGui.SetTooltip("Delete");
+            Tip("Delete");
             ImGui.PopID();
         }
         ImGui.BeginDisabled(troops.Count == 0);

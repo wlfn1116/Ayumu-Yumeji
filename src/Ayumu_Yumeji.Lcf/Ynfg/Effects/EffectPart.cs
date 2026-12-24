@@ -2,7 +2,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class EffectPart
 {
-    private enum Slot { None, Wait, Shared, Ability, Switch, Look, Face, Speed, Sound, Animation, Flash, Call, Teleport }
+    private enum Slot { None, Wait, Shared, Ability, Switch, Look, Face, Speed, Weather, Sound, Animation, Flash, Call, Teleport }
 
     private readonly EffectSystem _system;
     private readonly Database _db;
@@ -34,6 +34,7 @@ public sealed partial class EffectPart
         Cmd.HeroSprite => Slot.Look,
         Cmd.HeroFace => Slot.Face,
         Cmd.MoveEvent when WalkingSpeed.IsAll(c) => Slot.Speed,
+        Cmd.Weather => Slot.Weather,
         Cmd.PlaySound => Slot.Sound,
         Cmd.BattleAnimation => Slot.Animation,
         Cmd.FlashSprite when c.Arg(0) == MapEvent.Player => Slot.Flash,
@@ -60,7 +61,7 @@ public sealed partial class EffectPart
         if (line < 0)
         {
             from = part.From;
-            for (int i = part.From; i < Ending(part); i = CommandEdit.End(_list, i))
+            for (int i = part.From; i < Ending(part) && _list[i].Code != Cmd.Teleport; i = CommandEdit.End(_list, i))
                 if (SlotOf(_list[i]) is > Slot.None and var other && other < slot) from = CommandEdit.End(_list, i);
             upTo = from;
         }
@@ -101,6 +102,12 @@ public sealed partial class EffectPart
 
     private int ChangedSpeed(IEnumerable<(int, int, EventCommand Command)> played) =>
         WalkingSpeed.After(played.Select(line => line.Command), _system.NormalSpeed) is var speed && speed != _system.NormalSpeed ? speed : 0;
+
+    public Weather? Weather
+    {
+        get => Held(Slot.Weather) is { } c ? new Weather(c.Arg(0), c.Arg(1)) : null;
+        set => Put(Slot.Weather, _ => value != null, to => to.SetWeather(value.GetValueOrDefault()));
+    }
 
     internal void AddLook(string graphic, int place) => Put(Slot.Look, _ => true, to => to.Look(graphic, place));
 

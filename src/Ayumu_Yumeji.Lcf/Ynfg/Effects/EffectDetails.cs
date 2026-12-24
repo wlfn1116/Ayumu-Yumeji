@@ -73,7 +73,7 @@ public sealed partial class EffectDetails
     private string Name => _db.ItemName(_effect.Items[0]);
 
     private int[] Shared => Equipping == null || _parts == null ? []
-        : [.. _system.Unequipping(Equipping.Commands.ToArray(), _parts.Equipped).Append(SharedEvent.Unequip.In(_db)).Where(id => id > 0).Distinct()];
+        : [.. _system.Unequipping(Equipping.Commands.ToArray(), _parts.Equipped).Concat(_system.Enders).Append(SharedEvent.Unequip.In(_db)).Where(id => id > 0).Distinct()];
 
     private List<KnownEffect> Others => _system.Known.FindAll(other => other.Effect.CommonEvent != _effect.CommonEvent);
 
@@ -88,13 +88,21 @@ public sealed partial class EffectDetails
         var to = new CommandWriter(_db);
         reset(to);
         foreach (int id in Shared)
-            if (!_system.Does(_db.Commands(id), resets)) _db.AddCommands(id, to.Lines);
+            if (!_system.Does(_db.Commands(id), resets)) AddWhereItEnds(id, to.Lines);
         foreach (var other in Others)
             if (!_system.Does(other.On, resets)) _system.StartWith(other, to.Lines);
         var list = _db.Commands(_effect.CommonEvent);
         if (EffectParts.Of(list)?.Unequipping is { } off && !_system.Does(off.In(list).ToArray(), resets))
             _db.SetCommands(_effect.CommonEvent, CommandEdit.InsertAt(list, off.To, off.Depth, to.Lines));
         _reversed?.MakeSure(resets, reset);
+    }
+
+    private void AddWhereItEnds(int commonEvent, EventCommand[] lines)
+    {
+        var list = _db.Commands(commonEvent);
+        int line = Array.FindLastIndex(list, c => EffectParts.Sets(c, _parts!.Equipped, on: false));
+        if (line < 0) _db.AddCommands(commonEvent, lines);
+        else _db.SetCommands(commonEvent, CommandEdit.InsertAt(list, line + 1, list[line].Indent, lines));
     }
 
     private void StopResetting(Predicate<EventCommand> resets)

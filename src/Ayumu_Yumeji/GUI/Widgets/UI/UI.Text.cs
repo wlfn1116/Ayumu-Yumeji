@@ -73,6 +73,8 @@ internal static partial class UI
         ImGui.PopStyleColor();
     }
 
+    public static float WrappedHeight(string text, float width) => ImGui.CalcTextSize(text, false, width).Y;
+
     public static void TextFitted(string text, float before = 0f) => ShowFitted(text, ImGui.GetContentRegionAvail().X - before);
 
     public static void TextSlot(Vector4 color, string text, float width)
@@ -126,19 +128,32 @@ internal static partial class UI
 
     private static readonly Dictionary<(string Text, int Room), string> Fitted = [];
 
+    public static string Ellipsis => char.ConvertFromUtf32((int)ImGui.GetFont().EllipsisChar);
+
+    public static string Shortened(string text, float width, float height)
+    {
+        if (WrappedHeight(text, width) <= height) return text;
+        string dots = Ellipsis;
+        return Shorten(text, part => WrappedHeight(part + dots, width) <= height);
+    }
+
     private static string Shorten(string text, float room)
     {
-        string dots = char.ConvertFromUtf32((int)ImGui.GetFont().EllipsisChar);
-        float left = room - ImGui.CalcTextSize(dots).X;
+        float left = room - ImGui.CalcTextSize(Ellipsis).X;
+        return Shorten(text, part => ImGui.CalcTextSize(part).X <= left);
+    }
+
+    private static string Shorten(string text, Func<string, bool> fits)
+    {
         int low = 0, high = text.Length;
         while (low < high)
         {
             int middle = (low + high + 1) / 2;
-            if (ImGui.CalcTextSize(text[..middle]).X <= left) low = middle;
+            if (fits(text[..middle])) low = middle;
             else high = middle - 1;
         }
         if (low > 0 && char.IsHighSurrogate(text[low - 1])) low--;
-        return string.Concat(text.AsSpan(0, low).TrimEnd(), dots);
+        return string.Concat(text.AsSpan(0, low).TrimEnd(), Ellipsis);
     }
 
     public static bool BeginFacts(string id, float name = 0f, float width = 0f)

@@ -80,7 +80,7 @@ internal sealed partial class MapsTab
             }
             else if (_cursor.Menu) OpenSquareMenu(map, square, beside);
             else if (_cursor.Shown && ImGui.GetTime() - _cursorMovedAt >= ImGui.GetStyle().HoverDelayNormal)
-                HoverTip(map, square, beside);
+                HoverTip(map, square, (min, max));
             return;
         }
         var io = ImGui.GetIO();

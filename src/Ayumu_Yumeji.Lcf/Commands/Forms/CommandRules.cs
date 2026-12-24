@@ -148,8 +148,7 @@ public static class CommandRules
     }
 
     private static bool Chooses(ParamDef param, IReadOnlyList<int> args, bool is2003) =>
-        param.Read(args) - param.First is >= 0 and var at && at < param.Choices.Length &&
-        (is2003 || at >= param.ChoiceOnly2003.Length || !param.ChoiceOnly2003[at]);
+        param.Read(args) - param.First is >= 0 and var at && at < param.Choices.Length && param.Offers(at, is2003);
 
     public static Measure MeasureOf(int code, ParamDef param, IReadOnlyList<int> args)
     {

@@ -72,9 +72,7 @@ public sealed partial class YnfgTemplate
         if (dreaming > 0) back.Turn(dreaming, false);
         if (WakingSkill.On) Exchange(back, skill.Usable, skill.GrayedOut);
         back.Teleport(bedroom.Id, Middle, BedY);
-        back.Add(Cmd.Weather, 0, 1);
-        back.Tint(Bright, 0);
-        back.Add(Cmd.PanScreen, 1, 0, 1, 4, 0);
+        back.ResetScreen();
         back.Move(MoveStep.FaceDown);
         back.Wait(Second);
         if (GraysOutEffects)

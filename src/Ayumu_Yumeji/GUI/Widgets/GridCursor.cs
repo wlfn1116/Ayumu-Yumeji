@@ -164,6 +164,15 @@ internal sealed class GridCursor
         return (new Vector2(left ? min.X : max.X, up ? min.Y : max.Y), new Vector2(left ? 1f : 0f, up ? 1f : 0f));
     }
 
+    public static Vector2 Beside(Vector2 min, Vector2 max, Vector2 size)
+    {
+        var viewport = ImGui.GetMainViewport();
+        Vector2 edge = ImGui.GetStyle().DisplaySafeAreaPadding;
+        var side = ImGuiDir.None;
+        return ImGuiP.FindBestWindowPosForPopupEx(new Vector2(max.X, min.Y), size, ref side, new ImRect(viewport.WorkPos + edge, viewport.WorkPos + viewport.WorkSize - edge),
+                                                  new ImRect(min, max), ImGuiPopupPositionPolicy.Tooltip);
+    }
+
     public static void Draw(ImDrawListPtr dl, Vector2 min, Vector2 max, bool inside = false)
     {
         (min, max) = (UI.Snap(min), UI.Snap(max));

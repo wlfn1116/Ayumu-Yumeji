@@ -214,19 +214,23 @@ internal sealed partial class MapsTab
             var way = _leads.Maps[i];
             if (WayRow("##to", i, $"{work.Text!.MapName(way.Map)}  x{way.Count}{KindWord(way.Kind)}", out bool hovered))
                 work.Asks.Put(new MapTarget(way.Map, way.Lead.ToX, way.Lead.ToY));
-            if (!hovered) continue;
-            ImGui.BeginTooltip();
-            int shown = 0;
-            foreach (var (ev, destinations) in _leads.Events)
-                foreach (var d in destinations)
-                    if (d.Map == way.Map && shown++ < 10)
-                    {
-                        ImGui.TextUnformatted($"EV{ev:0000}{(d.Lead.Known ? $" to ({d.Lead.ToX}, {d.Lead.ToY})" : "")}{KindWord(d.Kind)}");
-                        int shows = _scene!.Map.Events.TryGetValue(ev, out var found) ? Shows(found) : 0;
-                        WaitsLine(MapLeads.Under(_guards, _leads.Through(ev, d), work.Pages, shows));
-                    }
-            ImGui.EndTooltip();
+            if (hovered) TeleportsTip(way.Map);
         }
+    }
+
+    private const int MostTeleports = 10;
+
+    private void TeleportsTip(int map)
+    {
+        var events = _scene!.Map.Events;
+        var ways = _leads.Events.Where(leads => events.ContainsKey(leads.Key) && Array.Exists(leads.Value, to => to.Map == map))
+                                .SelectMany(leads => Judged(events[leads.Key], map), (leads, way) => (leads.Key, way.To, way.Way)).OrderBy(way => MapLeads.Rank(way.Way.Open)).ToList();
+        if (ways.Count == 0) return;
+        _tip.Clear();
+        foreach (var (ev, to, way) in ways.Take(MostTeleports))
+            _tip.To.Add(new($"EV{ev:0000}{(to.Lead.Known ? $" to ({to.Lead.ToX}, {to.Lead.ToY})" : "")}{KindWord(to.Kind)}", "", TextColor, Needs(way, out string mark), mark));
+        _tip.To.More = Math.Max(0, ways.Count - MostTeleports);
+        _tip.Show();
     }
 
     private void DrawReachedFrom(Game game)
@@ -246,10 +250,10 @@ internal sealed partial class MapsTab
                 work.Asks.Put(new MapTarget(way.From, way.Lead.FromX, way.Lead.FromY, at.Event, at.Page, at.Line));
             if (!hovered) continue;
             var best = MapLeads.Under(_guards, _leads.From(way.From), work.Pages);
-            if (Waits(best.Lead).Length == 0) continue;
-            ImGui.BeginTooltip();
-            WaitsLine(best);
-            ImGui.EndTooltip();
+            if (Needs(best, out string mark) is not { Length: > 0 } needs) continue;
+            _tip.Clear();
+            _tip.From.Add(new("", "", Gray, needs, mark));
+            _tip.Show();
         }
     }
 

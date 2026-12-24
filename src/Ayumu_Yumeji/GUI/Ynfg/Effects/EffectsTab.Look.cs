@@ -11,7 +11,8 @@ internal sealed partial class EffectsTab
     private const uint GraphicField = 1, FaceField = 2, LightField = 3, AttackField = 4, FirstLook = 5;
     private const string CharacterFolder = "CharSet", PictureFolder = "Picture";
     private const string NoSwitch = "Needs a switch that is ON while the effect is equipped. This effect doesn't have one.";
-    private static readonly string[] Speeds = ["Doesn't change", .. EventPage.SpeedNames];
+    private const string Unchanged = "Doesn't change";
+    private static readonly string[] Speeds = [Unchanged, .. EventPage.SpeedNames];
     private static readonly EffectLight NewLight = new("", Number: 20, Transparency: 50);
     private static readonly Vector2 AroundAnimation = new(96f, 96f), AroundLight = new(160f, 120f);
     private const float BetweenWays = 8f;

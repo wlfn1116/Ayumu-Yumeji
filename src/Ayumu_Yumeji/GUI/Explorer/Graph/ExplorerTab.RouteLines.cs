@@ -9,6 +9,7 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed partial class ExplorerTab
 {
     private const float RouteWide = 3f, LaneStep = RouteWide + 2f, LineReach = 6f * 6f;
+    private const int MostSteps = 6;
 
     private readonly record struct GraphLine(Vector2 Tail, Vector2 Head, uint Color, ExportDash Dash, int From, int To, uint Rail, float Wide);
     private readonly List<GraphLine> _routeLines = [];
@@ -91,26 +92,28 @@ internal sealed partial class ExplorerTab
     private void StepsTip(MapGraph graph)
     {
         if (work.Game is not { } game || _stepsUnder.Count == 0) return;
-        float font = ImGui.GetFontSize(), rail = MathF.Max(3f, MathF.Round(font * 0.22f)), indent = rail + MathF.Round(font * 0.6f);
+        var style = ImGui.GetStyle();
+        float font = ImGui.GetFontSize(), line = ImGui.GetTextLineHeight(), gap = style.ItemSpacing.Y, high = TooltipRoom().Window.Y;
+        float rail = MathF.Max(3f, MathF.Round(font * 0.22f)), indent = rail + MathF.Round(font * 0.6f);
+        var steps = _stepsUnder.GroupBy(i => (_routeLines[i].From, _routeLines[i].To), i => _routeLines[i].Rail).ToList();
+        int shown = Math.Min(steps.Count, Math.Clamp((int)(high / (line * 4f + gap * 3f)), 1, MostSteps)), more = steps.Count - shown;
+        if (more > 0) steps = [.. steps.OrderBy(step => Ends(step.Key.From, step.Key.To) != _stepsTip)];
+        var told = steps.Take(shown).Select(step => (Title: $"{Name(graph, step.Key.From)} to {Name(graph, step.Key.To)}",
+                                                     Ways: string.Join('\n', WayLines(game, graph, _links.Way(step.Key.From, step.Key.To))), Rails: step.Distinct().ToList())).ToList();
+        float wide = TooltipWidth(string.Join('\n', told.Select(step => $"{step.Title}\n{step.Ways}")), font * 32f - style.WindowPadding.X - indent);
+        float each = (high - (more > 0 ? line + gap : 0f)) / shown - gap * 2f - 1f;
         ImGui.BeginTooltip();
-        ImGui.PushTextWrapPos(font * 32f);
-        var told = new HashSet<(int, int)>();
-        foreach (int i in _stepsUnder)
+        foreach (var (i, step) in told.Index())
         {
-            var (from, to) = (_routeLines[i].From, _routeLines[i].To);
-            if (!told.Add((from, to))) continue;
-            if (told.Count > 1) ImGui.Separator();
-            var colours = new List<uint>();
-            foreach (int j in _stepsUnder)
-                if (_routeLines[j].From == from && _routeLines[j].To == to && !colours.Contains(_routeLines[j].Rail)) colours.Add(_routeLines[j].Rail);
+            if (i > 0) ImGui.Separator();
             Vector2 top = ImGui.GetCursorScreenPos();
             ImGui.Indent(indent);
-            ImGui.TextUnformatted($"{Name(graph, from)} to {Name(graph, to)}");
-            foreach (string line in WayLines(game, graph, _links.Way(from, to))) ColoredText(Gray, line);
+            WrappedText(step.Title, wide);
+            WrappedText(Gray, Shortened(step.Ways, wide, each - gap - WrappedHeight(step.Title, wide)), wide);
             ImGui.Unindent(indent);
-            Rail(top.X, top.Y, ImGui.GetItemRectMax().Y, rail, colours);
+            Rail(top.X, top.Y, ImGui.GetItemRectMax().Y, rail, step.Rails);
         }
-        ImGui.PopTextWrapPos();
+        if (more > 0) ColoredText(Gray, $"and {more} more");
         ImGui.EndTooltip();
     }
 

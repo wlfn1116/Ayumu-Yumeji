@@ -4,7 +4,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1)
 {
-    internal const int Quickest = 8, AsUsual = -1, Mosaic = 17;
+    internal const int Quickest = 8, AsUsual = -1, Mosaic = 17, Dark = 0, Bright = 100;
     private const int MostOfAnItem = 99, FadingOut = 10, DoorOpening = 7, White = 31;
 
     private readonly List<EventCommand> _lines = [];
@@ -147,16 +147,26 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
 
     public void Tint(int light, int tenths) => Add(Cmd.TintScreen, light, light, light, 100, tenths, 1);
 
+    public void SetWeather(Weather weather) => Add(Cmd.Weather, weather.Type, weather.Power);
+
+    internal void ResetScreen()
+    {
+        SetWeather(Weather.None);
+        Tint(Bright, 0);
+        Add(Cmd.PanScreen, 1, 0, 1, 4, 0);
+    }
+
     public void HideScreen(int how = AsUsual) => Add(Cmd.EraseScreen, how);
 
     public void ShowScreen(int how = AsUsual) => Add(Cmd.ShowScreen, how);
 
     public void Teleport(int map, int x, int y, int direction = -1) => Add(Cmd.Teleport, direction >= 0 ? [map, x, y, direction] : [map, x, y]);
 
-    public void FadeTo(int map, int x, int y, int direction = -1)
+    public void FadeTo(int map, int x, int y, int direction = -1, bool resets = false)
     {
         HideScreen();
         Teleport(map, x, y, direction);
+        if (resets) ResetScreen();
         ShowScreen();
     }
 

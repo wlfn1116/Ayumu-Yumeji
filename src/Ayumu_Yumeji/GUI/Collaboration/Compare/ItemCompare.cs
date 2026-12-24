@@ -290,15 +290,13 @@ internal sealed partial class ItemCompare(Workspace work)
         if (_rows.Count == 0) WrappedText(Gray, View == "open" ? "Nothing is left to choose." : "There are none.");
     }
 
-    private static float Wrapped(string text, float width) => ImGui.CalcTextSize(text, false, width).Y;
-
     private static Vector2 ProblemPad => new(ImGui.GetStyle().CellPadding.X, MathF.Ceiling(ImGui.GetStyle().ItemSpacing.Y * 0.5f) + 1f);
 
     private float ProblemsHeight(Vector2 room)
     {
         if (_problems.Count == 0) return 0f;
         Vector2 pad = ProblemPad;
-        return MathF.Min(_problems.Sum(entry => Wrapped(entry.Problem.Text, room.X - pad.X * 2f) + ImGui.GetStyle().ItemSpacing.Y) + pad.Y * 2f, room.Y * 0.35f);
+        return MathF.Min(_problems.Sum(entry => WrappedHeight(entry.Problem.Text, room.X - pad.X * 2f) + ImGui.GetStyle().ItemSpacing.Y) + pad.Y * 2f, room.Y * 0.35f);
     }
 
     private void DrawProblems(float height)
@@ -310,7 +308,7 @@ internal sealed partial class ItemCompare(Workspace work)
         {
             var (problem, change) = _problems[i];
             Vector2 at = ImGui.GetCursorPos();
-            if (ImGui.Selectable(Id("##problem", i.ToString()), false, ImGuiSelectableFlags.None, new Vector2(0f, Wrapped(problem.Text, ImGui.GetContentRegionAvail().X))))
+            if (ImGui.Selectable(Id("##problem", i.ToString()), false, ImGuiSelectableFlags.None, new Vector2(0f, WrappedHeight(problem.Text, ImGui.GetContentRegionAvail().X))))
             {
                 if (change != null) Select(change);
                 else if (ResultMap.Events.TryGetValue(problem.Events[0], out var ev)) LookAt(ev);

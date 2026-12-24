@@ -62,7 +62,7 @@ internal sealed partial class DatabaseTab
         {
             ImGui.SameLine();
             ImGui.Checkbox("Only set", ref _onlySet);
-            if (HelpHovered()) ImGui.SetTooltip("List only switches that are on, variables that aren't 0, and items held in the open save.");
+            Tip("Lists only switches that are on, variables that aren't 0, and items held in the open save.");
         }
     }
 

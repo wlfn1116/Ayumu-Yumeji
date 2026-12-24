@@ -108,7 +108,7 @@ internal sealed partial class TranslationTab
         bool copyOriginal = ImGui.Button("Copy original");
         ImGui.EndDisabled();
         if (copyOriginal) SetText(po, e, e.Original);
-        if (HelpHovered()) ImGui.SetTooltip("Copies the original text into the translation, useful for lines with only control codes.");
+        Tip("Copies the original text into the translation, useful for lines with only control codes.");
         buttons.Place(ButtonWidth("Next untranslated"));
         bool next = ImGui.Button("Next untranslated");
         Tip("Goes to the next untranslated or changed entry in the files listed, and starts typing there. Ctrl+Enter in the translation box does the same.");

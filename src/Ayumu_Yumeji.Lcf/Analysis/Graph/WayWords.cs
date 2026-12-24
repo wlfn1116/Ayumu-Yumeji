@@ -4,8 +4,9 @@ public static class WayWords
 {
     public static string Sentence(string phrase) => phrase.Length == 0 ? "" : Words.Capital(phrase) + ".";
 
-    public static string Marked(string conditions, bool? open) =>
-        $"{conditions.TrimEnd('.')} ({(open == true ? "open" : open == false ? "closed" : "can't tell")})";
+    public static string Mark(bool? open) => open switch { true => "(open)", false => "(closed)", null => "(can't tell)" };
+
+    public static string Marked(string conditions, bool? open) => $"{conditions.TrimEnd('.')} {Mark(open)}";
 
     public static string Kind(WayKind kind) => kind switch
     {

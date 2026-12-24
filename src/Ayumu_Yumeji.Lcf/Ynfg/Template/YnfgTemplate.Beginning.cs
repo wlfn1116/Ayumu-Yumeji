@@ -2,7 +2,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class YnfgTemplate
 {
-    private const int Dark = 0, Bright = 100, Second = 10;
+    private const int Second = 10;
 
     private string UsualInstructions
     {
@@ -25,7 +25,7 @@ public sealed partial class YnfgTemplate
         var (item, instructions) = Instructions.On ? MakeInstructions(records) : default;
         var ev = Put(records.Database, map, 0, 0, "New game", EventPage.Autorun, to =>
         {
-            if (reads) to.Tint(Dark, 0);
+            if (reads) to.Tint(CommandWriter.Dark, 0);
             to.Say(Introduction);
             if (Instructions.On)
             {
@@ -33,7 +33,7 @@ public sealed partial class YnfgTemplate
                 to.Give(item);
             }
             to.Call(walking);
-            if (reads) to.Tint(Bright, Second);
+            if (reads) to.Tint(CommandWriter.Bright, Second);
             to.Turn(started, true);
         });
         var done = new EventPage();

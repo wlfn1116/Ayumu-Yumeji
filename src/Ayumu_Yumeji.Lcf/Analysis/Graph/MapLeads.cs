@@ -28,7 +28,7 @@ public sealed class MapLeads
                       Lead[] from, Lead[] into) =>
         (Events, Maps, Sources, Arrivals, _from, _into) = (events, maps, sources, arrivals, from, into);
 
-    public ReadOnlySpan<Destination> Of(int ev) => Events.TryGetValue(ev, out var found) ? found : [];
+    public Destination[] Of(int ev) => Events.TryGetValue(ev, out var found) ? found : [];
 
     public IEnumerable<Lead> Through(int ev, Destination to) =>
         _from.Where(lead => lead.At.Event == ev && lead.ToMap == to.Map && lead.ToX == to.Lead.ToX && lead.ToY == to.Lead.ToY);
@@ -37,9 +37,11 @@ public sealed class MapLeads
 
     public static (Lead Lead, bool? Open) Under(Guard[] guards, IEnumerable<Lead> leads, IPageState state, int shows = 0) =>
         leads.Select(lead => (Lead: lead, Open: shows != 0 && lead.At.Page != shows ? false : Open(guards[lead.Guard], lead.Several, state)))
-             .OrderBy(way => way.Open switch { true => 0, null => 1, false => 2 })
+             .OrderBy(way => Rank(way.Open))
              .ThenBy(way => MapGraph.Cost(guards, way.Lead.Guard, way.Lead.Several, null))
              .First();
+
+    public static int Rank(bool? open) => open switch { true => 0, null => 1, false => 2 };
 
     public static bool? Open(Guard guard, bool several, IPageState state) => guard.Status(state) is var status && status == true && several ? null : status;
 

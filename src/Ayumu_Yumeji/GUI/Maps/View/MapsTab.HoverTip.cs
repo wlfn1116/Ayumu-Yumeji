@@ -1,6 +1,4 @@
 using System.Numerics;
-using Hexa.NET.ImGui;
-using static Ayumu_Yumeji.GUI.UI;
 
 using Ayumu_Yumeji.Lcf;
 
@@ -8,96 +6,98 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class MapsTab
 {
-    private readonly SceneLoader[] _toPreviews = [new(), new(), new(), new()];
-    private readonly SceneLoader _fromPreview = new();
-
-    private void HoverTip(Map map, (int X, int Y) square, (Vector2 At, Vector2 Pivot)? at = null)
-    {
-        var here = EventsAt(map, square).ToList();
-        var arriving = work.Settings.ShowLinks && _leads.Arrivals.TryGetValue(Own(map, square), out var list) ? list : null;
-        if (here.Count == 0 && arriving == null) return;
-        bool previews = work.Settings.ShowLinkPreviews && work.Game != null;
-        var shown = new List<Destination>();
-        if (at is { } beside) ImGui.SetNextWindowPos(beside.At, ImGuiCond.Always, beside.Pivot);
-        ImGui.BeginTooltip();
-        foreach (var ev in here)
-        {
-            var page = _shown.FirstOrDefault(s => s.Event == ev).Page;
-            ImGui.TextUnformatted(EventLabel(ev));
-            ColoredText(Gray, page == null ? "No page shows" : $"Page {page.Number} of {ev.Pages.Count}: {page.TriggerName}, {page.LayerName}");
-            var ways = Judged(ev);
-            for (int i = 0; i < Math.Min(ways.Length, MostListed); i++)
-            {
-                var (to, way) = ways[i];
-                ColoredText(CommandListView.Color(CommandKind.Travel), to.Count > 1 ? $"{PlaceOf(way)}, {to.Count} teleports" : PlaceOf(way));
-                WaitsLine(way);
-            }
-            if (ways.Length > MostListed) ColoredText(Gray, $"and {ways.Length - MostListed} more");
-            if (previews) DestinationPreviews(ways, shown);
-        }
-        if (arriving != null)
-        {
-            if (here.Count > 0) ImGui.Separator();
-            var sources = arriving.GroupBy(l => l.At.Map).Select(g => (Lead: g.First(), Count: g.Count())).ToList();
-            foreach (var (from, count) in sources.Take(MostListed))
-            {
-                string name = work.Text!.MapName(from.At.Map);
-                string place = from.FromX >= 0 ? $"from {name} ({from.FromX}, {from.FromY})" : $"from {name}, EV{from.At.Event:0000}";
-                ColoredText(CommandListView.Color(CommandKind.Travel), count > 1 ? $"{place}, {count} teleports" : place);
-                WaitsLine(MapLeads.Under(_guards, _leads.From(from.At.Map).Where(l => l.ToX == from.ToX && l.ToY == from.ToY), work.Pages));
-            }
-            if (sources.Count > MostListed) ColoredText(Gray, $"and {sources.Count - MostListed} more");
-            var source = sources[0].Lead;
-            bool elsewhere = !shown.Exists(to => to.Map == source.At.Map
-                && (source.FromX < 0 || Math.Max(Math.Abs(to.Lead.ToX - source.FromX), Math.Abs(to.Lead.ToY - source.FromY)) <= 2));
-            if (previews && elsewhere) _fromPreview.Draw(work.Game!, source.At.Map, source.FromX, source.FromY, work.MapInMemory, work.Pages);
-        }
-        ImGui.EndTooltip();
-    }
-
     private const int MostListed = 4;
 
-    private const float PreviewWidth = 20f * 16f;
+    private readonly SceneLoader[] _toPreviews = [new(), new(), new(), new()];
+    private readonly SceneLoader _fromPreview = new();
+    private readonly PlacesTip _tip = new();
+
+    private void HoverTip(Map map, (int X, int Y) square, (Vector2 Min, Vector2 Max)? beside = null)
+    {
+        var here = EventsAt(map, square).ToList();
+        var arriving = work.Settings.ShowLinks && _leads.Arrivals.TryGetValue(Own(map, square), out var list) ? list : [];
+        if (here.Count == 0 && arriving.Length == 0) return;
+        _tip.Clear();
+        foreach (var ev in here.Take(MostListed))
+        {
+            var page = _shown.FirstOrDefault(s => s.Event == ev).Page;
+            _tip.Head(EventLabel(ev), page == null ? "No page shows" : $"Page {page.Number} of {ev.Pages.Count}: {page.TriggerName}, {page.LayerName}");
+        }
+        if (here.Count > MostListed) _tip.Head("", $"and {here.Count - MostListed} more");
+        ListWays(here);
+        ListSources(arriving);
+        _tip.Show(beside);
+    }
+
+    private void ListWays(List<MapEvent> here)
+    {
+        var ways = here.Take(MostListed).SelectMany(ev => Judged(ev), (ev, way) => (Event: ev, way.To, way.Way)).OrderBy(way => MapLeads.Rank(way.Way.Open)).ToList();
+        int likely = Math.Max(1, ways.Count(way => way.Way.Open != false));
+        foreach (var (i, (ev, to, way)) in ways.Take(MostListed).Index())
+        {
+            var lead = way.Lead;
+            string name = $"to {work.Text!.MapName(lead.ToMap)}";
+            _tip.To.Add(Listed(here.Count > 1 ? $"EV{ev.Id:0000} {name}" : name, lead.Known ? (lead.ToX, lead.ToY) : null, to.Count, way,
+                               i < likely ? Preview(_toPreviews[i], to.Map, to.Lead.ToX, to.Lead.ToY) : null));
+        }
+        _tip.To.More = Math.Max(0, ways.Count - MostListed);
+    }
+
+    private void ListSources(Lead[] arriving)
+    {
+        var sources = Sources(arriving);
+        foreach (var (way, count) in sources.Take(MostListed))
+        {
+            var from = way.Lead;
+            string name = $"from {work.Text!.MapName(from.At.Map)}";
+            bool known = from.FromX >= 0;
+            bool pictured = _tip.From.Places.Count == 0 && !_tip.To.Places.Exists(to => to.Picture is { } shown && shown.Map == from.At.Map
+                && (!known || Math.Max(Math.Abs(shown.X - from.FromX), Math.Abs(shown.Y - from.FromY)) <= 2));
+            _tip.From.Add(Listed(known ? name : $"{name}, EV{from.At.Event:0000}", known ? (from.FromX, from.FromY) : null, count, way,
+                                 pictured ? Preview(_fromPreview, from.At.Map, from.FromX, from.FromY) : null));
+        }
+        _tip.From.More = Math.Max(0, sources.Count - MostListed);
+    }
 
     private int Shows(MapEvent ev) => PageRules.Active(ev, work.Pages, work.Game!.Database.Is2003)?.Number ?? -1;
 
-    private (Destination To, (Lead Lead, bool? Open) Way)[] Judged(MapEvent ev)
+    private List<(Destination To, (Lead Lead, bool? Open) Way)> Judged(MapEvent ev, int map = 0)
     {
-        var to = _leads.Of(ev.Id);
         int shows = Shows(ev);
-        var ways = new (Destination, (Lead, bool?))[to.Length];
-        for (int i = 0; i < to.Length; i++) ways[i] = (to[i], MapLeads.Under(_guards, _leads.Through(ev.Id, to[i]), work.Pages, shows));
-        return ways;
+        return [.. _leads.Of(ev.Id).Where(to => map == 0 || to.Map == map).Select(to => (To: to, Way: MapLeads.Under(_guards, _leads.Through(ev.Id, to), work.Pages, shows)))
+                         .OrderBy(way => MapLeads.Rank(way.Way.Open))];
     }
 
-    private static IEnumerable<(Destination To, (Lead Lead, bool? Open) Way)> Likely((Destination To, (Lead Lead, bool? Open) Way)[] ways) =>
-        ways.Any(way => way.Way.Open != false) ? ways.Where(way => way.Way.Open != false) : ways.Take(1);
+    private List<((Lead Lead, bool? Open) Way, int Count)> Sources(Lead[] arriving) =>
+        [.. arriving.GroupBy(lead => lead.At.Map).Select(leads => (Way: MapLeads.Under(_guards, leads, work.Pages), Count: leads.Count())).OrderBy(source => MapLeads.Rank(source.Way.Open))];
 
-    private string PlaceOf((Lead Lead, bool? Open) way) => way.Lead.Known
-        ? $"to {work.Text!.MapName(way.Lead.ToMap)} ({way.Lead.ToX}, {way.Lead.ToY})"
-        : $"to {work.Text!.MapName(way.Lead.ToMap)}";
-
-    private void DestinationPreviews((Destination To, (Lead Lead, bool? Open) Way)[] ways, List<Destination> shown)
+    private PlacesTip.Picture? Preview(SceneLoader loader, int map, int x, int y)
     {
-        var likely = Likely(ways).Take(_toPreviews.Length - shown.Count).ToList();
-        for (int i = 0; i < likely.Count; i++)
-        {
-            var (to, way) = likely[i];
-            if (i % 2 == 1) ImGui.SameLine();
-            ImGui.BeginGroup();
-            if (likely.Count > 1) WrappedText(Gray, PlaceOf(way), PreviewWidth);
-            _toPreviews[shown.Count].Draw(work.Game!, to.Map, to.Lead.ToX, to.Lead.ToY, work.MapInMemory, work.Pages);
-            ImGui.EndGroup();
-            shown.Add(to);
-        }
+        var game = work.Game!;
+        if (!work.Settings.ShowLinkPreviews || !game.HasMap(map)) return null;
+        loader.Want(game, map, work.MapInMemory, (x, y));
+        bool shows = loader.Scene() is { } scene ? scene.Tiles != null || scene.Parallax != null : loader.Problem == null && !HasNoTiles(game, map);
+        return shows ? new(loader, map, x, y, work.Pages) : null;
     }
 
-    private void WaitsLine((Lead Lead, bool? Open) way)
+    private bool HasNoTiles(Game game, int map) =>
+        work.Index is { } index && index.MapChipsets.TryGetValue(map, out int tileset) && game.Database.Chipsets.TryGetValue(tileset, out var chipset) && chipset.File.Length == 0;
+
+    private PlacesTip.Place Listed(string name, (int X, int Y)? square, int teleports, (Lead Lead, bool? Open) way, PlacesTip.Picture? picture)
+    {
+        string counted = teleports > 1 ? $", {teleports} teleports" : "";
+        var (first, second) = square is { } at ? (name, $"({at.X}, {at.Y}){counted}") : (name + counted, "");
+        return new(first, second, CommandListView.Color(CommandKind.Travel), Needs(way, out string mark), mark, picture);
+    }
+
+    private string Needs((Lead Lead, bool? Open) way, out string mark)
     {
         string text = Waits(way.Lead);
         var guard = _guards[way.Lead.Guard];
         if (way.Open == false && guard.Status(work.Pages) != false)
             text = text.Length > 0 ? $"{text.TrimEnd('.')}; only on page {way.Lead.At.Page}" : $"Only on page {way.Lead.At.Page}";
-        if (text.Length > 0) WrappedText(Gray, guard.Any || way.Lead.Several || way.Open == false ? WayWords.Marked(text, way.Open) : text, PreviewWidth);
+        bool marked = text.Length > 0 && (guard.Any || way.Lead.Several || way.Open == false);
+        mark = marked ? WayWords.Mark(way.Open) : "";
+        return marked ? text.TrimEnd('.') : text;
     }
 }

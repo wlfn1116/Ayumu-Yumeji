@@ -10,6 +10,7 @@ public sealed partial class EffectSystem
         var pattern = new EffectPattern(db, known, NormalSpeed);
         int starts = records.Switch(name), equipped = records.Switch($"{name} equipped");
         int item = records.Item(name, ("type", RecordUses.SwitchItem), ("uses", 0), ("switch_id", starts));
+        foreach (int ender in Enders) TurnOffIn(ender, Test.On(equipped));
         foreach (var other in known) EndWith(records, other, equipped);
 
         bool Ends(EventCommand c) => EffectParts.Switches(c, equipped, on: false);
@@ -58,7 +59,7 @@ public sealed partial class EffectSystem
     {
         var known = Known;
         int id = SharedEvent.Unequip.Of(records);
-        foreach (var other in Enumerable.Reverse(known)) TurnOffIn(id, other.Parts.Equipped);
+        foreach (var other in known) TurnOffIn(id, other.Parts.Equipped);
         if (making > 0) TurnOffIn(id, Test.On(making));
         var (own, place) = EffectLook.Own(Database, "character");
         var to = new CommandWriter(Database);
@@ -90,7 +91,8 @@ public sealed partial class EffectSystem
         var to = new CommandWriter(Database);
         if (equipped.Exactly is var (variable, _)) to.Set(variable, 0);
         else to.Turn(equipped.OnSwitch, false);
-        Database.SetCommands(commonEvent, CommandEdit.InsertAt(list, list is [{ Code: Cmd.Comment }, ..] ? CommandEdit.End(list, 0) : 0, 0, to.Lines));
+        int last = LastEnding(list, Known), first = list is [{ Code: Cmd.Comment }, ..] ? CommandEdit.End(list, 0) : 0;
+        Database.SetCommands(commonEvent, last < 0 ? CommandEdit.InsertAt(list, first, 0, to.Lines) : CommandEdit.InsertAt(list, last + 1, list[last].Indent, to.Lines));
     }
 
     internal void StartWith(KnownEffect known, EventCommand[] lines)

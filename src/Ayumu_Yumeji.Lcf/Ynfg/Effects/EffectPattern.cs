@@ -58,7 +58,7 @@ internal sealed class EffectPattern
     }
 
     private bool Own(EventCommand[] step) =>
-        step is [{ Code: Cmd.Switch } turn] && turn.Arg(1) == Starts || WalkingSpeed.After(step) is > 0 and var speed && speed != _normalSpeed || EffectDetails.StartsWithMaps(step, Equipped);
+        step is [{ Code: Cmd.Weather }] || step is [{ Code: Cmd.Switch } turn] && turn.Arg(1) == Starts || WalkingSpeed.After(step) is > 0 and var speed && speed != _normalSpeed || EffectDetails.StartsWithMaps(step, Equipped);
 
     private sealed record Step(string Key, EventCommand[] Commands);
 }

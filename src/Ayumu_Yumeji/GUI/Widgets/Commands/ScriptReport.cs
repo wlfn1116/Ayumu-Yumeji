@@ -55,7 +55,7 @@ internal sealed class ScriptReport
     {
         var style = ImGui.GetStyle();
         float wrap = width - style.WindowPadding.X * 2f, rows = -style.ItemSpacing.Y, most = Shown * ImGui.GetTextLineHeightWithSpacing() - style.ItemSpacing.Y;
-        for (int i = 0; i < _problems.Count && rows < most; i++) rows += ImGui.CalcTextSize(_problems[i].Text, false, wrap).Y + style.ItemSpacing.Y;
+        for (int i = 0; i < _problems.Count && rows < most; i++) rows += WrappedHeight(_problems[i].Text, wrap) + style.ItemSpacing.Y;
         return MathF.Min(rows, most) + style.WindowPadding.Y * 2f;
     }
 
@@ -63,7 +63,7 @@ internal sealed class ScriptReport
     {
         ImGui.BeginChild("##problems", new Vector2(0f, height), ImGuiChildFlags.Borders);
         float wrap = ImGui.GetContentRegionAvail().X, seen = ImGui.GetScrollY();
-        if (_wrap != wrap) (_wrap, _tall) = (wrap, [.. _problems.Select(problem => ImGui.CalcTextSize(problem.Text, false, wrap).Y)]);
+        if (_wrap != wrap) (_wrap, _tall) = (wrap, [.. _problems.Select(problem => WrappedHeight(problem.Text, wrap))]);
         ImGui.PushTextWrapPos(0f);
         for (int i = 0; i < _problems.Count; i++)
         {
