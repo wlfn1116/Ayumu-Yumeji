@@ -9,7 +9,7 @@ internal static partial class Glyphs
 {
     public const bool Drawn = true;
 
-    private const float Grid = 24f, Stroke = 1.8f;
+    private const float Grid = 24f, Stroke = 1f / 16f;
     private const int CurveSteps = 8;
 
     // The outlines are Lucide's (lucide.dev), as SVG paths on a 24 by 24 grid.
@@ -61,21 +61,62 @@ internal static partial class Glyphs
         [Glyph.Code] = "M16 18l6-6-6-6M8 6l-6 6 6 6",
     };
 
-    private static readonly Dictionary<Glyph, List<(Vector2[] Points, bool Closed)>> Lines = [];
+    private readonly record struct Line(Vector2[] Points, bool Closed);
+
+    private static readonly Dictionary<(Glyph Glyph, float Side), List<Line>> Lines = [];
 
     private static partial void Symbol(Glyph glyph, Vector2 corner, float side, uint color)
     {
-        if (!Lines.TryGetValue(glyph, out var lines)) Lines[glyph] = lines = Traced(Outlines[glyph]);
-        float unit = side / Grid, thick = MathF.Max(1f, Stroke * unit);
-        var list = ImGui.GetWindowDrawList();
-        foreach (var (line, closed) in lines)
+        float thick = MathF.Max(1f, MathF.Round(side * Stroke));
+        if (!Lines.TryGetValue((glyph, side), out var lines))
         {
-            foreach (var point in line) list.PathLineTo(corner + point * unit);
-            list.PathStroke(color, thick, closed ? ImDrawFlags.Closed : ImDrawFlags.None);
-            if (closed) continue;
-            list.AddCircleFilled(corner + line[0] * unit, thick * 0.5f, color);
-            list.AddCircleFilled(corner + line[^1] * unit, thick * 0.5f, color);
+            Lines[(glyph, side)] = lines = Traced(Outlines[glyph]);
+            Sharpen(lines, side, thick);
         }
+        var list = ImGui.GetWindowDrawList();
+        foreach (var (points, closed) in lines)
+        {
+            foreach (var point in points) list.PathLineTo(corner + point);
+            list.PathStroke(color, thick, closed ? ImDrawFlags.Closed : ImDrawFlags.None);
+        }
+    }
+
+    private static void Sharpen(List<Line> lines, float side, float thick)
+    {
+        float unit = side / Grid, middle = (side + (side + thick) % 2f) * 0.5f;
+        var ends = lines.ConvertAll(line => (First: Vector2.Normalize(line.Points[0] - line.Points[1]), Last: Vector2.Normalize(line.Points[^1] - line.Points[^2])));
+        float[][] straight = [Straight(lines, 0), Straight(lines, 1)];
+        float[][] whole = Array.ConvertAll(straight, all => Array.ConvertAll(all, at => MathF.Round((at - Grid * 0.5f) * unit, MidpointRounding.AwayFromZero) + middle));
+        foreach (var ((points, closed), (first, last)) in lines.Zip(ends))
+        {
+            foreach (ref var point in points.AsSpan()) point = new Vector2(Placed(point.X, straight[0], whole[0]), Placed(point.Y, straight[1], whole[1]));
+            if (closed) continue;
+            points[0] += first * thick * 0.5f;
+            points[^1] += last * thick * 0.5f;
+        }
+
+        float Placed(float at, float[] from, float[] to)
+        {
+            if (from.Length == 0) return at * unit;
+            int next = Array.FindIndex(from, line => line >= at), last = next < 0 ? from.Length - 1 : Math.Max(next - 1, 0);
+            if (next <= 0) return to[last] + (at - from[last]) * unit;
+            return float.Lerp(to[last], to[next], (at - from[last]) / (from[next] - from[last]));
+        }
+    }
+
+    private static float[] Straight(List<Line> lines, int axis)
+    {
+        var found = new SortedSet<float>();
+        foreach (var (points, closed) in lines)
+            for (int i = closed ? 0 : 1; i < points.Length; i++)
+            {
+                Vector2 from = points[i == 0 ? ^1 : i - 1], to = points[i];
+                if (from[axis] == to[axis]) found.Add(to[axis]);
+                if (closed || from[1 - axis] != to[1 - axis]) continue;
+                if (i == 1) found.Add(from[axis]);
+                if (i == points.Length - 1) found.Add(to[axis]);
+            }
+        return [.. found];
     }
 
     [GeneratedRegex(@"([MLHVCAZ])([^MLHVCAZ]*)", RegexOptions.IgnoreCase)]
@@ -84,15 +125,15 @@ internal static partial class Glyphs
     [GeneratedRegex(@"-?(?:\d+\.?\d*|\.\d+)")]
     private static partial Regex Number();
 
-    private static List<(Vector2[] Points, bool Closed)> Traced(string outline)
+    private static List<Line> Traced(string outline)
     {
-        var lines = new List<(Vector2[] Points, bool Closed)>();
+        var lines = new List<Line>();
         var line = new List<Vector2>();
         Vector2 at = default;
         void End(bool closed)
         {
             if (closed && Vector2.DistanceSquared(line[0], line[^1]) < 1e-4f) line.RemoveAt(line.Count - 1);
-            if (line.Count > 1) lines.Add(([.. line], closed));
+            if (line.Count > 1) lines.Add(new Line([.. line], closed));
             line.Clear();
         }
         foreach (Match step in Step().Matches(outline))
@@ -115,6 +156,7 @@ internal static partial class Glyphs
                     'V' => new(at.X, from.Y + n[i]),
                     _ => from + new Vector2(n[i + size - 2], n[i + size - 1]),
                 };
+                at = Vector2.Round(at * 1000f) / 1000f;
                 if (upper == 'M' && i == 0) End(closed: false);
                 if (upper == 'C') Curve(line, start, from + new Vector2(n[i], n[i + 1]), from + new Vector2(n[i + 2], n[i + 3]), at);
                 else if (upper == 'A') Arc(line, start, at, n[i], n[i + 3] != 0f, n[i + 4] != 0f);

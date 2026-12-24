@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
 
         if (CodeEntered()) (_somnidiscotheque, _reveals) = (true, FramesToSize);
         if (!_somnidiscotheque) return;
-        BeginCard("##about_somnidiscotheque", width, "Somnidiscotheque");
+        BeginCard("##about_somnidiscotheque", width, "夢路 歩 - Somnidiscotheque");
         ImGui.TextLinkOpenURL(Somnidiscotheque);
         EndCard();
         if (_reveals == 0) return;
