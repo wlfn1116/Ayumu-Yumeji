@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
 {
     private string _settingsSection = "";
 
-    private static readonly string[] SettingsSections = ["Interface", "Theme", "Game files", "Performance", "Experimental", "Log", UpdatesSection, "Help", "About"];
+    private static readonly string[] SettingsSections = ["Interface", "Theme", "Game files", "Performance", "Experimental", "Log", "Help", UpdatesSection, "About"];
 
     internal static readonly (string Key, string Name, string Help)[] Experiments =
     [
@@ -67,8 +67,8 @@ internal sealed partial class MainWindow
             case "Performance": DrawPerformanceSettings(width); break;
             case "Experimental": DrawExperimentalSettings(width); break;
             case "Log": DrawLogSettings(width); break;
-            case UpdatesSection: DrawUpdates(width); break;
             case "Help": DrawHelp(width); break;
+            case UpdatesSection: DrawUpdates(width); break;
             default: DrawAbout(width); break;
         }
         ImGui.EndChild();
