@@ -10,6 +10,7 @@ public sealed partial class EffectSystem
     private EffectActions? _actions;
     private Abilities? _abilities;
     private ILookup<Ability, int>? _withAbility;
+    private EffectWeather? _usualWeather;
     private readonly Lazy<GameWeather?> _weather;
 
     public EffectSystem(Database db, GameIndex? index = null)
@@ -68,10 +69,20 @@ public sealed partial class EffectSystem
 
     internal KnownWeather KnownWeather => field ??= new(_index?.Weathers ?? []);
 
-    internal WeatherEnd AfterSwitching(List<KnownEffect> others) =>
-        others.Count(other => Does(other.On, Lcf.Weather.Clears)) * 2 > others.Count ? WeatherEnd.ClearsUp : WeatherEnd.GoesOn;
+    internal WeatherEnd AfterSwitching(List<KnownEffect> others)
+    {
+        HashSet<int> without = [];
+        int clearing = 0;
+        foreach (var other in others)
+        {
+            HashSet<int> called = [.. without];
+            if (Runs(other.On, called).Any(Lcf.Weather.Clears)) clearing++;
+            else without = called;
+        }
+        return clearing * 2 > others.Count ? WeatherEnd.ClearsUp : WeatherEnd.GoesOn;
+    }
 
-    public EffectWeather UsualWeather => new(Lcf.Weather.StrongRain, WeatherEnd.ClearsUp, AfterSwitching(Known));
+    public EffectWeather UsualWeather => _usualWeather ??= new(Lcf.Weather.StrongRain, WeatherEnd.ClearsUp, AfterSwitching(Known));
 
     public ILookup<Ability, int> WithAbility => _withAbility ??=
         Effects.SelectMany(effect => new EffectDetails(this, effect).Abilities.Select(ability => (Ability: ability, Item: effect.Items[0]))).ToLookup(does => does.Ability, does => does.Item);

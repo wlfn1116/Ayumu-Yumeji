@@ -2,6 +2,9 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class EffectDetails
 {
+    private WeatherEnd? _afterSwitching;
+    private bool? _picksUnequipped;
+
     private bool ActsOnWeather => CommonEvents.Any(id => id != _effect.CommonEvent && _system.Does(_db.Commands(id), c => c.Code == Cmd.Weather && !Lcf.Weather.Clears(c)));
 
     public EffectWeather? Weather => Equipping?.Weather is { } weather ? new EffectWeather(weather, WhenUnequipped, WhenSwitched) : null;
@@ -10,11 +13,13 @@ public sealed partial class EffectDetails
         : !PicksUnequipped ? WeatherEnd.ClearsUp
         : _system.Weather?.EndIn(off.Commands) ?? (off.Commands.ToArray().Any(Lcf.Weather.Clears) ? WeatherEnd.ClearsUp : WeatherEnd.GoesOn);
 
-    private WeatherEnd WhenSwitched => PicksSwitched ? _system.Weather?.EndIn(Equipping!.Commands) ?? WeatherEnd.GoesOn : _system.AfterSwitching(Others);
+    private WeatherEnd WhenSwitched => PicksSwitched ? _system.Weather?.EndIn(Equipping!.Commands) ?? WeatherEnd.GoesOn : AfterSwitching;
 
-    public bool PicksUnequipped => Unequipping is { } off && !Array.Exists(EffectSystem.Calls(off.Commands), id => _system.Does(_db.Commands(id), Lcf.Weather.Clears));
+    private WeatherEnd AfterSwitching => _afterSwitching ??= _system.AfterSwitching(Others);
 
-    public bool PicksSwitched => _system.AfterSwitching(Others) == WeatherEnd.GoesOn;
+    public bool PicksUnequipped => _picksUnequipped ??= Unequipping is { } off && !Array.Exists(EffectSystem.Calls(off.Commands), id => _system.Does(_db.Commands(id), Lcf.Weather.Clears));
+
+    public bool PicksSwitched => AfterSwitching == WeatherEnd.GoesOn;
 
     public bool EndsWeather => Equipped > 0 && Unequipping != null;
 

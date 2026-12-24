@@ -38,7 +38,7 @@ internal static class NamePicker
         {
             _applied = filter;
             Rows.Clear();
-            if (int.TryParse(filter, out int typed) && typed - first >= count && typed <= most) Rows.Add(typed - first);
+            if (int.TryParse(filter, out int typed) && typed >= count + first && typed <= most) Rows.Add(typed - first);
             for (int i = 0; i < count; i++)
                 if (filter.Length == 0 || label(i).Contains(filter, StringComparison.OrdinalIgnoreCase)) Rows.Add(i);
             if (!Rows.Contains(_shown)) _shown = Rows.Count > 0 ? Rows[0] : -1;

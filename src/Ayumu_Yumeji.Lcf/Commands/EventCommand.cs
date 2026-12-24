@@ -33,7 +33,7 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
 
     internal bool Animates(int ev) => Code == Cmd.BattleAnimation && Arg(1) == ev;
 
-    internal int RandomNumbers => Code == Cmd.Variable && Arg(4) == 3 ? Math.Abs(Arg(6) - Arg(5)) + 1 : 0;
+    internal int RandomNumbers => Code == Cmd.Variable && Arg(4) == 3 ? (int)Math.Min(int.MaxValue, Math.Abs((long)Arg(6) - Arg(5)) + 1) : 0;
 
     internal bool Toggles => Code == Cmd.Switch && Arg(3) == 2;
 

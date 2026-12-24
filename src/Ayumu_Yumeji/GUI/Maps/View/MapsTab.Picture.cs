@@ -49,7 +49,7 @@ internal sealed partial class MapsTab
         static float Along(bool loops, bool scrolls, int speed, long ticks, int length)
         {
             if (!loops || !scrolls || speed == 0 || length <= 0) return 0f;
-            long moved = ticks * (1L << Math.Min(Math.Abs(speed), 8)) / 32 % length;
+            long moved = ticks * (1L << Math.Abs(Math.Clamp(speed, -8, 8))) / 32 % length;
             return Math.Sign(speed) * moved;
         }
         return new Vector2(Along(map.ParallaxLoopX, map.ParallaxAutoX, map.ParallaxSpeedX, ticks, parallax.Width),
