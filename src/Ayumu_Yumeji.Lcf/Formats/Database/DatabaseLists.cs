@@ -11,6 +11,12 @@ public static class NumberedList
 
 public abstract class DatabaseLists
 {
+    private protected DatabaseLists() { }
+
+    private protected DatabaseLists(DatabaseLists of) =>
+        (SwitchNames, VariableNames, Items, Actors, Skills, CommonEvents, Chipsets, Is2003) =
+        (of.SwitchNames, of.VariableNames, of.Items, of.Actors, of.Skills, of.CommonEvents, of.Chipsets, of.Is2003);
+
     public string[] SwitchNames { get; protected set; } = [""];
     public string[] VariableNames { get; protected set; } = [""];
     public SortedDictionary<int, ItemInfo> Items { get; protected set; } = [];

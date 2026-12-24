@@ -22,7 +22,7 @@ internal sealed partial class MapsTab
         _transferTo.Draw(game, work);
         TakeTransfer(game, map);
         DrawTemplateDialog(map);
-        if (_making?.Draw(game) == true) Make(game, map, _making);
+        if (_making?.Draw(game) is { } plan) Make(game, map, _making, plan);
         DrawVehicleDialog(map);
     }
 

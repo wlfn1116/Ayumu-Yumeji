@@ -17,7 +17,7 @@ internal sealed partial class MapsTab
         if (!BeginDialog("Graphic")) return;
         DrawGraphicPicker(scene, map, ev, page, ImGui.GetMainViewport().WorkSize - new Vector2(Em(3f), Em(8f)));
         ImGui.Spacing();
-        if (ImGui.Button("Close", DialogButton)) ImGui.CloseCurrentPopup();
+        if (ImGui.Button("Close", DialogButton) || EscapePressed()) ImGui.CloseCurrentPopup();
         ImGui.EndPopup();
     }
 

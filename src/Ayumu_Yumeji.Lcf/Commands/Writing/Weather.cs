@@ -10,5 +10,11 @@ public readonly record struct Weather(int Type, int Power)
         return type.Listed.Where(choice => type.Offers(choice, is2003));
     }
 
+    internal const int MostTypes = 5, Powers = 3;
+
+    internal static Weather Of(EventCommand c) => new(c.Arg(0), c.Arg(1));
+
+    internal int Code => Type == None.Type ? 0 : Type * 10 + Power + 1;
+
     internal static bool Clears(EventCommand c) => c.Code == Cmd.Weather && c.Arg(0) == None.Type;
 }

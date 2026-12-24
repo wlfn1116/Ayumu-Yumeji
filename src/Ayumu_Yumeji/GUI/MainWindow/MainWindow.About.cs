@@ -1,5 +1,4 @@
 using Hexa.NET.ImGui;
-using Hexa.NET.SDL3;
 using static Ayumu_Yumeji.GUI.UI;
 
 using Ayumu_Yumeji.Config;
@@ -68,11 +67,7 @@ internal sealed partial class MainWindow
         foreach (var (name, url, text) in ThanksTo) InfoRow(column, name, text, url);
         EndCard();
 
-        if (CodeEntered())
-        {
-            (_somnidiscotheque, _reveals) = (true, FramesToSize);
-            SDL.OpenURL(Somnidiscotheque);
-        }
+        if (CodeEntered()) (_somnidiscotheque, _reveals) = (true, FramesToSize);
         if (!_somnidiscotheque) return;
         BeginCard("##about_somnidiscotheque", width, "Somnidiscotheque");
         ImGui.TextLinkOpenURL(Somnidiscotheque);

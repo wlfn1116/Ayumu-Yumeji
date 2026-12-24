@@ -68,39 +68,45 @@ internal static unsafe class Credits
         dl.PopClipRect();
     }
 
-    public static T With<T>(Workspace work, Game game, string text, Func<List<CreditsPicture>, T> make)
-    {
-        var folder = Resources.FoldersOf(game.Database.Is2003).First(folder => folder.Name == "Picture");
-        var pictures = new List<CreditsPicture>();
-        T made;
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(text)) Save(work, game, folder, text, pictures);
-            made = make(pictures);
-        }
-        catch
-        {
-            foreach (string path in pictures.SelectMany(picture => Resources.Existing(game, folder, picture.Name)))
-                try { Resources.Delete(game, path, keepDeleted: false); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            throw;
-        }
-        if (pictures.Count > 0) work.Log.Log($"Saved the credits in the Picture folder: {string.Join(", ", pictures.Select(picture => $"{picture.Name}.png"))}.");
-        return made;
-    }
+    private static ResourceFolder FolderOf(Game game) => Resources.FoldersOf(game.Database.Is2003).First(folder => folder.Name == "Picture");
 
-    private static void Save(Workspace work, Game game, ResourceFolder folder, string text, List<CreditsPicture> pictures)
+    public static List<CreditsPicture> Pictures(Game game, string text)
     {
+        var pictures = new List<CreditsPicture>();
+        if (string.IsNullOrWhiteSpace(text)) return pictures;
+        var folder = FolderOf(game);
         int number = 1;
         foreach (string[] lines in Lines(text).Chunk(LinesInPicture))
         {
             string name;
             do name = number == 1 ? "Credits" : $"Credits {number}";
             while (number++ > 0 && Resources.Existing(game, folder, name).Count > 0);
-            int height = lines.Length * LineHeight;
-            Resources.ImportPicture(game, folder, name, Picture(lines, height), xyz: false, replace: false, work.Settings.SaveBackups, work.Settings.KeepDeleted);
-            pictures.Add(new CreditsPicture(name, height));
+            pictures.Add(new CreditsPicture(name, lines.Length * LineHeight));
         }
+        return pictures;
+    }
+
+    public static void With(Workspace work, Game game, string text, List<CreditsPicture> pictures, Action make)
+    {
+        var folder = FolderOf(game);
+        var saved = new List<string>();
+        try
+        {
+            foreach (var (picture, lines) in pictures.Zip(Lines(text).Chunk(LinesInPicture)))
+            {
+                Resources.ImportPicture(game, folder, picture.Name, Picture(lines, picture.Height), xyz: false, replace: false, work.Settings.SaveBackups, work.Settings.KeepDeleted);
+                saved.Add(picture.Name);
+            }
+            make();
+        }
+        catch
+        {
+            foreach (string path in saved.SelectMany(name => Resources.Existing(game, folder, name)))
+                try { Resources.Delete(game, path, keepDeleted: false); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+        if (saved.Count > 0) work.Log.Log($"Saved the credits in the Picture folder: {string.Join(", ", saved.Select(name => $"{name}.png"))}.");
     }
 
     private static byte[] Picture(string[] lines, int height)

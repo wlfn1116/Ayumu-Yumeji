@@ -2,6 +2,8 @@ namespace Ayumu_Yumeji.Lcf;
 
 public readonly record struct LoopBreak(CommandPlace At, LoopExit Exit);
 
+public readonly record struct WeatherUse(CommandPlace At, Weather Weather, Need[] Beside);
+
 public readonly record struct CommandPlace(int Map, int Event, int Page, int Line) : IComparable<CommandPlace>
 {
     public bool InCommonEvent => Map == 0;

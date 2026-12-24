@@ -69,6 +69,16 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
 
     public void Lower(int variable, Operand by) => Change(variable, 2, by);
 
+    internal void Divide(int variable, Operand by) => Change(variable, 4, by);
+
+    internal void Remainder(int variable, Operand by) => Change(variable, 5, by);
+
+    internal void TurnWhile(int @switch, params Test[] all)
+    {
+        if (all is [var first, .. var others]) If(first, () => TurnWhile(@switch, others), () => Turn(@switch, false));
+        else Turn(@switch, true);
+    }
+
     public void Give(int item) => Add(Cmd.Item, 0, 0, item, 0, 1);
 
     public void Take(int item) => Add(Cmd.Item, 1, 0, item, 0, MostOfAnItem);
@@ -85,12 +95,17 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
 
     public void Play(Sound sound)
     {
-        if (sound.Plays) Add(Cmd.PlaySound, sound.Name, sound.Volume, sound.Tempo, sound.Balance);
+        if (sound.Plays) PlayOrStop(sound);
     }
+
+    internal void PlayOrStop(Sound sound) => Add(Cmd.PlaySound, sound.Name, sound.Volume, sound.Tempo, sound.Balance);
 
     public void PlayMusic(Sound music) => Add(Cmd.PlayBgm, music.Name, music.FadeIn, music.Volume, music.Tempo, music.Balance);
 
-    public void Note(string text) => Add(Cmd.Comment, text);
+    public void Note(params ReadOnlySpan<string> lines)
+    {
+        foreach (string line in lines) Add(line == lines[0] ? Cmd.Comment : Cmd.CommentLine, line);
+    }
 
     public void Animate(int animation, bool wait, int on = MapEvent.Player)
     {

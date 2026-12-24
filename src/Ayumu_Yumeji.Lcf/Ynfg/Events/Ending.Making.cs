@@ -5,11 +5,11 @@ public sealed partial class Ending
     private const int Second = 10, ScreenHeight = 240, ScreenMiddle = 160, RollingPerTenth = 3, FirstPicture = 19;
     private const string Seen = " seen";
 
-    public List<EventChange> Make(NewRecords records)
+    public void Make(NewRecords records)
     {
-        var change = new MapChange(map);
-        var ev = on ?? change.Add(x, y, Name);
-        var before = Page ?? ev.Pages[0];
+        var change = records.On(map.Id)!;
+        var ev = on == null ? change.Add(x, y, Name) : change.Map.Events[on.Id];
+        var before = Page == null ? ev.Pages[0] : ev.Page(Page.Number)!;
         if (on == null && !Hidden)
         {
             Show(before);
@@ -32,7 +32,6 @@ public sealed partial class Ending
             if (Look.Length > 0) Keep(records.Database, seen, Cmd.HeroSprite, "character", to => to.Look(Look, LookPlace));
             if (Face.Length > 0) Keep(records.Database, seen, Cmd.HeroFace, "face", to => to.Face(Face, FacePlace));
         }
-        return change.Done();
     }
 
     private void Show(EventPage page) => (page.CharSet, page.CharIndex, page.Layer) = (Graphic, Place, EventPage.SameLayer);
@@ -61,12 +60,7 @@ public sealed partial class Ending
         string name = $"{Name} possible";
         int possible = records.Switch(name);
         var to = new CommandWriter(records.Database);
-        void From(int need)
-        {
-            if (need == Needs.Count) to.Turn(possible, true);
-            else to.If(Needs[need], () => From(need + 1), () => to.Turn(possible, false));
-        }
-        From(0);
+        to.TurnWhile(possible, [.. Needs]);
         to.Wait(Second);
         records.CommonEvent(name, EventPage.Parallel, 0, to.Commands);
         return possible;
@@ -87,7 +81,7 @@ public sealed partial class Ending
             to.Move(MoveStep.ThroughOn, MoveStep.Jump, JumpsTo, JumpsTo, MoveStep.Land, MoveStep.ThroughOff);
         }
         if (Scene != EndingScene.Own) to.Tint(CommandWriter.Dark, Second);
-        Written = (page, to.Count);
+        Written = (page.Number, to.Count);
         to.Note("What happens in the ending goes here.");
         to.Tint(CommandWriter.Dark, Second);
         if (Music.Plays)

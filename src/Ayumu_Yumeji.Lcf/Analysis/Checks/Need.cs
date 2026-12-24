@@ -126,6 +126,21 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
         },
     };
 
+    private const int Near = 5;
+
+    private static Need? SetBy(EventCommand c) =>
+        c.Code == Cmd.Switch && c.Arg(0) == 0 && !c.Toggles ? new Need(NeedKind.Switch, c.Arg(1), 0, c.TurnsOff ? 0 : 1)
+        : c.SetsVariableToNumber ? new Need(NeedKind.Variable, c.Arg(1), 0, c.Arg(5)) : null;
+
+    internal static Need[] SetBeside(EventCommand[] list, int line)
+    {
+        var set = new HashSet<Need>();
+        foreach (int way in (ReadOnlySpan<int>)[-1, 1])
+            for (int i = line + way; Math.Abs(i - line) <= Near && i >= 0 && i < list.Length && list[i].Indent == list[line].Indent; i += way)
+                if (SetBy(list[i]) is { } need) set.Add(need);
+        return [.. set];
+    }
+
     public static Need[] Of(PageCondition c, bool is2003)
     {
         if (!c.Any) return [];

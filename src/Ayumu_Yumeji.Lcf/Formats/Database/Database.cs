@@ -15,6 +15,24 @@ public sealed class Database : DatabaseLists
     private int _dirtyAt;
     private readonly Dictionary<int, (int Version, int Count)> _counts = [];
 
+    private Database() { }
+
+    private Database(Database of) : base(of)
+    {
+        (File, _encoding, _lcf, _recording) = (of.File, of._encoding, of._lcf.Copy(), true);
+        (BattleCommandNames, NewGame, Leader, Version) = (of.BattleCommandNames, of.NewGame, of.Leader, of.Version);
+        _unread.UnionWith(of._unread);
+        foreach (var (chunk, part) in of._fromFile) _fromFile[chunk] = part;
+    }
+
+    internal Database Copy()
+    {
+        Commit();
+        var copy = new Database(this);
+        copy.Refresh();
+        return copy;
+    }
+
     public StoredFile File { get; internal set; } = null!;
     public bool ReadOnly { get; internal set; }
     public ChunkList Raw => _lcf.Top;
@@ -159,7 +177,7 @@ public sealed class Database : DatabaseLists
             if (_dirtyAt == Version) return _dirty;
             Commit();
             foreach (var (chunk, part) in _fromFile.ToList())
-                if (part.Bytes is { } was && Raw.Get(chunk) is { } now && now.Span.SequenceEqual(was.Span)) _fromFile.Remove(chunk);
+                if (RecordFields.Same(part.Bytes, Raw.Get(chunk))) _fromFile.Remove(chunk);
             (_dirtyAt, _dirty) = (Version, _fromFile.Count > 0);
             return _dirty;
         }
@@ -337,8 +355,10 @@ public sealed class Database : DatabaseLists
         foreach (int chunk in _changed)
         {
             LeaveOut(chunk);
-            if (Tables.TryGetValue(chunk, out var table)) Raw.Set(chunk, LcfIO.ArrayBytes(table));
-            else if (_singles.TryGetValue(chunk, out var single)) Raw.Set(chunk, LcfIO.StructBytes(single));
+            var (table, single) = (Tables.GetValueOrDefault(chunk), _singles.GetValueOrDefault(chunk));
+            if (table is not { Count: > 0 } && single is not { Count: > 0 } && _fromFile.GetValueOrDefault(chunk) is { Bytes: null }) Raw.Drop(chunk);
+            else if (table != null) Raw.Set(chunk, LcfIO.ArrayBytes(table));
+            else if (single != null) Raw.Set(chunk, LcfIO.StructBytes(single));
         }
         _changed.Clear();
     }

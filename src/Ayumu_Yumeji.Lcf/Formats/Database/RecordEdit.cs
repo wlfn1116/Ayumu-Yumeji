@@ -4,6 +4,7 @@ public sealed class RecordEdit(DbSection section, (int Id, ChunkList? Before, Ch
 {
     public DbSection Section => section;
     public int[] Ids => [.. records.Select(r => r.Id)];
+    internal IEnumerable<(int Id, ChunkList? State)> Made => records.Select(r => (r.Id, r.After));
 
     public static RecordEdit? Between(DbSection section, ReadOnlyMemory<byte>? before, ReadOnlyMemory<byte>? after)
     {

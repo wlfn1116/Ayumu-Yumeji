@@ -8,25 +8,12 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed partial class EffectsTab
 {
     private const int Characters = 8;
-    private const string Tenths = "x0.1 sec", InPreview = "Plays it in the preview.";
-
-    private static readonly Weather NoChange = Weather.StrongRain with { Type = -1 };
-    private static readonly int[] Weathers = [NoChange.Type, .. Weather.Types(is2003: false)], Weathers2003 = [NoChange.Type, .. Weather.Types(is2003: true)];
+    private const string Tenths = "x0.1 sec", InPreview = "Plays it in the preview.", OwnEvents = "The game's own events do this, so it can't be changed here.";
 
     private bool _withMapsUnder = true;
-    private ((EffectSystem?, (int, int)) Of, string Part, Sound Sound) _typed = (default, "", Sound.None);
     private (int Version, List<int> Ids) _maps = (-1, []);
 
     private string Doing => $"what {work.Game!.Database.ItemName(_picked.Item)} does";
-
-    private bool SoundRow(string label, string key, Sound held, out Sound sound)
-    {
-        FormLabel(label, _label);
-        sound = held.Plays ? held : (_typed.Of, _typed.Part) == (_detailsOf, key) ? _typed.Sound : Sound.None;
-        if (!_form.Sound(key, ref sound, Inner)) return false;
-        _typed = (_detailsOf, key, sound);
-        return true;
-    }
 
     private bool AbilityRow(bool takes, ref int ability)
     {
@@ -35,25 +22,7 @@ internal sealed partial class EffectsTab
         ImGui.SetNextItemWidth(Fill);
         bool picked = Dropdown("##ability", ref ability, Abilities);
         ImGui.EndDisabled();
-        if (!takes && ability > 0) Tip("The game's own events do this, so it can't be changed here.", disabled: true);
-        return picked;
-    }
-
-    private static string WeatherName(int type) => type == NoChange.Type ? Unchanged : Words.Named(CommandText.Weathers, type);
-
-    private static bool WeatherField(bool is2003, ref Weather weather, float width, int first)
-    {
-        int[] types = is2003 ? Weathers2003 : Weathers;
-        var (type, power) = weather;
-        float powers = ComboWidth(CommandText.WeatherPowers);
-        ImGui.SetNextItemWidth(width - powers - InnerGap);
-        bool picked = Dropdown("##weather", ref type, types.AsSpan(Array.IndexOf(types, first)), WeatherName);
-        ImGui.SameLine(0, InnerGap);
-        ImGui.BeginDisabled(type <= Weather.None.Type);
-        ImGui.SetNextItemWidth(powers);
-        picked |= Dropdown("##power", ref power, CommandText.WeatherPowers);
-        ImGui.EndDisabled();
-        weather = new Weather(type, power);
+        if (!takes && ability > 0) Tip(OwnEvents, disabled: true);
         return picked;
     }
 
@@ -61,7 +30,7 @@ internal sealed partial class EffectsTab
     {
         ImGui.PushID(key);
         ImGui.BeginDisabled(part == null || work.ReadOnly);
-        if (SoundRow("Sound", key, part?.Sound ?? Sound.None, out var sound) && part != null) part.Sound = sound;
+        SoundRows(key, part);
         FormLabel("Animation", _label);
         int animation = part?.Animation ?? 0, runs = part?.Runs ?? 0;
         ImGui.SetNextItemWidth(Inner - ImGui.GetFrameHeight() - InnerGap);
@@ -184,11 +153,7 @@ internal sealed partial class EffectsTab
     {
         int ability = (int)details.Ability;
         if (AbilityRow(details.TakesAbility, ref ability)) Change(Doing, records => details.SetAbility(records, (Ability)ability));
-        var weather = details.Weather ?? NoChange;
-        ImGui.BeginDisabled(details.Equipping == null || work.ReadOnly);
-        FormLabel("Weather", _label);
-        if (WeatherField(game.Runtime.Commands2003, ref weather, Inner, NoChange.Type)) details.Weather = weather.Type < 0 ? null : weather;
-        ImGui.EndDisabled();
+        DrawWeather(game, details);
         DrawAttack(game.Database, details);
         BeginOwn("Repeat every", details, details.Passive, details.AddPassive);
         int every = details.Passive?.Every ?? 0;

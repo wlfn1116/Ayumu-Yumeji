@@ -34,11 +34,8 @@ public sealed partial class EffectPart
         bool Looks(EventCommand[] step) => Test.Of(step[0])?.OnSwitch is > 0 and var shown && _system.Abilities.Of(shown) != Ability.None &&
                                            Array.TrueForAll(step, c => c.Code is Cmd.Branch or Cmd.HeroSprite or Cmd.Else or Cmd.End or Cmd.EndBranch);
         var kept = new List<EventCommand>();
-        for (int i = part.From, next; i < part.To; i = next)
-        {
-            next = CommandEdit.End(_list, i);
-            if (_system.Abilities.Of(_list[i]) == Ability.None && !(next < part.To && Ends(i)) && !Looks(_list[i..next])) kept.AddRange(_list[i..next]);
-        }
+        foreach (var (from, next, _) in part.Steps(_list))
+            if (_system.Abilities.Of(_list[from]) == Ability.None && !(next < part.To && Ends(from)) && !Looks(_list[from..next])) kept.AddRange(_list[from..next]);
         _db.SetCommands(CommonEvent, [.. _list[..part.From], .. first.Lines.Select(c => c.Moved(part.Depth)), .. kept, .. last.Lines.Select(c => c.Moved(part.Depth)), .. _list[part.To..]]);
     }
 

@@ -31,8 +31,6 @@ internal sealed partial class DatabaseTab
         EndPage();
     }
 
-    private static float RowHeight => ImGui.GetFrameHeight() + ImGui.GetStyle().CellPadding.Y * 2f;
-
     private static void SkipTo(float at)
     {
         ImGui.SameLine(0, 0);

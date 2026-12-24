@@ -9,6 +9,7 @@ public sealed partial class EffectPart
     private readonly EventCommand[] _list;
     private readonly CommandPart? _part;
     private readonly EffectPart? _reversed;
+    private readonly SoundPick? _pick;
     private readonly (int CommonEvent, int Line, EventCommand Command)[] _played = [];
 
     internal EffectPart(EffectSystem system, int commonEvent, Func<EventCommand[], CommandPart?> find, CommandRun run, int before, EffectPart? reversed = null)
@@ -18,6 +19,7 @@ public sealed partial class EffectPart
         if (_part is not { } part) return;
         run.Play(commonEvent, _list, part);
         _played = [.. run.Played.Skip(before)];
+        _pick = SoundPick.In(_list, part, inside => Array.Exists(_played, line => line.CommonEvent == CommonEvent && line.Line >= inside.From && line.Line < inside.To), _db.Encoding);
     }
 
     public int CommonEvent { get; }
@@ -42,6 +44,8 @@ public sealed partial class EffectPart
         _ => Slot.None,
     };
 
+    private Slot SlotAt(CommandPart step) => _pick?.Steps.Contains(step) == true ? Slot.Sound : SlotOf(_list[step.From]);
+
     private int Line(Slot slot)
     {
         foreach (var (commonEvent, line, command) in _played)
@@ -51,28 +55,22 @@ public sealed partial class EffectPart
 
     private EventCommand? Held(Slot slot) => Line(slot) is >= 0 and var line ? _list[line] : null;
 
+    private CommandPart[] Steps(Slot slot) =>
+        slot == Slot.Sound && _pick != null ? _pick.Steps : Line(slot) is >= 0 and var line ? [new(line, line + 1, _list[line].Indent)] : [];
+
     private void Put(Slot slot, Func<EffectPart, bool> wanted, Action<CommandWriter> write)
     {
         _reversed?.Put(slot, wanted, write);
-        int line = Line(slot), from = line, upTo = line + 1;
-        if (_part is not { } part || !wanted(this) && line < 0) return;
+        var old = Steps(slot);
+        if (_part is not { } part || !wanted(this) && old.Length == 0) return;
         var to = new CommandWriter(_db);
         if (wanted(this)) write(to);
-        if (line < 0)
-        {
-            from = part.From;
-            for (int i = part.From; i < Ending(part) && _list[i].Code != Cmd.Teleport; i = CommandEdit.End(_list, i))
-                if (SlotOf(_list[i]) is > Slot.None and var other && other < slot) from = CommandEdit.End(_list, i);
-            upTo = from;
-        }
-        int depth = line < 0 ? part.Depth : _list[line].Indent;
-        _db.SetCommands(CommonEvent, [.. _list[..from], .. to.Lines.Select(c => c.Moved(depth)), .. _list[upTo..]]);
-    }
-
-    public Sound Sound
-    {
-        get => Held(Slot.Sound) is { } c ? Sound.Of(c, _db.Encoding) : Sound.None;
-        set => Put(Slot.Sound, _ => value.Plays, to => to.Play(value));
+        var (at, depth) = old.Length > 0 ? (old[0].From, old[0].Depth) : (part.From, part.Depth);
+        if (old.Length == 0)
+            foreach (var step in part.Steps(_list).TakeWhile(step => step.From < Ending(part) && _list[step.From].Code != Cmd.Teleport))
+                if (SlotAt(step) is > Slot.None and var other && other < slot) at = step.To;
+        bool Stays(int line) => !Array.Exists(old, step => line >= step.From && line < step.To);
+        _db.SetCommands(CommonEvent, [.. _list[..at], .. to.Lines.Select(c => c.Moved(depth)), .. _list.Index().Skip(at).Where(line => Stays(line.Index)).Select(line => line.Item)]);
     }
 
     public int Animation
@@ -105,7 +103,7 @@ public sealed partial class EffectPart
 
     public Weather? Weather
     {
-        get => Held(Slot.Weather) is { } c ? new Weather(c.Arg(0), c.Arg(1)) : null;
+        get => Held(Slot.Weather) is { } c ? Lcf.Weather.Of(c) : null;
         set => Put(Slot.Weather, _ => value != null, to => to.SetWeather(value.GetValueOrDefault()));
     }
 

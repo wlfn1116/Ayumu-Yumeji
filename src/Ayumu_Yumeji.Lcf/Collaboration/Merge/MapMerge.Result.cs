@@ -54,7 +54,7 @@ public sealed partial class MapMerge
         if (Takes(MapEventChange.Place)) (ev.X, ev.Y) = (there.X, there.Y);
         if (Takes(MapEventChange.Name)) ev.Name = there.Name;
         if (Takes(MapEventChange.Rest)) ev.TakeRest(there);
-        var pages = change.Pages.Result(at => ev.Pages[at], Theirs, Mixed).ToList();
+        var pages = change.Pages.Result(at => ev.Pages[at], Theirs, (slot, page, theirs) => slot.Mixed(page, theirs)).ToList();
         ev.Pages.Clear();
         ev.Pages.AddRange(pages.Count > 0 ? pages : [new EventPage()]);
         map.Touch(ev);
@@ -63,14 +63,6 @@ public sealed partial class MapMerge
         {
             var page = there.Pages[at].Clone();
             Follow(page, numbers);
-            return page;
-        }
-
-        static EventPage Mixed(PageSlot slot, EventPage page, EventPage theirs)
-        {
-            foreach (var (fact, part) in slot.Facts)
-                if (part.Pick == MergePick.Delta) PageFacts.Copy(theirs, page, Enum.Parse<PageFact>(fact));
-            page.Commands = slot.Commands!.Result(EventCommand.Ended(page.Commands), EventCommand.Ended(theirs.Commands));
             return page;
         }
     }

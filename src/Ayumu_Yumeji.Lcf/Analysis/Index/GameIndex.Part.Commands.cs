@@ -33,6 +33,7 @@ public sealed partial class GameIndex
                 }
                 else if (root && c.Code == Cmd.CallEvent) Call(c, at, 1);
                 if (c.Code == Cmd.BreakLoop && CommandRules.BreakExit(commands, line) is var exit && exit.Misses(false)) LoopBreaks.Add(new LoopBreak(at, exit));
+                if (c.Code == Cmd.Weather) Weathers.Add(new WeatherUse(at, Weather.Of(c), Need.SetBeside(commands, line)));
                 Track(c, at);
             }
         }

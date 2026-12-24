@@ -187,7 +187,7 @@ internal sealed partial class CommandListView
         ImGui.BeginDisabled(refused || _locked);
         bool ok = Theme.PrimaryButton("OK", DialogButton);
         ImGui.EndDisabled();
-        if (!refused && !_locked && (ok || enter || taken)) TakeEdit(def, game);
+        if (!refused && !_locked && (ok || enter || taken)) TakeEdit(def, game, work);
         ImGui.SameLine();
         if (CancelButton()) _takeKeys = true;
         _graphics.Draw(game, work);
@@ -249,11 +249,13 @@ internal sealed partial class CommandListView
         return unread || problems.Exists(p => p.Error);
     }
 
-    private void TakeEdit(CommandDef? def, Game game)
+    private void TakeEdit(CommandDef? def, Game game, Workspace work)
     {
         var (text, args) = Edited(def);
         var replaced = CommandEdit.Replace(_editList, _editHead, _editCode, text, args, game.Encoding, _editCode == Cmd.ShowChoice ? Options() : null);
-        _picked = _editAdded ? Math.Min(CommandEdit.End(replaced, _editHead), replaced.Length - 1) : _editHead;
+        var (head, last) = (_editHead, _editHead);
+        if (_editCode == Cmd.Weather) (replaced, head, last) = GameWeather.Kept(work.EffectSystem, replaced, head);
+        _picked = _editAdded ? Math.Min(CommandEdit.End(replaced, last), replaced.Length - 1) : head;
         _takeKeys = true;
         Changed?.Invoke(replaced);
         ImGui.CloseCurrentPopup();

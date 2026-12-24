@@ -30,12 +30,12 @@ public sealed class EffectGiver
         return null;
     }
 
-    public List<EventChange> Make(EffectSystem effects, NewRecords records)
+    public void Make(EffectSystem effects, NewRecords records)
     {
         var db = records.Database;
         int[] items = effects.Of(Item)?.Items ?? [Item];
         int found = EffectCounter.FoundSwitch(records, items[0]);
-        var change = new MapChange(_map);
+        var change = records.On(_map.Id)!;
         var ev = change.Add(_x, _y, $"Gives {db.ItemName(Item)}");
         var to = new CommandWriter(db);
         to.Play(Sound);
@@ -53,7 +53,6 @@ public sealed class EffectGiver
             (given.Condition, given.Commands) = (PageCondition.None.With(taken), EventCommand.Ended([]));
             change.Insert(ev, ev.Pages[^1], given);
         }
-        return change.Done();
     }
 
     private static bool GivenElsewhere(NewRecords records, int[] items, int found)

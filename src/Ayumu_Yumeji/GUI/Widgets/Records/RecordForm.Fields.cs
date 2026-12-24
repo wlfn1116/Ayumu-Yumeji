@@ -208,27 +208,31 @@ internal sealed partial class RecordForm
 
     private bool Sound(string key, string folder, ChunkList sound, float width)
     {
+        bool changed = false;
+        ImGui.SetNextItemWidth(width - ImGui.GetFrameHeight() - InnerGap);
+        ImGui.BeginDisabled(Locked);
+        if (FittedCombo(Id("##", key), Text(sound, LcfSchema.Struct(folder).Field("name")!), ImGuiComboFlags.HeightLargest))
+        {
+            changed = SoundList(key, folder, sound);
+            ImGui.EndCombo();
+        }
+        ImGui.EndDisabled();
+        ImGui.SameLine(0, InnerGap);
+        SoundButton.Draw(work, Id("##play_", key), folder, Lcf.Sound.Of(sound, Db), _game!);
+        return changed;
+    }
+
+    private bool SoundList(string key, string folder, ChunkList sound)
+    {
         var parts = LcfSchema.Struct(folder);
         var file = parts.Field("name")!;
         string name = Text(sound, file);
-        var style = ImGui.GetStyle();
-        float play = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X;
-        ImGui.SetNextItemWidth(width - play);
-        ImGui.BeginDisabled(Locked);
-        bool opened = FittedCombo(Id("##", key), name, ImGuiComboFlags.HeightLargest);
-        if (!opened)
-        {
-            ImGui.EndDisabled();
-            ImGui.SameLine(0, style.ItemInnerSpacing.X);
-            SoundButton.Draw(work, Id("##play_", key), folder, Lcf.Sound.Of(sound, Db), _game!);
-            return false;
-        }
         bool changed = false;
         ImGui.PushID(key);
         foreach (var part in parts.Fields)
         {
             if (part.Kind != FieldKind.Number) continue;
-            InlineLabel(Gray, part.Label, style.ItemInnerSpacing.X);
+            InlineLabel(Gray, part.Label, InnerGap);
             int value = LcfValue.Int(sound, part, Is2003);
             ImGui.SetNextItemWidth(ShortNumberWidth);
             if (ImGui.InputInt(Id("##", part.Key), ref value, 0, 0))
@@ -246,8 +250,6 @@ internal sealed partial class RecordForm
             changed = true;
         }
         ImGui.PopID();
-        ImGui.EndCombo();
-        ImGui.EndDisabled();
         return changed;
     }
 

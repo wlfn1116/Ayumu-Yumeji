@@ -3,7 +3,7 @@ namespace Ayumu_Yumeji.Lcf;
 public readonly record struct Test(int Kind, int Id, int A = 0, int B = 0, int C = 0)
 {
     private const int OfSwitch = 0, OfVariable = 1, OfItem = 4, OfFacing = 6, OfActionKey = 8;
-    private const int Equal = 0, OrMore = 1, OrLess = 2, More = 3, Less = 4;
+    private const int Equal = 0, OrMore = 1, OrLess = 2, More = 3, Less = 4, NotEqual = 5;
 
     public static Test On(int id) => new(OfSwitch, id);
 
@@ -18,6 +18,8 @@ public readonly record struct Test(int Kind, int Id, int A = 0, int B = 0, int C
     public static Test Above(int variable, Operand value) => new(OfVariable, variable, value.Kind, value.X, More);
 
     public static Test Below(int variable, int value) => new(OfVariable, variable, 0, value, Less);
+
+    public static Test Differs(int variable, int other) => new(OfVariable, variable, 1, other, NotEqual);
 
     public static Test Has(int item) => new(OfItem, item);
 
@@ -36,7 +38,17 @@ public readonly record struct Test(int Kind, int Id, int A = 0, int B = 0, int C
 
     public (int Variable, int Value)? Least => Kind == OfVariable && A == 0 && C == OrMore ? (Id, B) : null;
 
+    public (int Variable, int Value)? Most => Kind == OfVariable && A == 0 && C == OrLess ? (Id, B) : null;
+
+    public int Variable => Kind == OfVariable ? Id : 0;
+
+    internal int Under => Kind == OfVariable && A == 0 && C == Less ? B : 0;
+
+    public int DiffersFrom => Kind == OfVariable && A == 1 && C == NotEqual ? B : 0;
+
     public int Item => Kind == OfItem && A == 0 ? Id : 0;
+
+    public int Turned => Kind == OfFacing ? Id : 0;
 
     public int[] Args(bool otherwise) => [Kind, Id, A, B, C, otherwise ? 1 : 0];
 }

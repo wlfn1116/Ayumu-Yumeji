@@ -48,7 +48,14 @@ public sealed partial class EffectDetails
         CommonEvents = [.. own.Concat(EffectSystem.Calls(list)).Distinct()];
     }
 
-    private static CommandPart? Pressed(EventCommand[] list) => KeyAt(list) is var (_, branch) ? CommandPart.Of(list, branch).Then : null;
+    private static CommandPart? Pressed(EventCommand[] list)
+    {
+        if (KeyAt(list) is not var (_, branch)) return null;
+        var part = CommandPart.Of(list, branch).Then;
+        while (part.Steps(list).ToArray() is [var only] && Test.Of(list[only.From]) is { } allows && (allows.OnSwitch > 0 || allows.OffSwitch > 0) && CommandPart.Of(list, only.From) is (var then, null))
+            part = then;
+        return part;
+    }
 
     private bool Drops(int commonEvent) =>
         _db.Commands(commonEvent) is var list && Pressed(list) is { } part && _system.Does(part.In(list).ToArray(), c => EffectParts.Switches(c, Equipped, on: false));

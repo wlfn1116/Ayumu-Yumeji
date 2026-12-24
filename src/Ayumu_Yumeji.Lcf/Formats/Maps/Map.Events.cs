@@ -4,6 +4,14 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class Map
 {
+    internal Map Copy()
+    {
+        var copy = (Map)MemberwiseClone();
+        (copy._lcf, copy._lower, copy._upper, copy.Events) = (_lcf.Copy(), (ushort[]?)_lower?.Clone(), (ushort[]?)_upper?.Clone(), []);
+        foreach (var (id, ev) in Events) copy.Events[id] = ev.Clone();
+        return copy;
+    }
+
     public void MoveEvent(MapEvent ev, int x, int y)
     {
         if (ev.X == x && ev.Y == y) return;
@@ -84,6 +92,13 @@ public sealed partial class Map
     public void RemovePage(MapEvent ev, EventPage page)
     {
         if (ev.Pages.Count <= 1 || !ev.Pages.Remove(page)) return;
+        Renumber(ev);
+    }
+
+    internal void SetPages(MapEvent ev, EventPage[] pages)
+    {
+        ev.Pages.Clear();
+        ev.Pages.AddRange(pages);
         Renumber(ev);
     }
 

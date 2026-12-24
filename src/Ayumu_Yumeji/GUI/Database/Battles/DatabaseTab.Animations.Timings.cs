@@ -52,7 +52,7 @@ internal sealed partial class DatabaseTab
     private bool DrawAnimationTimingList()
     {
         bool deleteRow = false;
-        float under = ImGui.GetFrameHeightWithSpacing() + RowHeight * 6f + ImGui.GetStyle().ItemSpacing.Y;
+        float under = ImGui.GetFrameHeightWithSpacing() + GridRow * 6f + ImGui.GetStyle().ItemSpacing.Y;
         if (!ImGui.BeginTable("##timings", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY,
                               new Vector2(0f, MathF.Max(Em(4f), ImGui.GetContentRegionAvail().Y - under)))) return false;
         ImGui.TableSetupScrollFreeze(0, 1);

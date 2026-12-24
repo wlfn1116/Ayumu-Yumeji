@@ -2,13 +2,13 @@ namespace Ayumu_Yumeji.Lcf;
 
 public enum EffectKind { Look, Faster, Slower, Weather, Kills, Fits, Calls, Scares, Stops, Hides, Sounds, Returns }
 
-public sealed record NewEffect(string Name, string Graphic, int Place, EffectKind Kind, Sound Sound, Weather Weather, (int Map, int X, int Y) To)
+public sealed record NewEffect(string Name, string Graphic, int Place, EffectKind Kind, SoundSet Sounds, EffectWeather Weather, (int Map, int X, int Y) To)
 {
-    public static readonly NewEffect Empty = new("", "", 0, EffectKind.Look, Sound.None, Weather.StrongRain, default);
+    public static NewEffect Empty(EffectSystem system) => new("", "", 0, EffectKind.Look, SoundSet.None, system.UsualWeather, default);
 
-    public bool Sounds => Kind == EffectKind.Kills || HasAction;
+    public bool HasSound => Kind == EffectKind.Kills || HasAction;
 
-    internal bool HasAction => Kind >= EffectKind.Calls;
+    public bool HasAction => Kind >= EffectKind.Calls;
 
     public string? Problem =>
         Name.Length == 0 || Graphic.Length == 0 ? "Needs a name and a graphic."
@@ -34,13 +34,13 @@ public sealed partial class EffectSystem
         var ability = AbilityOf(wanted.Kind);
         int faster = wanted.Kind switch { EffectKind.Faster => 1, EffectKind.Slower => -2, _ => 0 };
         if (faster != 0) Change(details => details.Speed = Math.Clamp(NormalSpeed + faster, WalkingSpeed.Slowest, WalkingSpeed.Fastest));
-        if (wanted.Kind == EffectKind.Weather) Change(details => details.Weather = wanted.Weather);
+        if (wanted.Kind == EffectKind.Weather) Change(details => details.SetWeather(records, wanted.Weather));
         if (wanted.Kind is EffectKind.Kills or EffectKind.Fits) Change(details => details.SetAbility(records, ability));
-        if (wanted.Kind == EffectKind.Kills) Change(details => details.SetAttack(records, details.Attack with { Sound = wanted.Sound }));
+        if (wanted.Kind == EffectKind.Kills) Change(details => details.SetAttack(records, details.Attack with { Sound = wanted.Sounds.Sounds[0].Sound }));
         if (!wanted.HasAction) return item;
         Change(details => details.AddAction(records));
         Change(details => details.SetAction(records, ability, Abilities.UsualTime(ability)));
-        Change(details => details.Action!.Sound = wanted.Sound);
+        Change(details => details.Action!.SetSounds(wanted.Sounds, records));
         if (wanted.Kind == EffectKind.Returns) Change(details => details.Action!.Teleport = wanted.To);
         return item;
 

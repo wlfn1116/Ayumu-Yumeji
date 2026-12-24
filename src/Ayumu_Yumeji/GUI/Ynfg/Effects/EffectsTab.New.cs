@@ -19,17 +19,17 @@ internal sealed partial class EffectsTab
 
     private readonly GraphicPicker _newGraphics = new();
     private readonly PlacePicker _newPlaces = new();
-    private NewEffect _new = NewEffect.Empty;
+    private NewEffect? _new;
     private bool _openNew;
 
-    private void AskNew() => (_new, _openNew) = (NewEffect.Empty, true);
+    private void AskNew() => (_new, _openNew) = (NewEffect.Empty(work.EffectSystem), true);
 
     private void DrawNew(Game game)
     {
         OpenAsked(NewTitle, ref _openNew);
-        if (!BeginDialog(NewTitle)) return;
-        float label = LabelWidth("Graphic", "Weather"), field = Em(NewField);
-        var (name, graphic, at, kind, sound, weather, to) = _new;
+        if (_new == null || !BeginDialog(NewTitle)) return;
+        float label = LabelWidth(WhenUnequipped), field = Em(NewField);
+        var (name, graphic, at, kind, sounds, weather, to) = _new;
         FormLabel("Name", label);
         ImGui.SetNextItemWidth(field);
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
@@ -41,20 +41,22 @@ internal sealed partial class EffectsTab
         ImGui.SetNextItemWidth(field);
         int ability = (int)kind;
         Dropdown("##ability", ref ability, Kinds);
-        ImGui.BeginDisabled(!_new.Sounds);
-        FormLabel("Sound", label);
-        _form.Sound("new_sound", ref sound, field);
+        ImGui.BeginDisabled(!_new.HasSound);
+        SoundRows("new_sound", ref sounds, label, field, several: _new.HasAction);
         ImGui.EndDisabled();
         ImGui.BeginDisabled(kind != EffectKind.Weather);
         FormLabel("Weather", label);
-        WeatherField(game.Runtime.Commands2003, ref weather, field, Weather.StrongRain.Type);
+        var falls = weather.Weather;
+        WeatherField(game.Runtime.Commands2003, ref falls, field, Weather.StrongRain.Type);
+        weather = weather with { Weather = falls };
+        EndRows(ref weather, picksUnequipped: true, picksSwitched: work.EffectSystem.UsualWeather.Switched == WeatherEnd.GoesOn, label, field);
         ImGui.EndDisabled();
         ImGui.BeginDisabled(kind != EffectKind.Returns);
         FormLabel("Place", label);
         _newPlaces.Field(game, work, PlaceAsked, PlaceTitle, ref to, field);
         _newPlaces.Draw(game, work);
         ImGui.EndDisabled();
-        _new = new NewEffect(name, graphic, at, (EffectKind)ability, sound, weather, to);
+        _new = new NewEffect(name, graphic, at, (EffectKind)ability, sounds, weather, to);
         var made = _new with { Name = name.Trim() };
         if (DialogButtons(problem: work.FullIndex == null ? work.MapsUnread : made.Problem)) Change(made.Name, records => _picked = (work.EffectSystem.Make(records, made), 0));
         ImGui.EndPopup();
@@ -65,7 +67,8 @@ internal sealed partial class EffectsTab
         if (work.ReadOnly || work.FullIndex is not { } index) return;
         var records = work.NewRecords(index);
         change(records);
-        work.WarnOutside(records, what);
+        if (records.Changes is { Count: > 0 } changes) work.RecordOnMaps(what, changes);
+        work.WarnOutside(records.Outside, what);
         work.GameChanged();
     }
 }

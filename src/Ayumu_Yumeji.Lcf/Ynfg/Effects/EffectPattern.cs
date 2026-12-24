@@ -8,11 +8,12 @@ internal sealed class EffectPattern
 
     private readonly Database _db;
     private readonly int _normalSpeed;
+    private readonly GameWeather? _weather;
     private readonly EventCommand[] _before = [], _on = [], _off = [], _after = [];
 
-    public EffectPattern(Database db, List<KnownEffect> known, int normalSpeed)
+    public EffectPattern(Database db, List<KnownEffect> known, int normalSpeed, GameWeather? weather)
     {
-        (_db, _normalSpeed) = (db, normalSpeed);
+        (_db, _normalSpeed, _weather) = (db, normalSpeed, weather);
         if (known.Count < FewestToCompare) return;
         _before = Common(known, effect => effect.Before);
         _on = Common(known, effect => effect.Parts.Equipping, looks: true);
@@ -48,17 +49,16 @@ internal sealed class EffectPattern
     {
         var numbers = Numbers(new() { [known.Effect.Switch] = Starts, [known.Parts.Equipped.OnSwitch] = Equipped }, known.Effect.Items.ToDictionary(id => id, _ => Item));
         var steps = new List<Step>();
-        for (int i = part.From, next; i < part.To; i = next)
+        foreach (var (from, to, _) in part.Steps(known.List))
         {
-            next = CommandEdit.End(known.List, i);
-            EventCommand[] step = [.. known.List[i..next].Select(c => c.Code == Cmd.Switch && c.Arg(0) != 0 ? c : numbers.Command(c)).Select(c => (looks ? Drawn(c, ("", 0), ("", 0)) : c).Moved(-part.Depth))];
+            EventCommand[] step = [.. known.List[from..to].Select(c => c.Code == Cmd.Switch && c.Arg(0) != 0 ? c : numbers.Command(c)).Select(c => (looks ? Drawn(c, ("", 0), ("", 0)) : c).Moved(-part.Depth))];
             if (!Own(step)) steps.Add(new(Encoding.Latin1.GetString(EventCommand.WriteList(step)), step));
         }
         return steps;
     }
 
     private bool Own(EventCommand[] step) =>
-        step is [{ Code: Cmd.Weather }] || step is [{ Code: Cmd.Switch } turn] && turn.Arg(1) == Starts || WalkingSpeed.After(step) is > 0 and var speed && speed != _normalSpeed || EffectDetails.StartsWithMaps(step, Equipped);
+        step is [{ Code: Cmd.Weather }] || _weather is { Area: > 0 } weather && weather.Notes(step) || step is [{ Code: Cmd.Switch } turn] && turn.Arg(1) == Starts || WalkingSpeed.After(step) is > 0 and var speed && speed != _normalSpeed || EffectDetails.StartsWithMaps(step, Equipped);
 
     private sealed record Step(string Key, EventCommand[] Commands);
 }

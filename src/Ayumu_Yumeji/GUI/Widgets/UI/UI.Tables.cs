@@ -13,6 +13,10 @@ internal static partial class UI
     public const ImGuiTableFlags Grid = ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.BordersInnerV |
                                         ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
 
+    public static float GridRow => ImGui.GetFrameHeight() + ImGui.GetStyle().CellPadding.Y * 2f;
+
+    public static float GridTall(int rows) => ImGui.GetTextLineHeight() + ImGui.GetStyle().CellPadding.Y * 2f + rows * GridRow + 2f;
+
     // ImGui draws the column lines half a pixel past the table's bottom, and for scrolling tables in a separate window on top,
     // so the outline is drawn here after the table, one pixel taller.
     public static void EndGrid()

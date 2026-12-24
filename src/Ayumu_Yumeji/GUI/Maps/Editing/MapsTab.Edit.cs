@@ -93,18 +93,16 @@ internal sealed partial class MapsTab
     private bool Keeps(Doc doc) =>
         doc.Undo.Exists(e => e is LinkedEdit) || doc.Redo.Exists(e => e is LinkedEdit) || (_tabs.Holds(doc.Map.Id) && (doc.Undo.Count > 0 || doc.Redo.Count > 0));
 
-    private void Record(string name, IReadOnlyList<EventChange> changes, IReadOnlyDictionary<int, Doc>? docs = null,
-                        IReadOnlyList<RecordEdit>? records = null, bool merge = false)
+    public void Record(string name, IReadOnlyList<EventChange> changes, IReadOnlyList<RecordEdit>? records = null, bool merge = false)
     {
         var parts = new List<(Doc Doc, List<EventEdit> Edits)>();
         foreach (var change in changes)
         {
-            var doc = _doc is { } open && ReferenceEquals(open.Map, change.Map) ? open : docs?.GetValueOrDefault(change.Map.Id);
-            if (doc == null || !ReferenceEquals(doc.Map, change.Map)) continue;
             var edit = new EventEdit(change.Id, change.Before, change.After) { Open = merge };
-            if (parts.FindIndex(p => ReferenceEquals(p.Doc, doc)) is >= 0 and int at) parts[at].Edits.Add(edit);
-            else parts.Add((doc, [edit]));
+            if (parts.FindIndex(part => ReferenceEquals(part.Doc.Map, change.Map)) is >= 0 and int at) parts[at].Edits.Add(edit);
+            else parts.Add((DocOf(change.Map) ?? new Doc(change.Map), [edit]));
         }
+        if (Map is { } shown && parts.Exists(part => ReferenceEquals(part.Doc.Map, shown))) EventsChanged(shown);
         static IEdit One(List<EventEdit> edits) => edits.Count == 1 ? edits[0] : new GroupEdit(edits);
         if (parts.Count == 1 && records is not { Count: > 0 })
         {

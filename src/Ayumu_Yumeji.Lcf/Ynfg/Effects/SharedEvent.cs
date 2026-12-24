@@ -1,6 +1,6 @@
 namespace Ayumu_Yumeji.Lcf;
 
-internal sealed record SharedEvent(string Name, string Purpose)
+internal sealed record SharedEvent(string Name, string Purpose, int Trigger = EventPage.CallOnly)
 {
     public static readonly SharedEvent
         Unequip = new("Unequip effects", "Unequips every effect. New ones are added here."),
@@ -21,11 +21,13 @@ internal sealed record SharedEvent(string Name, string Purpose)
 
     public int In(Database db) => Named(db).FirstOrDefault()?.Id ?? 0;
 
-    public int Of(NewRecords records)
+    public int Of(NewRecords records) => In(records.Database) is > 0 and var known ? known : Make(records);
+
+    public int Make(NewRecords records, params EventCommand[] lines)
     {
-        if (In(records.Database) is > 0 and var known) return known;
         var to = new CommandWriter(records.Database);
         to.Note(Purpose);
-        return records.CommonEvent(Name, EventPage.CallOnly, 0, to.Commands);
+        to.Add(lines);
+        return records.CommonEvent(Name, Trigger, 0, to.Commands);
     }
 }

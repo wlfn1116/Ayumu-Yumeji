@@ -10,6 +10,8 @@ public sealed record Sound(string Name, int Volume = 100, int Tempo = 100, int B
 
     public bool Plays => !ResourceUses.IsNone(Name);
 
+    internal Sound Turned() => this with { Name = $"{Name}+" };
+
     public static Sound Of(EventCommand command, Encoding encoding) => Of(command.Code, command.Args, command.Text(encoding));
 
     public static Sound Of(int code, IReadOnlyList<int> args, string name)

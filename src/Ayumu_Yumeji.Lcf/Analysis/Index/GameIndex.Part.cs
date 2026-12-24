@@ -13,6 +13,7 @@ public sealed partial class GameIndex
         public readonly List<MapLink> Links = [];
         public readonly List<CommandPlace> VariableLinks = [];
         public readonly List<LoopBreak> LoopBreaks = [];
+        public readonly List<WeatherUse> Weathers = [];
         public readonly List<VariableTeleport> VariableTeleports = [];
         public readonly List<CalledTeleport> Called = [];
         public readonly GuardTable Guards = new();
@@ -36,6 +37,7 @@ public sealed partial class GameIndex
             InOrder(Links, link => link.At);
             InOrder(VariableLinks, at => at);
             InOrder(LoopBreaks, loop => loop.At);
+            InOrder(Weathers, weather => weather.At);
             _text = texts.Take();
         }
 

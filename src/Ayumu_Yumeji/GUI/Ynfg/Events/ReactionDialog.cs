@@ -6,7 +6,7 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed class ReactionDialog(Workspace workspace, Map map, MapEvent ev, EventPage page, int effect) : EventDialog(workspace, "Make the event react")
+internal sealed class ReactionDialog(Workspace workspace, Map map, MapEvent ev, EventPage page, int effect) : EventDialog(workspace, map)
 {
     private const uint GraphicField = 1;
     private static readonly string[] Kinds =
@@ -19,12 +19,14 @@ internal sealed class ReactionDialog(Workspace workspace, Map map, MapEvent ev, 
     private readonly NeedField _when = new(workspace, needed: true, effect);
     private readonly GraphicPicker _graphics = new();
 
-    public override string Making => $"EV{ev.Id:0000}'s reaction on map {map.Id:0000}";
+    public override string Title => "Make the event react";
 
-    public override List<EventChange> Make(NewRecords records)
+    public override string Making => $"EV{ev.Id:0000}'s reaction on map {_map.Id:0000}";
+
+    protected override void Make(NewRecords draft)
     {
-        _reaction.When = _when.Of(records)!.Value;
-        return _reaction.Make(records.Database);
+        _reaction.When = _when.Of(draft)!.Value;
+        _reaction.Make(draft);
     }
 
     protected override string? Fields(Game game)
@@ -34,15 +36,15 @@ internal sealed class ReactionDialog(Workspace workspace, Map map, MapEvent ev, 
         FormLabel("While", _label);
         _when.Draw("##when", Field);
         Row("Reaction");
-        int kind = (int)_reaction.Kind;
-        if (Dropdown("##kind", ref kind, Kinds)) _reaction.Kind = (ReactionKind)kind;
+        Dropdown("##kind", ref _reaction.Kind, Kinds);
         ImGui.BeginDisabled(_reaction.Kind != ReactionKind.ChangeLook);
         FormLabel("Graphic", _label);
         _graphics.Field(game, work, GraphicField, "Graphic", GraphicKind.Character, ref _reaction.Graphic, ref _reaction.Place);
         ImGui.EndDisabled();
         _graphics.Draw(game, work);
         ImGui.BeginDisabled(_reaction.Kind != ReactionKind.RunEvent);
-        CommonEventRow("Common event", "##runs", ref _reaction.Runs);
+        Row("Common event");
+        CommonEvent("##runs", ref _reaction.Runs);
         ImGui.EndDisabled();
         ImGui.BeginDisabled(_reaction.Kind != ReactionKind.OnlyWork);
         FormLabel("", _label);

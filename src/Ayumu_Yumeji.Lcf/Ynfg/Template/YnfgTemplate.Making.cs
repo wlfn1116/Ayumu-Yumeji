@@ -72,8 +72,8 @@ public sealed partial class YnfgTemplate
                 Put(db, bedroom, Middle, BedY, "Bed", EventPage.ActionButton, to => GoToSleep(to, records, sleep));
             }
             var door = PutDoor(db, bedroom, AtTop, "Door", to => to.ShakeHead());
-            if (EndsWith == TemplateEnding.Door) End(records, new Ending(bedroom, door.X, door.Y, door) { Page = door.Pages[0], Scene = EndingScene.Door });
-            if (EndsWith == TemplateEnding.Stepladder) End(records, new Ending(balcony!, Middle, AtBottom.InY - 1) { Name = "Stepladder", Scene = EndingScene.Jump, JumpsTo = MoveStep.Down });
+            if (EndsWith == TemplateEnding.Door) End(records, bedroom, new Ending(bedroom, door.X, door.Y, door) { Page = door.Pages[0], Scene = EndingScene.Door });
+            if (EndsWith == TemplateEnding.Stepladder) End(records, balcony!, new Ending(balcony!, Middle, AtBottom.InY - 1) { Name = "Stepladder", Scene = EndingScene.Jump, JumpsTo = MoveStep.Down });
             if (Diary) Put(db, bedroom, DiaryX, BedY, "Diary", EventPage.ActionButton, to => to.Add(Cmd.OpenSaveMenu));
         }
         var start = bedroom != null ? Inside(bedroom, InWorld) : dream!.Value;
@@ -83,8 +83,9 @@ public sealed partial class YnfgTemplate
         return [.. maps.Select(map => map.Id)];
     }
 
-    private void End(NewRecords records, Ending ending)
+    private void End(NewRecords records, Map map, Ending ending)
     {
+        records.Take(map);
         ending.Needs = [EffectCounter.Found.Every(records)];
         ending.Credits = Credits;
         ending.Make(records);

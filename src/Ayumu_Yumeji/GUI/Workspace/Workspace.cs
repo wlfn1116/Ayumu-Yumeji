@@ -159,11 +159,11 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         }
     }
 
-    public NewRecords NewRecords(GameIndex index) => new(Game!.Database, index, ChangedMaps(), Data.OwnRange());
+    public NewRecords NewRecords(GameIndex index) => new(Game!.Database, index, ChangedMaps(), Data.OwnRange(), OtherMaps());
 
-    public void WarnOutside(NewRecords records, string what)
+    public void WarnOutside(bool outside, string what)
     {
-        if (records.Outside) Log.LogWarning($"Numbers outside your number range were used for {what}.");
+        if (outside) Log.LogWarning($"Numbers outside your number range were used for {what}.");
     }
 
     public GameData Data { get; private set; } = new(DataFolder.Path, "none");
@@ -171,6 +171,8 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
     public Func<int> UnsavedMaps = static () => 0;
     public Func<string, int> UnsavedIn = static _ => 0;
     public Func<IReadOnlyCollection<Map>> ChangedMaps = static () => [];
+    public Func<Func<int, Map?>> OtherMaps = static () => static _ => null;
+    public Action<string, List<EventChange>> RecordOnMaps = static (_, _) => { };
 
     public bool ReadOnly => Game?.ReadOnly == true;
 

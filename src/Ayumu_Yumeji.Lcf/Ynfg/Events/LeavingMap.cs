@@ -2,46 +2,51 @@ namespace Ayumu_Yumeji.Lcf;
 
 public static class LeavingMap
 {
-    public static EventCommand[]? Resets(EventCommand[] list, int map, EventCommand[] reset)
+    public static EventCommand[]? Resets(EventCommand[] list, int map, EventCommand[] reset, EventCommand[]? was = null, bool again = false)
     {
-        List<EventCommand>? made = null;
-        int copied = 0;
-        for (int i = 0; i < list.Length; i++)
+        var made = list;
+        for (int i = list.Length - 1; i >= 0; i--)
         {
-            var c = list[i];
-            EventCommand[] first;
-            if (c.PartyTarget is { } to && to.Map != map) first = [.. reset.Select(line => line.Moved(c.Indent))];
-            else if (c.PartyMapVariable > 0)
-                first =
-                [
-                    new(Cmd.Branch, c.Indent, [], [1, c.PartyMapVariable, 0, map, 5, 0]), .. reset.Select(line => line.Moved(c.Indent + 1)),
-                    new(Cmd.End, c.Indent + 1, [], []), new(Cmd.EndBranch, c.Indent, [], []),
-                ];
-            else continue;
-            if (AlreadyBefore(list, i, first)) continue;
-            made ??= [];
-            made.AddRange(list.AsSpan(copied, i - copied));
-            made.AddRange(first);
-            copied = i;
+            if (!Leaves(made[i], map)) continue;
+            EventCommand[] wanted = Before(made[i], map, reset), known = Before(made[i], map, was ?? []);
+            if (known.Length > 0 && Standing(made, i, known) is >= 0 and var at)
+            {
+                if (known.Length == wanted.Length && CommandEdit.StandsAt(made, at, wanted)) continue;
+                made = [.. made[..at], .. wanted, .. made[(at + known.Length)..]];
+                i += wanted.Length - known.Length;
+            }
+            else if (!again && wanted.Length > 0 && Standing(made, i, wanted) < 0) made = [.. made[..i], .. wanted, .. made[i..]];
         }
-        if (made == null) return null;
-        made.AddRange(list.AsSpan(copied));
-        return [.. made];
+        return made == list ? null : made;
     }
 
-    private static bool AlreadyBefore(EventCommand[] list, int line, EventCommand[] first)
+    internal static EventCommand[] OnWaking(EventCommand[] list, EventCommand[] reset, EventCommand[]? was = null, bool again = false)
     {
-        for (int at = line - first.Length; at >= 0; at--)
-        {
-            if (CommandEdit.StandsAt(list, at, first)) return true;
-            var passed = list[at + first.Length - 1];
-            if (!passed.SetsVariableToNumber && !passed.TurnsOrTests) return false;
-        }
-        return false;
+        if (Array.Exists(list, c => Leaves(c, 0))) return Resets(list, 0, reset, was, again) ?? list;
+        if (was != null && Standing(list, list.Length, was) is >= 0 and var at) return [.. list[..at], .. reset, .. list[(at + was.Length)..]];
+        return again || reset.Length == 0 || Standing(list, list.Length, reset) >= 0 ? list : [.. reset, .. list];
     }
 
-    public static int[] CommonEvents(Database db, int map, EventCommand[] reset, IReadOnlySet<int>? only = null) =>
-        [.. db.CommonEvents.Values.Where(common => (only?.Contains(common.Id) ?? true) && Resets(common.Commands, map, reset) != null).Select(common => common.Id)];
+    private static bool Leaves(EventCommand c, int map) => c.PartyTarget is { } to ? to.Map != map : c.PartyMapVariable > 0;
+
+    private static EventCommand[] Before(EventCommand c, int map, EventCommand[] reset) =>
+        reset.Length == 0 ? [] : c.PartyTarget != null ? [.. reset.Select(line => line.Moved(c.Indent))]
+        :
+        [
+            new(Cmd.Branch, c.Indent, [], [1, c.PartyMapVariable, 0, map, 5, 0]), .. reset.Select(line => line.Moved(c.Indent + 1)),
+            new(Cmd.End, c.Indent + 1, [], []), new(Cmd.EndBranch, c.Indent, [], []),
+        ];
+
+    private static int Standing(EventCommand[] list, int line, EventCommand[] block)
+    {
+        int depth = block[0].Indent;
+        for (int at = line - 1; at >= 0 && list[at].Indent >= depth; at--)
+            if (CommandEdit.StandsAt(list, at, block) && at + block.Length <= line) return at;
+            else if (list[at].Indent == depth && (list[at].PartyTarget != null || list[at].PartyMapVariable > 0)) break;
+        return -1;
+    }
+
+    public static int[] CommonEvents(Database db, int map) => [.. db.CommonEvents.Values.Where(common => Array.Exists(common.Commands, c => Leaves(c, map))).Select(common => common.Id)];
 
     public static HashSet<int>? CommonEventsRunOn(Database db, Map map, IEnumerable<int> battleCalls)
     {

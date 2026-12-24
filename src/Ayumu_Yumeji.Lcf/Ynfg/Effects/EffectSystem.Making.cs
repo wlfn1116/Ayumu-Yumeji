@@ -7,7 +7,7 @@ public sealed partial class EffectSystem
         var db = Database;
         var known = Known;
         var swaps = EffectSwaps.Of(db, Effects);
-        var pattern = new EffectPattern(db, known, NormalSpeed);
+        var pattern = new EffectPattern(db, known, NormalSpeed, Weather);
         int starts = records.Switch(name), equipped = records.Switch($"{name} equipped");
         int item = records.Item(name, ("type", RecordUses.SwitchItem), ("uses", 0), ("switch_id", starts));
         foreach (int ender in Enders) TurnOffIn(ender, Test.On(equipped));

@@ -2,7 +2,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public enum NpcAnswer { Nothing, Jumps, Spins, StepsBack, Flashes, Disappears }
 
-public sealed class NpcTalk
+public sealed record NpcTalk
 {
     private const int Whole = 31, FlashTime = 5, SpinFrequency = 6, Turns = 8;
 
@@ -10,27 +10,37 @@ public sealed class NpcTalk
     public NpcAnswer Answer;
     public int Runs;
 
-    public bool Any => Voice.Plays || Answer != NpcAnswer.Nothing || Runs > 0;
+    internal NpcTalk Turned() => new() { Voice = Voice.Turned(), Answer = Answer == NpcAnswer.Spins ? NpcAnswer.Flashes : NpcAnswer.Spins, Runs = Runs + 1 };
+
+    internal static (NpcTalk Talk, EventCommand[] Own) In(Database db, EventCommand[] commands)
+    {
+        var (talk, list) = (new NpcTalk(), EventCommand.Body(commands).ToArray());
+        int from = 0, to = list.Length;
+        if (list is [{ Code: Cmd.PlaySound } first, ..]) (talk.Voice, from) = (Sound.Of(first, db.Encoding), 1);
+        foreach (var answer in Enum.GetValues<NpcAnswer>())
+        {
+            var shown = new CommandWriter(db);
+            Show(shown, answer);
+            bool erases = answer == NpcAnswer.Disappears;
+            if (shown.Count == 0 || !CommandEdit.StandsAt(list, from, shown.Lines) || erases && list[^1].Code != Cmd.EraseEvent) continue;
+            (talk.Answer, from, to) = (answer, from + shown.Count, erases ? to - 1 : to);
+            break;
+        }
+        if (to > from && list[to - 1] is { Code: Cmd.CallEvent, Indent: 0 } call && call.Arg(0) == 0) (talk.Runs, to) = (call.Arg(1), to - 1);
+        var own = EventCommand.Ended(list[from..to]);
+        return CommandEdit.StandsAt(list, 0, EventCommand.Body(talk.With(db, own, moves: true)).ToArray()) ? (talk, own) : (new NpcTalk(), commands);
+    }
 
     internal EventCommand[] With(Database db, EventCommand[] own, bool moves)
     {
         var to = new CommandWriter(db);
-        int voice = own is [{ Code: Cmd.PlaySound }, ..] ? 1 : 0, from = Answer != NpcAnswer.Nothing && voice < own.Length && Answers(db, own[voice]) ? voice + 1 : voice;
-        if (Voice.Plays) to.Play(Voice);
-        else to.Add(own[..voice]);
+        to.Play(Voice);
         if (moves || Answer is NpcAnswer.Flashes or NpcAnswer.Disappears) Show(to, Answer);
-        to.Add(own[from..]);
+        to.Add(own);
         if (Runs > 0) to.Call(Runs);
         if (Answer == NpcAnswer.Disappears) to.Add(Cmd.EraseEvent);
         return to.Commands;
     }
-
-    private static bool Answers(Database db, EventCommand c) => Array.Exists(Enum.GetValues<NpcAnswer>(), answer =>
-    {
-        var to = new CommandWriter(db);
-        Show(to, answer);
-        return to.Lines is [var line] && line.Same(c);
-    });
 
     private static void Show(CommandWriter to, NpcAnswer answer)
     {

@@ -6,6 +6,8 @@ public sealed class CommandMerge : LineMerge<EventCommand>
 
     internal CommandMerge(string key, EventCommand[]? was, EventCommand[] here, EventCommand[] there, EventCommand[] made) => Merge(key, _of = new(was, here, there, made));
 
+    public static CommandMerge Between(EventCommand[] before, EventCommand[] after) => new("", null, before, after, after);
+
     public EventCommand[] Here => _of.Here;
     public EventCommand[] There => _of.There;
     public EventCommand[] Made => _of.Made;

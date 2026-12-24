@@ -35,8 +35,31 @@ public sealed class PageSlot
     public CommandMerge? Commands { get; }
     public IReadOnlyList<MergePart> Parts { get; }
 
+    internal static PageSlot Of(string key, int h, int t, PageSide? was, PageSide here, PageSide there, PageSide made, MergeSide unclear)
+    {
+        if (here.Print == there.Print) return new PageSlot(h, t);
+        if (was is { Commands: null }) was = null;
+        var facts = new Dictionary<string, MergePart>();
+        for (int at = 0; at < here.Facts.Count; at++)
+        {
+            var (fact, mine) = here.Facts[at];
+            if (mine.Equals(there.Facts[at].Value)) continue;
+            var side = was == null ? unclear : MergePart.SideOf(!was.Facts[at].Value.Equals(mine), !was.Facts[at].Value.Equals(made.Facts[at].Value));
+            if (side is { } by) facts[fact] = new MergePart($"{key} {fact}", by);
+        }
+        return new PageSlot(h, t, null, facts, new CommandMerge(key, was?.Commands, here.Commands!, there.Commands!, made.Commands!));
+    }
+
     internal (T Own, T Other) Pages<T>(IReadOnlyList<T> here, IReadOnlyList<T> there, MergePick by) =>
         by == MergePick.Here ? (here[Here], there[There]) : (there[There], here[Here]);
+
+    internal EventPage Mixed(EventPage page, EventPage theirs)
+    {
+        foreach (var (fact, part) in Facts)
+            if (part.Pick == MergePick.Delta) PageFacts.Copy(theirs, page, Enum.Parse<PageFact>(fact));
+        page.Commands = Commands!.Result(EventCommand.Ended(page.Commands), EventCommand.Ended(theirs.Commands));
+        return page;
+    }
 }
 
 public sealed class PageMerge
@@ -121,18 +144,7 @@ public sealed class PageMerge
             bool byHere = was == null ? h >= 0 : h < 0 || was.Print != _here[h].Print, byDelta = was == null ? t >= 0 : t < 0 || was.Print != _made[t].Print;
             return new PageSlot(h, t, new MergePart(key, _unclear == MergeSide.Unknown ? _unclear : MergePart.SideOf(byHere, byDelta)!.Value));
         }
-        var (here, there, made) = (_here[h], _there[t], _made[t]);
-        if (here.Print == there.Print) return new PageSlot(h, t);
-        if (was is { Commands: null }) was = null;
-        var facts = new Dictionary<string, MergePart>();
-        for (int at = 0; at < here.Facts.Count; at++)
-        {
-            var (fact, mine) = here.Facts[at];
-            if (mine.Equals(there.Facts[at].Value)) continue;
-            var side = was == null ? _unclear : MergePart.SideOf(!was.Facts[at].Value.Equals(mine), !was.Facts[at].Value.Equals(made.Facts[at].Value));
-            if (side is { } by) facts[fact] = new MergePart($"{key} {fact}", by);
-        }
-        return new PageSlot(h, t, null, facts, new CommandMerge(key, was?.Commands, here.Commands!, there.Commands!, made.Commands!));
+        return PageSlot.Of(key, h, t, was, _here[h], _there[t], _made[t], _unclear);
     }
 
     internal IEnumerable<(PageSlot Slot, MergePick From)> Kept()

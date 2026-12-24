@@ -35,7 +35,7 @@ public sealed class MapEvent
 
     public MapEvent Clone(int id = 0)
     {
-        var copy = new MapEvent(new StoredFields([.. Raw])) { Id = id > 0 ? id : Id, Name = Name, X = X, Y = Y, Changed = Changed };
+        var copy = new MapEvent(_raw.Copy()) { Id = id > 0 ? id : Id, Name = Name, X = X, Y = Y, Changed = Changed };
         foreach (var page in Pages) copy.Pages.Add(page.Clone());
         return copy;
     }

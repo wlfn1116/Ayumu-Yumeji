@@ -41,7 +41,7 @@ public sealed partial class Map
         private set => _upper = value;
     }
 
-    public SortedDictionary<int, MapEvent> Events { get; } = [];
+    public SortedDictionary<int, MapEvent> Events { get; private set; } = [];
     public int SaveCount { get; private set; }
     public int Version { get; private set; }
 

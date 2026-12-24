@@ -2,11 +2,13 @@ namespace Ayumu_Yumeji.Lcf;
 
 public enum PageFact { SwitchA, SwitchB, Variable, Item, Actor, Timer, Timer2, Graphic, Trigger, Layer, MoveType, MoveFrequency, NoOverlap, AnimationType, MoveSpeed, Other }
 
-internal static class PageFacts
+public static class PageFacts
 {
-    public const int Conditions = (int)PageFact.Graphic;
+    internal const int Conditions = (int)PageFact.Graphic;
 
-    public static IReadOnlyList<(string Key, object Value)> Of(EventPage page) => [.. Enum.GetValues<PageFact>().Select(fact => (fact.ToString(), Value(page, fact)))];
+    public static PageFact[] Between(EventPage a, EventPage b) => Array.FindAll(Enum.GetValues<PageFact>(), fact => !Value(a, fact).Equals(Value(b, fact)));
+
+    internal static IReadOnlyList<(string Key, object Value)> Of(EventPage page) => [.. Enum.GetValues<PageFact>().Select(fact => (fact.ToString(), Value(page, fact)))];
 
     private static object Value(EventPage page, PageFact fact)
     {
@@ -33,7 +35,7 @@ internal static class PageFacts
         };
     }
 
-    public static void Copy(EventPage from, EventPage to, PageFact fact)
+    internal static void Copy(EventPage from, EventPage to, PageFact fact)
     {
         var (take, c) = (from.Condition, to.Condition);
         PageCondition With(int flag, PageCondition now) => now with { Flags = c.Flags & ~flag | take.Flags & flag };

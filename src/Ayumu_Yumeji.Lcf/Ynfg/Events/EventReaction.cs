@@ -2,12 +2,12 @@ namespace Ayumu_Yumeji.Lcf;
 
 public enum ReactionKind { RunAway, ComeCloser, StandStill, LetThrough, ChangeLook, Disappear, RunEvent, OnlyThere, OnlyWork }
 
-public sealed class EventReaction(Map map, MapEvent ev, EventPage page)
+public sealed class EventReaction(Map map, MapEvent ev, EventPage at)
 {
     private const int ThickestWall = 10;
     private static readonly (int Direction, int X, int Y)[] Sides = [(EventPage.Up, 0, -1), (EventPage.Right, 1, 0), (EventPage.Down, 0, 1), (EventPage.Left, -1, 0)];
 
-    public EventPage Page = page;
+    public EventPage Page = at;
     public ReactionKind Kind;
     public Test When;
     public int Place, Runs;
@@ -21,14 +21,15 @@ public sealed class EventReaction(Map map, MapEvent ev, EventPage page)
         : Kind == ReactionKind.ChangeLook && Graphic.Length == 0 ? "Pick the graphic it changes to."
         : Kind == ReactionKind.RunEvent && Runs == 0 ? "Pick the common event." : null;
 
-    public List<EventChange> Make(Database db)
+    public void Make(NewRecords records)
     {
-        var change = new MapChange(map);
-        change.Edit(ev);
-        if (Kind == ReactionKind.OnlyThere) Page.Condition = Page.Condition.With(When);
-        else if (Kind == ReactionKind.OnlyWork) Page.Commands = Guarded(db);
-        else change.Insert(ev, Page, Reacting(db));
-        return change.Done();
+        var (db, change) = (records.Database, records.On(map.Id)!);
+        var on = change.Map.Events[ev.Id];
+        var page = on.Page(Page.Number)!;
+        change.Edit(on);
+        if (Kind == ReactionKind.OnlyThere) page.Condition = page.Condition.With(When);
+        else if (Kind == ReactionKind.OnlyWork) page.Commands = Guarded(db);
+        else change.Insert(on, page, Reacting(db));
     }
 
     private EventCommand[] Guarded(Database db)

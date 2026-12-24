@@ -104,12 +104,16 @@ internal static partial class Glyphs
 
     public static bool Square(string label, Glyph glyph, string name, float size)
     {
-        if (!Shown) return GlyphButton(label, size);
-        ImGui.PushStyleColor(ImGuiCol.Text, 0u);
-        bool pressed = ImGui.Button(label, new Vector2(size, size));
-        ImGui.PopStyleColor();
-        float side = Side;
-        Draw(glyph, MathF.Floor((size - side) * 0.5f), side);
+        bool pressed;
+        if (!Shown) pressed = GlyphButton(label, size);
+        else
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, 0u);
+            pressed = ImGui.Button(label, new Vector2(size, size));
+            ImGui.PopStyleColor();
+            float side = Side;
+            Draw(glyph, MathF.Floor((size - side) * 0.5f), side);
+        }
         if (Hovered()) WrappedTooltip(name);
         return pressed;
     }

@@ -4,6 +4,8 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class CommandText
 {
+    public string Condition(Test test) => Condition(new EventCommand(Cmd.Branch, 0, [], test.Args(otherwise: false)), "");
+
     private string Condition(EventCommand c, string s)
     {
         int A(int i) => c.Arg(i);

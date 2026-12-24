@@ -75,6 +75,7 @@ public sealed partial class GameIndex
                 () => Join(index => index.Links, part => part.Links, link => link.At, (link, numbers) => link.Guard == 0 ? link : link with { Guard = Number(numbers, link.Guard) }),
                 () => Join(index => index.VariableLinks, part => part.VariableLinks, at => at),
                 () => Join(index => index.LoopBreaks, part => part.LoopBreaks, loop => loop.At),
+                () => Join(index => index.Weathers, part => part.Weathers, weather => weather.At),
                 () => Chain(index => index.VariableTeleports, part => part.VariableTeleports, info => info.Teleports,
                             (teleport, numbers) => teleport.Guard == 0 ? teleport : teleport with { Guard = Number(numbers, teleport.Guard) }),
                 () => Chain(index => index.CalledTeleports, part => part.Called, info => info.Called,

@@ -21,7 +21,7 @@ internal sealed partial class MapsTab
             if (!here.Exists(e => e.Id == _selected)) SetSelected(chosen.Id);
         }
         else if (here.Count > 0) Select(here[0].Id, square);
-        (_menuTile, _menuAt, _templates) = (Own(map, square), at, Templates());
+        (_menuTile, _menuAt, _templates, _asMade) = (Own(map, square), at, Templates(), null);
         ImGui.OpenPopup("##square_menu");
     }
 

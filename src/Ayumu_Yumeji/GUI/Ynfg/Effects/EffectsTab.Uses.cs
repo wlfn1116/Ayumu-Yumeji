@@ -49,7 +49,7 @@ internal sealed partial class EffectsTab
         _usesOf = _detailsOf;
         IEnumerable<Use> Standing(IReadOnlyDictionary<int, List<Use>>? of, int id) =>
             (of?.GetValueOrDefault(id) ?? []).Where(use => !use.At.InCommonEvent || db.CommonEvents.GetValueOrDefault(use.At.Event)?.Commands.Length > 0);
-        HashSet<int> own = [.. details.CommonEvents, .. EffectCounter.EventsIn(db)];
+        HashSet<int> own = [.. details.CommonEvents, .. EffectCounter.EventsIn(db), .. GameWeather.EventsIn(db)];
         bool Reacts(Use use) => use.Kind is UseKind.Read or UseKind.PageCondition && !(use.At.InCommonEvent && own.Contains(use.At.Event));
         IEnumerable<CommandPlace> Checking(int equipped) => Standing(work.Index?.Switches, equipped).Where(Reacts).Select(use => use.At).Distinct();
         if (effect.With != null)
@@ -65,7 +65,8 @@ internal sealed partial class EffectsTab
         _given = [.. items.Where(use => use.GivesItem).Select(use => use.At).Distinct()];
         var givers = _given.Select(at => (at.Map, at.Event)).ToHashSet();
         items.RemoveAll(use => use.Kind == UseKind.PageCondition && givers.Contains((use.At.Map, use.At.Event)));
-        _reactions = [.. items.Where(Reacts).Select(use => use.At).Concat(details.Switches.SelectMany(Checking)).Distinct().Order()];
+        var weather = details.Weather is { Weather: { Type: > 0 } falls } ? GameWeather.SwitchesFor(work.EffectSystem, falls) : [];
+        _reactions = [.. items.Where(Reacts).Select(use => use.At).Concat(details.Switches.Concat(weather).SelectMany(Checking)).Distinct().Order()];
     }
 
     private void NewPlace(string button, string help, uint field, bool enabled)

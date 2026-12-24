@@ -19,7 +19,7 @@ public sealed partial class Ending(Map map, int x, int y, MapEvent? on = null)
     public List<CreditsPicture> Credits = [];
     public (int Map, int X, int Y) To;
 
-    public (EventPage Page, int Line) Written { get; private set; }
+    public (int Page, int Line) Written { get; private set; }
 
     public string? Problem =>
         Name.Length == 0 ? "The ending needs a name."

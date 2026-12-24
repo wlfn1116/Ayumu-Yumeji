@@ -13,7 +13,7 @@ public sealed class EffectCounter
 
     private EffectCounter(string what, bool lasts)
     {
-        (_event, _lasts) = (new($"Count {what} effects", $"Counts {what} effects. New ones are added here."), lasts);
+        (_event, _lasts) = (new($"Count {what} effects", $"Counts {what} effects. New ones are added here.", EventPage.Parallel), lasts);
         Names = (_event.Name, $"Effects {what}", $"Every effect {what}");
     }
 
@@ -22,7 +22,7 @@ public sealed class EffectCounter
     private sealed record Place(int Event, EventCommand[] List, int Stores, int Tells)
     {
         public int Number => List[Stores].Arg(1);
-        public int Counted => List[Stores].Arg(5);
+        public int Counted => List[Stores].CopiedVariable;
         public int Every => List[Tells + 1].Arg(1);
 
         public int Effects => List.Count(c => c is { Code: Cmd.Variable, Indent: 1 } && c.Arg(1) == Counted && c.Arg(3) == 1);
@@ -35,7 +35,7 @@ public sealed class EffectCounter
     private Place? In(Database db) =>
         (from common in _event.Named(db)
          let list = common.Commands
-         let stores = Array.FindIndex(list, c => c is { Code: Cmd.Variable, Indent: 0 } && c.Arg(3) == 0 && c.Arg(4) == 1)
+         let stores = Array.FindIndex(list, c => c is { Indent: 0, CopiedVariable: > 0 })
          where stores >= 0
          from tells in Enumerable.Range(stores, list.Length - stores - 1)
          where Test.Of(list[tells])?.Least?.Variable == list[stores].Arg(1) && list[tells + 1].Code == Cmd.Switch
@@ -43,6 +43,15 @@ public sealed class EffectCounter
         .OrderByDescending(place => db.SwitchName(place.Every) == Names.Every).ThenByDescending(place => place.AsksForAll).FirstOrDefault();
 
     internal bool Counts(Database db) => In(db) != null;
+
+    internal static (EffectCounter Counter, int Least)? Asked(Database db, Test test)
+    {
+        foreach (var counter in All)
+            if (counter.In(db) is { } place)
+                if (test == Test.On(place.Every)) return (counter, 0);
+                else if (test.Least is var (variable, least) && variable == place.Number) return (counter, least);
+        return null;
+    }
 
     public static IEnumerable<int> EventsIn(Database db) => All.Select(counter => counter.In(db)?.Event ?? 0).Where(id => id > 0);
 
@@ -61,12 +70,11 @@ public sealed class EffectCounter
     {
         int number = records.SharedVariable(Names.Number), every = records.SharedSwitch(Names.Every), counted = records.SharedVariable(Counted);
         var to = new CommandWriter(records.Database);
-        to.Note(_event.Purpose);
         to.Set(counted, 0);
         to.Set(number, Operand.Variable(counted));
         to.If(Test.AtLeast(number, 1), () => to.Turn(every, true), _lasts ? null : () => to.Turn(every, false));
         to.Wait(Second);
-        records.CommonEvent(_event.Name, EventPage.Parallel, 0, to.Commands);
+        _event.Make(records, to.Lines);
     }
 
     internal void Add(NewRecords records, params IEnumerable<int[]> effects)

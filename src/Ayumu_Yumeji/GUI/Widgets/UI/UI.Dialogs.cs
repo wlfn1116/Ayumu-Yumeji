@@ -63,14 +63,23 @@ internal static partial class UI
 
     private static readonly Dictionary<uint, int> DialogOpenedAt = [];
 
-    public static bool BeginDialog(string title)
+    public static Vector2 DialogRoom
+    {
+        get
+        {
+            var style = ImGui.GetStyle();
+            return ImGui.GetMainViewport().WorkSize - (style.DisplaySafeAreaPadding + style.WindowPadding) * 2f - new Vector2(style.ScrollbarSize, ImGui.GetFrameHeight());
+        }
+    }
+
+    public static bool BeginDialog(string title, ImGuiWindowFlags flags = ImGuiWindowFlags.None)
     {
         var viewport = ImGui.GetMainViewport();
         uint id = ImGui.GetID(title);
         int frame = ImGui.GetFrameCount();
-        bool settling = DialogOpenedAt.TryGetValue(id, out int openedAt) && frame - openedAt <= 1;
+        bool settling = DialogOpenedAt.TryGetValue(id, out int openedAt) && frame - openedAt <= 2;
         ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize * 0.5f, settling ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
-        if (!ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize))
+        if (!ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize | flags))
         {
             DialogOpenedAt.Remove(id);
             return false;
@@ -79,10 +88,40 @@ internal static partial class UI
         return true;
     }
 
+    public const ImGuiWindowFlags BodyScrolls = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+
+    private static readonly Dictionary<uint, (Vector2 Size, float Drawn)> Bodies = [];
+    private static bool _bodyScrolls;
+
+    public static void BeginBody()
+    {
+        _bodyScrolls = false;
+        if (Bodies.TryGetValue(ImGui.GetID("##body"), out var body))
+        {
+            float room = DialogRoom.Y - (ImGuiP.GetCurrentWindow().ContentSize.Y - body.Drawn);
+            _bodyScrolls = body.Size.Y > room;
+            if (_bodyScrolls) ImGui.BeginChild("##body", new Vector2(body.Size.X + ImGui.GetStyle().ScrollbarSize, room), ImGuiChildFlags.NavFlattened, ImGuiWindowFlags.AlwaysVerticalScrollbar);
+        }
+        ImGui.BeginGroup();
+    }
+
+    public static void EndBody()
+    {
+        ImGui.EndGroup();
+        var size = ImGui.GetItemRectSize();
+        float drawn = _bodyScrolls ? ImGui.GetWindowHeight() : size.Y;
+        if (_bodyScrolls) ImGui.EndChild();
+        Bodies[ImGui.GetID("##body")] = (size, drawn);
+    }
+
+    private static float ColumnGap => Em(1.4f);
+
+    public static int ColumnsFitting(float width, int most) => Math.Clamp((int)((DialogRoom.X + ColumnGap) / (width + ColumnGap)), 1, most);
+
     public static bool BeginColumns(string id, int count, float width)
     {
-        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(Em(0.7f), ImGui.GetStyle().CellPadding.Y));
-        bool open = ImGui.BeginTable(id, count, ImGuiTableFlags.SizingFixedFit);
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(ColumnGap * 0.5f, ImGui.GetStyle().CellPadding.Y));
+        bool open = ImGui.BeginTable(id, count, ImGuiTableFlags.SizingFixedFit, new Vector2(count * (width + ColumnGap) - ColumnGap, 0f));
         ImGui.PopStyleVar();
         for (int column = open ? count : 0; column > 0; column--) ImGui.TableSetupColumn($"##column_{column}", ImGuiTableColumnFlags.WidthFixed, width);
         return open;

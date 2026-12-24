@@ -10,18 +10,18 @@ internal sealed partial class MapsTab
     private const string NoPages = "The event has no pages.";
 
     private EventDialog? _making;
+    private (RareDialog Rare, NpcDialog Npc)? _asMade;
 
     private void MakeItems(Map map, MapEvent? ev)
     {
-        bool events = work.Settings.Experiment("rare_and_chaser"), several = _chosen.Count > 1;
+        bool events = work.Settings.Experiment("rare_and_chaser");
         if (events && ev != null)
         {
-            bool pages = ev.Pages.Count > 0;
-            List<MapEvent> chosen = several ? Chosen(map) : [ev];
-            if (MakeItem(several ? "Make the events rare...###make_rare" : "Make the event rare...###make_rare", "Lets chance decide when the event appears or what it does.", chosen.Exists(one => one.Pages.Count > 0)))
-                _making = new RareDialog(work, map, chosen, work.NewRecords(work.FullIndex!).Free(switches: false));
-            if (MakeItem(several ? "Make the events NPCs...###make_npc" : "Make the event an NPC...###make_npc", "You pick how it answers, what effects can do to it, and if it chases the player.", chosen.Exists(one => one.Pages.Count > 0)))
-                _making = new NpcDialog(work, map, chosen);
+            List<MapEvent> chosen = _chosen.Count > 1 ? Chosen(map) : [ev];
+            bool pages = ev.Pages.Count > 0, any = chosen.Exists(one => one.Pages.Count > 0), several = chosen.Count > 1;
+            if (any && !Locked && work.FullIndex != null) _asMade ??= (new RareDialog(work, map, chosen), new NpcDialog(work, map, chosen));
+            if (MakeItem($"{_asMade?.Rare.Title ?? RareDialog.TitleFor(several)}...###make_rare", "Lets chance decide when the event appears or what it does.", any)) _making = _asMade?.Rare;
+            if (MakeItem($"{_asMade?.Npc.Title ?? NpcDialog.TitleFor(several)}...###make_npc", "You pick how it answers, what effects can do to it, and if it chases the player.", any)) _making = _asMade?.Npc;
             if (MakeItem("Make the event react...", $"Changes what the event does while a switch is ON{(work.EffectsOn ? ", an item is held, or an effect is equipped" : " or an item is held")}.", pages))
                 _making = new ReactionDialog(work, map, ev, Shown(ev), work.EffectsOn ? work.EffectSystem.WithSwitch.FirstOrDefault() : 0);
             if (MakeItem("Make the event an ending...", "You pick what the player needs for it, the credits, and what comes afterwards.", pages)) _making = new EndingDialog(work, map, ev, Shown(ev));
@@ -54,28 +54,31 @@ internal sealed partial class MapsTab
         }
     }
 
-    private void Make(Game game, Map map, EventDialog making)
+    private void Make(Game game, Map map, EventDialog making, EventPlan plan)
     {
-        if (Locked || work.FullIndex is not { } index) return;
+        if (Locked || !plan.ChangesRecords && plan.Events.Count == 0) return;
         var db = game.Database;
-        var records = work.NewRecords(index);
-        List<EventChange> changes = [];
-        List<RecordEdit> edits;
-        try { edits = work.Edits.Apart(db, () => changes = making.Make(records)); }
+        List<RecordEdit> edits = [];
+        try
+        {
+            if (plan.Events.Count > 0) edits = work.Edits.Apart(db, () => making.Apply(plan));
+            else making.Apply(plan);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             work.Log.LogError($"Could not finish {making.Making}: {ex.Message}");
             return;
         }
-        if (edits.Count > 0)
+        if (plan.ChangesRecords)
         {
             db.Refresh();
             work.GameChanged();
         }
-        Record(making.Making, changes, records: edits);
-        EventsChanged(map);
-        if (changes is [{ Before: null } made]) Select(made.Id);
+        if (plan.Events.Count > 0) Record(making.Making, plan.Events, edits);
+        if (plan.Events.Where(change => ReferenceEquals(change.Map, map)).ToList() is [{ Before: null } made]) Select(made.Id);
         if (making.Opens is var (page, line)) (_selectedPage, _markLine) = (page, line);
-        work.WarnOutside(records, making.Making);
+        string Said(string what, PlanStep step) => plan.Places.Where(place => place.Step == step).Select(place => place.Label).ToList() is { Count: > 0 } places ? $" {what}: {Words.Listed(places)}." : "";
+        work.Log.Log($"Finished {making.Making}.{Said("New", PlanStep.Added)}{Said("Changed", PlanStep.Changed)}{Said("Deleted", PlanStep.Removed)}");
+        work.WarnOutside(plan.Outside, making.Making);
     }
 }

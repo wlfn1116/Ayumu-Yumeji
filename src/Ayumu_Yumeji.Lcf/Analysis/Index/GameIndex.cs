@@ -24,6 +24,7 @@ public sealed partial class GameIndex
     public List<MapLink> Links { get; } = [];
     public List<CommandPlace> VariableLinks { get; } = [];
     public List<LoopBreak> LoopBreaks { get; } = [];
+    public List<WeatherUse> Weathers { get; } = [];
     public List<VariableTeleport> VariableTeleports { get; } = [];
     public List<CalledTeleport> CalledTeleports { get; } = [];
     public Guard[] Guards { get; private set; } = [Guard.None];

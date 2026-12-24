@@ -10,11 +10,11 @@ public sealed class Abilities
 
     private readonly Database _db;
     private readonly HashSet<int> _equipped;
-    private readonly int[] _learned = new int[Names.Length], _named;
+    private readonly int[] _learned, _named;
 
     internal Abilities(Database db, GameIndex? index, HashSet<int> equipped, IEnumerable<int> turnedOn)
     {
-        (_db, _equipped, _named) = (db, equipped, [0, .. Names.Skip(1).Select(name => db.Find(DbSections.Switches, name))]);
+        (_db, _equipped, _learned, _named) = (db, equipped, new int[Names.Length], [0, .. Names.Skip(1).Select(name => db.Find(DbSections.Switches, name))]);
         if (index == null) return;
         var most = new int[Names.Length];
         foreach (int id in equipped.Concat(turnedOn))
@@ -28,6 +28,10 @@ public sealed class Abilities
         for (int i = 0; i < most.Length; i++)
             if (most[i] < Math.Max(FewestPages, most.Max() / LeastShare)) _learned[i] = 0;
     }
+
+    private Abilities(Abilities of, Database db) => (_db, _equipped, _learned, _named) = (db, of._equipped, of._learned, [.. of._named]);
+
+    internal Abilities On(Database db) => db == _db ? this : new(this, db);
 
     public bool Learned => Array.Exists(_learned, id => id > 0);
 

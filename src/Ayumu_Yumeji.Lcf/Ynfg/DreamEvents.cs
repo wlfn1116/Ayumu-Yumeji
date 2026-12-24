@@ -7,8 +7,10 @@ public static class DreamEvents
 
     public static int WakingUp(Database db) => db.CommonEvents.Values.LastOrDefault(common => common.Name == WakeUp)?.Id ?? 0;
 
-    internal static void BeforeWaking(Database db, int wakes, EventCommand[] lines) =>
-        db.SetCommands(wakes, LeavingMap.Resets(db.Commands(wakes), 0, lines) ?? [.. lines, .. db.Commands(wakes)]);
+    internal static bool Wakes(Database db, int commonEvent) => commonEvent == WakingUp(db) || SharedEvent.Revive.In(db) is > 0 and var reviving && Array.Exists(db.Commands(commonEvent), c => c.Calls(reviving));
+
+    internal static void BeforeWaking(Database db, int wakes, EventCommand[] lines, EventCommand[]? was = null, bool again = false) =>
+        db.SetCommands(wakes, LeavingMap.OnWaking(db.Commands(wakes), lines, was, again));
 
     internal static void BringBackOnWaking(NewRecords records, int wakes, int dead)
     {
@@ -18,5 +20,10 @@ public static class DreamEvents
         var to = new CommandWriter(db);
         to.Call(reviving);
         if (!Array.Exists(db.Commands(wakes), c => c.Calls(reviving))) BeforeWaking(db, wakes, to.Lines);
+    }
+
+    internal static void StayDead(Database db, int dead)
+    {
+        if (SharedEvent.Revive.In(db) is > 0 and var reviving) db.SetCommands(reviving, Array.FindAll(db.Commands(reviving), c => !c.Same(CommandWriter.Turns(dead, false))));
     }
 }

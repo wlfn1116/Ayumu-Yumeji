@@ -22,12 +22,13 @@ internal sealed class EndingDialog : EventDialog
     private readonly GraphicPicker _graphics = new();
     private EventPage? _page;
     private string _credits = "";
+    private List<CreditsPicture> _pictures = [];
 
     public EndingDialog(Workspace workspace, Map map, int x, int y) : this(workspace, map, x, y, null) { }
 
     public EndingDialog(Workspace workspace, Map map, MapEvent ev, EventPage page) : this(workspace, map, ev.X, ev.Y, ev) => _page = page;
 
-    private EndingDialog(Workspace workspace, Map map, int x, int y, MapEvent? ev) : base(workspace, ev == null ? "New ending" : "Make the event an ending")
+    private EndingDialog(Workspace workspace, Map map, int x, int y, MapEvent? ev) : base(workspace, map)
     {
         _ev = ev;
         _ending = new Ending(map, x, y, ev) { To = (map.Id, x, y), Wakes = DreamEvents.WakingUp(workspace.Game!.Database) };
@@ -35,20 +36,24 @@ internal sealed class EndingDialog : EventDialog
         AddNeed();
     }
 
-    protected override float Field => Em(38f);
+    protected override float Widest => Em(38f);
+
+    public override string Title => _ev == null ? "New ending" : "Make the event an ending";
 
     public override string Making { get; }
 
-    public override (int Page, int Line)? Opens => (_ending.Written.Page.Number, _ending.Written.Line);
+    public override (int Page, int Line)? Opens => _ending.Written;
 
     private void AddNeed() => _needs.Add(new NeedField(work, needed: true, every: _needs.Count == 0));
 
-    public override List<EventChange> Make(NewRecords records) => Credits.With(work, work.Game!, _credits, pictures =>
+    protected override void Make(NewRecords draft)
     {
-        _ending.Needs = [.. _needs.Select(need => need.Of(records)).OfType<Test>()];
-        _ending.Credits = pictures;
-        return _ending.Make(records);
-    });
+        _ending.Needs = [.. _needs.Select(need => need.Of(draft)).OfType<Test>()];
+        _ending.Credits = _pictures = Credits.Pictures(work.Game!, _credits);
+        _ending.Make(draft);
+    }
+
+    public override void Apply(EventPlan plan) => Credits.With(work, work.Game!, _credits, _pictures, plan.Apply);
 
     protected override string? Fields(Game game)
     {
@@ -67,8 +72,7 @@ internal sealed class EndingDialog : EventDialog
         int start = Array.IndexOf(Triggers, _ending.Trigger);
         if (Dropdown("##starts", ref start, Starts)) _ending.Trigger = Triggers[start];
         Row("Scene");
-        int scene = (int)_ending.Scene;
-        if (Dropdown("##scene", ref scene, Scenes)) _ending.Scene = (EndingScene)scene;
+        Dropdown("##scene", ref _ending.Scene, Scenes);
         Tip("After OK, the Editor opens the event at the line where your own scene goes.");
         ImGui.SeparatorText("Credits");
         DrawCredits();
@@ -131,10 +135,21 @@ internal sealed class EndingDialog : EventDialog
     {
         float kind = ComboWidth(Afters);
         Row("Then", kind);
-        int after = (int)_ending.After;
-        if (Dropdown("##after", ref after, Afters)) _ending.After = (AfterEnding)after;
+        Dropdown("##after", ref _ending.After, Afters);
         ImGui.SameLine(0, InnerGap);
-        Destination(game, _ending.After == AfterEnding.WakeUp, _ending.After == AfterEnding.Transfer, ref _ending.Wakes, ref _ending.To, Field - kind - InnerGap);
+        float rest = Field - kind - InnerGap;
+        if (_ending.After == AfterEnding.WakeUp)
+        {
+            ImGui.SetNextItemWidth(rest);
+            CommonEvent("##wakes", ref _ending.Wakes);
+            Tip("The common event that wakes the player up.");
+        }
+        else
+        {
+            ImGui.BeginDisabled(_ending.After != AfterEnding.Transfer);
+            Place(game, ref _ending.To, rest);
+            ImGui.EndDisabled();
+        }
         ImGui.BeginDisabled(_ending.After == AfterEnding.Title);
         DrawNewLook(game);
         if (work.EffectsOn)

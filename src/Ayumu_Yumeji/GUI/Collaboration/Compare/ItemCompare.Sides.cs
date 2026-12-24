@@ -88,16 +88,16 @@ internal sealed partial class ItemCompare
             foreach (var (key, part) in slot!.Facts)
             {
                 var fact = Enum.Parse<PageFact>(key);
-                _facts.Add(fact == PageFact.Graphic ? new Fact(NameOf(fact), GraphicCell(_herePage, here: true), GraphicCell(_therePage, here: false), part)
-                    : new Fact(NameOf(fact), Said(fact, _herePage, _ourText!), Said(fact, made!, _theirText!), part));
+                _facts.Add(fact == PageFact.Graphic ? new Fact(CommandText.Name(fact), GraphicCell(_herePage, here: true), GraphicCell(_therePage, here: false), part)
+                    : new Fact(CommandText.Name(fact), fact == PageFact.Other ? "" : _ourText!.Value(fact, _herePage), _theirText!.Value(fact, made!), part));
             }
             return;
         }
         if ((_herePage ?? made) is not { } page) return;
         var text = _herePage != null ? _ourText! : _theirText!;
         One("Conditions", text.PageCondition(page.Condition));
-        One(NameOf(PageFact.Graphic), GraphicCell(page, here: _herePage != null));
-        foreach (var fact in (ReadOnlySpan<PageFact>)[PageFact.Trigger, PageFact.Layer]) One(NameOf(fact), Said(fact, page, text));
+        One(CommandText.Name(PageFact.Graphic), GraphicCell(page, here: _herePage != null));
+        foreach (var fact in (ReadOnlySpan<PageFact>)[PageFact.Trigger, PageFact.Layer]) One(CommandText.Name(fact), text.Value(fact, page));
 
         void Add(string name, string mine, string other, MergePart? part, bool always)
         {
@@ -109,52 +109,15 @@ internal sealed partial class ItemCompare
         static string At(MapEvent? of) => of == null ? "" : $"{of.X}, {of.Y}";
     }
 
-    private static string NameOf(PageFact fact) => fact switch
-    {
-        < PageFact.Graphic => "Condition",
-        PageFact.Graphic => "Graphic",
-        PageFact.Trigger => "Trigger",
-        PageFact.Layer => "Priority",
-        PageFact.MoveType => "Movement type",
-        PageFact.MoveFrequency => "Frequency",
-        PageFact.NoOverlap => "Forbid event overlap",
-        PageFact.AnimationType => "Animation type",
-        PageFact.MoveSpeed => "Movement speed",
-        _ => "Other data",
-    };
-
-    private string Said(PageFact fact, EventPage page, CommandText text) => fact switch
-    {
-        < PageFact.Graphic => text.PageCondition(page.Condition with { Flags = page.Condition.Flags & 1 << (int)fact }),
-        PageFact.Trigger => page.TriggerName,
-        PageFact.Layer => page.LayerName,
-        PageFact.MoveType when page.MoveType == EventPage.CustomRoute => $"{Words.Named(EventPage.MoveTypeNames, page.MoveType)}: {RouteText(page)}",
-        PageFact.MoveType => Words.Named(EventPage.MoveTypeNames, page.MoveType),
-        PageFact.MoveFrequency => page.MoveFrequency.ToString(),
-        PageFact.NoOverlap => page.NoOverlap ? "Yes" : "No",
-        PageFact.AnimationType => Words.Named(EventPage.AnimationNames, page.AnimationType),
-        PageFact.MoveSpeed => Words.Named(EventPage.SpeedNames, page.MoveSpeed - 1),
-        _ => page == _herePage ? "" : "Different",
-    };
-
-    private static string GraphicText(EventPage page) => page.GraphicText() +
-        $", {Words.Named(EventPage.DirectionNames, page.Direction)}, {Words.Named(EventPage.PatternNames, page.Pattern)}{(page.Translucent ? ", Transparent" : "")}";
-
     private Cell GraphicCell(EventPage page, bool here)
     {
         var version = here ? Version.Here : Version.There;
         bool drawn = page.UsesTile ? page.CharIndex > 0 : (here ? _of!.Here : _of!.There).Asset("CharSet", page.CharSet) != null;
-        return new(GraphicText(page)) { Sights = drawn ? [new(MapsTab.GraphicEms, () => Sprite() is { } sprite ? new Vector2(sprite.Width, sprite.Height) : null, Draw)] : [] };
+        return new((here ? _ourText! : _theirText!).Value(PageFact.Graphic, page)) { Sights = drawn ? [new(MapsTab.GraphicEms, () => Sprite() is { } sprite ? new Vector2(sprite.Width, sprite.Height) : null, Draw)] : [] };
 
         Sprite? Sprite() => LayerOf(version).Scene.GameSprite(page, 0);
 
         void Draw(ImDrawListPtr dl, Vector2 at, float zoom) => MapCanvas.SpriteAlone(dl, Sprite()!.Value, page, at, zoom);
-    }
-
-    private string RouteText(EventPage page)
-    {
-        var route = page.Route(_map!.Encoding);
-        return string.Join(", ", new[] { CommandText.RouteText(route.Steps), route.Repeats ? "Repeat action" : "", route.Skips ? "Skip if cannot move" : "" }.Where(part => part.Length > 0));
     }
 
     private void DrawSides(Comparison of, MergeChange change)

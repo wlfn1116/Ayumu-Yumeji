@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Hexa.NET.ImGui;
 
@@ -148,6 +149,8 @@ internal static partial class UI
         return value != before;
     }
 
+    public static bool Dropdown<T>(string id, ref T value, string[] names) where T : unmanaged, Enum => Dropdown(id, ref Unsafe.As<T, int>(ref value), names);
+
     public static bool Pick(string id, ref string key, string[] names, string[] keys, float width)
     {
         int at = Math.Max(0, Array.IndexOf(keys, key));
@@ -221,6 +224,18 @@ internal static partial class UI
         if (!Glyphs.Button(Id("Browse...##", id), Glyph.Browse) || !NativeDialogs.PickFolder(folder.Length > 0 ? folder : from, out string picked)) return false;
         folder = picked;
         return true;
+    }
+
+    public static bool FieldButton(string label, float width)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2(0f, 0.5f));
+        ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.FrameBg));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ImGui.GetColorU32(ImGuiCol.FrameBgHovered));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ImGui.GetColorU32(ImGuiCol.FrameBgActive));
+        bool clicked = ImGui.Button(label, new Vector2(width, 0f));
+        ImGui.PopStyleColor(3);
+        ImGui.PopStyleVar();
+        return clicked;
     }
 
     public static bool AskField(string id, string line, float width)

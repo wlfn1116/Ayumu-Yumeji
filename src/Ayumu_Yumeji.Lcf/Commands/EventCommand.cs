@@ -25,6 +25,8 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
 
     internal int GivenItem => Code == Cmd.Item && Arg(0) == 0 && Arg(1) == 0 ? Arg(2) : 0;
 
+    internal int EarnedMoney => Code == Cmd.Gold && Arg(0) == 0 && Arg(1) == 0 ? Arg(2) : 0;
+
     internal bool TurnsOff => Code == Cmd.Switch && Arg(3) == 1;
 
     internal bool Calls(int commonEvent) => Code == Cmd.CallEvent && Arg(0) == 0 && Arg(1) == commonEvent;
@@ -36,6 +38,12 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
     internal bool Toggles => Code == Cmd.Switch && Arg(3) == 2;
 
     public bool SetsVariableToNumber => Code == Cmd.Variable && Arg(0) == 0 && Arg(3) == 0 && Arg(4) == 0;
+
+    internal bool Resets => TurnsOff || SetsVariableToNumber && Arg(5) == 0;
+
+    internal int ReadsPlace => Code == Cmd.Variable && Arg(4) == Operand.OfEvent && Arg(6) is Operand.MapX or Operand.MapY or Operand.ScreenX or Operand.ScreenY ? Arg(5) : 0;
+
+    internal int CopiedVariable => Code == Cmd.Variable && Arg(0) == 0 && Arg(3) == 0 && Arg(4) == 1 ? Arg(5) : 0;
 
     public bool MovesPartyAsVehicle => Code == Cmd.SetVehicleLocation && Arg(0) == -1;
 

@@ -31,11 +31,14 @@ internal sealed class TemplateDialog(Workspace work)
     public void Draw()
     {
         OpenAsked(Title, ref _open);
-        if (!BeginDialog(Title)) return;
-        bool wide = ImGui.GetMainViewport().WorkSize.X > Em(Column * 3f + 6f);
-        if (BeginColumns("##parts", wide ? 3 : 2, Em(Column)))
+        if (!BeginDialog(Title, BodyScrolls)) return;
+        BeginBody();
+        int columns = ColumnsFitting(Em(Column), 3);
+        bool wide = columns == 3;
+        if (BeginColumns("##parts", columns, MathF.Min(Em(Column), DialogRoom.X)))
         {
             float left = LabelWidth("Doors in the nexus"), right = LabelWidth("Save in the main menu");
+            if (columns == 1) left = right = MathF.Max(left, right);
             ImGui.TableNextColumn();
             DrawMaps(left);
             ImGui.TableNextColumn();
@@ -56,6 +59,7 @@ internal sealed class TemplateDialog(Workspace work)
             ImGui.EndTable();
         }
         DrawAdded();
+        EndBody();
         if (DialogButtons("Add", problem: work.FullIndex == null ? work.MapsUnread : _template.Problem) && work.Game is { } game) Add(game);
         ImGui.EndPopup();
     }
@@ -281,13 +285,10 @@ internal sealed class TemplateDialog(Workspace work)
         if (work.ReadOnly || work.FullIndex is not { } index) return;
         var records = work.NewRecords(index);
         List<int> made = [];
+        _template.Credits = _template.HasEnding ? Credits.Pictures(game, _credits) : [];
         try
         {
-            work.Edits.Apart(game.Database, () => made = Credits.With(work, game, _template.HasEnding ? _credits : "", pictures =>
-            {
-                _template.Credits = pictures;
-                return game.ChangeMaps(files => _template.Make(game, files, records), work.Settings.SaveBackups);
-            }));
+            work.Edits.Apart(game.Database, () => Credits.With(work, game, _credits, _template.Credits, () => made = game.ChangeMaps(files => _template.Make(game, files, records), work.Settings.SaveBackups)));
         }
         catch (Exception ex) when (LcfIO.Failed(ex))
         {
@@ -296,7 +297,7 @@ internal sealed class TemplateDialog(Workspace work)
         }
         var tree = game.Tree;
         work.Log.Log($"Added the YNFG template (maps {string.Join(", ", made.Select(id => id.ToString("0000")))}). New games now start on map {tree.StartMap:0000} at ({tree.StartX}, {tree.StartY}).");
-        work.WarnOutside(records, "the YNFG template");
+        work.WarnOutside(records.Outside, "the YNFG template");
         work.SaveDatabase();
         work.GameChanged();
         work.Reindex(made);

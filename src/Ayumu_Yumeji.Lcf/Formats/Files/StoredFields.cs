@@ -7,6 +7,8 @@ internal struct StoredFields(ReadOnlyMemory<byte> data)
 
     public StoredFields(ChunkList all) : this(ReadOnlyMemory<byte>.Empty) => _all = all;
 
+    public readonly StoredFields Copy() => _all is { } all ? new StoredFields([.. all]) : this;
+
     public ChunkList All => _all ?? Interlocked.CompareExchange(ref _all, LcfIO.ReadStruct(_data), null) ?? _all!;
 
     public readonly ReadOnlyMemory<byte>? Get(int id)

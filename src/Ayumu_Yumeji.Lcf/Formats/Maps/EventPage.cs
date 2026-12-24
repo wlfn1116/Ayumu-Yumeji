@@ -34,6 +34,11 @@ public readonly record struct PageCondition(int Flags, int SwitchA, int SwitchB,
         test.OnSwitch > 0 ? WithSwitch(test.OnSwitch) : test.Item > 0 ? this with { Flags = Flags | UsesItem, Item = test.Item }
         : test.Least is var (variable, value) ? WithVariable(variable, value) : this;
 
+    internal PageCondition Without(Test test) =>
+        test.Variable > 0 ? this with { Flags = Flags & ~UsesVariable, Variable = None.Variable, Value = None.Value, Operator = None.Operator }
+        : (Flags & UsesSwitchA) != 0 && SwitchA == test.OnSwitch ? this with { Flags = Flags & ~UsesSwitchA, SwitchA = None.SwitchA }
+        : this with { Flags = Flags & ~UsesSwitchB, SwitchB = None.SwitchB };
+
     public bool Takes(Test test) =>
         test.OnSwitch > 0 ? TakesSwitch : test.Item > 0 ? (Flags & UsesItem) == 0 : test.Least != null && TakesVariable;
 }
@@ -132,12 +137,21 @@ public sealed class EventPage
 
     public string GraphicText() => !UsesTile ? $"{CharSet} {CharIndex + 1}" : CharIndex > 0 ? $"Tile {CharIndex}" : Words.None;
 
-    public EventPage Clone() => new(new StoredFields([.. Raw]))
+    public EventPage Clone() => new EventPage(_raw.Copy()).Like(this);
+
+    internal void PutBack(EventPage state)
     {
-        Number = Number, Condition = Condition, CharSet = CharSet, CharIndex = CharIndex, Direction = Direction, Pattern = Pattern,
-        Translucent = Translucent, MoveType = MoveType, MoveFrequency = MoveFrequency, Trigger = Trigger, Layer = Layer,
-        NoOverlap = NoOverlap, AnimationType = AnimationType, MoveSpeed = MoveSpeed, Commands = [.. Commands],
-    };
+        _raw = state._raw.Copy();
+        Like(state);
+    }
+
+    private EventPage Like(EventPage other)
+    {
+        (Number, Condition, CharSet, CharIndex, Direction, Pattern) = (other.Number, other.Condition, other.CharSet, other.CharIndex, other.Direction, other.Pattern);
+        (Translucent, MoveType, MoveFrequency, Trigger, Layer) = (other.Translucent, other.MoveType, other.MoveFrequency, other.Trigger, other.Layer);
+        (NoOverlap, AnimationType, MoveSpeed, Commands) = (other.NoOverlap, other.AnimationType, other.MoveSpeed, [.. other.Commands]);
+        return this;
+    }
 
     internal EventPage Needing(Test test)
     {

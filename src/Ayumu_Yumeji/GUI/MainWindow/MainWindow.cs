@@ -79,6 +79,8 @@ internal sealed partial class MainWindow
         };
         _work.UnsavedIn = title => Array.Find(_tabs, tab => tab.Title == title)?.Unsaved ?? 0;
         _work.ChangedMaps = () => [.. _maps.ChangedMaps()];
+        _work.OtherMaps = _maps.OtherMaps;
+        _work.RecordOnMaps = (name, changes) => _maps.Record(name, changes);
 
         _bottomPanelHeight = settings.BottomPanelHeight;
         int saved = Array.FindIndex(_tabs, tab => tab.Title == settings.ActiveTab);

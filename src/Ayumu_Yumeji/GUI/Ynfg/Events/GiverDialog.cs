@@ -6,7 +6,7 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed class GiverDialog(Workspace workspace, Map map, int x, int y, int item) : EventDialog(workspace, "New event that gives an effect")
+internal sealed class GiverDialog(Workspace workspace, Map map, int x, int y, int item) : EventDialog(workspace, map)
 {
     private const uint GraphicField = 1;
 
@@ -14,25 +14,29 @@ internal sealed class GiverDialog(Workspace workspace, Map map, int x, int y, in
     private readonly GraphicPicker _graphics = new();
     private readonly NeedField _needs = new(workspace);
 
-    public override string Making => $"the event that gives an effect on map {map.Id:0000}";
+    public override string Title => "New event that gives an effect";
 
-    public override List<EventChange> Make(NewRecords records)
+    public override string Making => $"the event that gives an effect on map {_map.Id:0000}";
+
+    protected override void Make(NewRecords draft)
     {
-        _giver.Needs = _needs.Of(records);
-        return _giver.Make(work.EffectSystem, records);
+        _giver.Needs = _needs.Of(draft);
+        _giver.Make(work.EffectSystem, draft);
     }
 
     protected override string? Fields(Game game)
     {
         _label = LabelWidth("Effect", "Graphic", "Only while", "Sound", "Animation", "Message");
-        EffectRow(ref _giver.Item, work.EffectSystem.Items);
+        Row("Effect");
+        NamePicker.Among("##effect", ref _giver.Item, work.Records(DbSections.Items), work.EffectSystem.Items);
         FormLabel("Graphic", _label);
         _graphics.Field(game, work, GraphicField, "Graphic", GraphicKind.Character, ref _giver.Graphic, ref _giver.Place);
         _graphics.Draw(game, work);
         FormLabel("Only while", _label);
         _needs.Draw("##needs", Field);
         SoundRow("Sound", "giving", ref _giver.Sound);
-        AnimationRow("Animation", "##animation", ref _giver.Animation);
+        Row("Animation");
+        Animation("##animation", ref _giver.Animation);
         Tip("It's shown on the player.");
         FormLabel("Message", _label);
         string text = _giver.Text ?? game.Database.ItemName(_giver.Item);

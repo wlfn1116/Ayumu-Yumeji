@@ -19,9 +19,8 @@ internal static class EffectSwaps
         void Search(int id, EventCommand[] list, CommandPart part)
         {
             var steps = new List<(int Effect, bool Back, int End)>();
-            for (int i = part.From, next; i < part.To; i = next)
+            foreach (var (i, next, _) in part.Steps(list))
             {
-                next = CommandEdit.End(list, i);
                 var last = new Dictionary<int, bool>();
                 foreach (var c in list.AsSpan(i, next - i))
                     if (c.Code == Cmd.Item && c.Arg(1) == 0 && owners.TryGetValue(c.Arg(2), out int owner)) last[owner] = c.Arg(0) == 0;

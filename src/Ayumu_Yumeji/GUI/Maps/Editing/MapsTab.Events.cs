@@ -22,7 +22,6 @@ internal sealed partial class MapsTab
         if (Locked) return;
         if (MapEdits.TransferEvent(map, x, y, toMap, toX, toY, direction, game.Database.Is2003) is not { } made) return;
         Record($"the transfer event on map {map.Id:0000}", [made]);
-        EventsChanged(map);
         Select(made.Id);
     }
 
@@ -41,8 +40,7 @@ internal sealed partial class MapsTab
         var changes = MapEdits.TransferPair(map, other.Map, x, y, toX, toY, direction, game.Database.Is2003, out string? note);
         if (note != null) work.Log.LogWarning(note);
         if (changes.Count == 0) return;
-        Record(toMap == map.Id ? $"the door pair on map {map.Id:0000}" : $"the door pair between maps {map.Id:0000} and {toMap:0000}", changes, Docs(other));
-        EventsChanged(map);
+        Record(toMap == map.Id ? $"the door pair on map {map.Id:0000}" : $"the door pair between maps {map.Id:0000} and {toMap:0000}", changes);
         if (changes.Find(c => ReferenceEquals(c.Map, map) && c.After is { } ev && (ev.X, ev.Y) == (x, y)) is { After: not null } door) Select(door.Id);
     }
 
@@ -52,27 +50,17 @@ internal sealed partial class MapsTab
         if (toMap == map.Id || DocOf(game, toMap) is not { } other) return;
         var changes = MapEdits.EdgeExits(map, other.Map, x, y, toX, toY, game.Database.Is2003);
         if (changes.Count == 0) return;
-        Record($"the edge exits between maps {map.Id:0000} and {toMap:0000}", changes, Docs(other));
-        EventsChanged(map);
+        Record($"the edge exits between maps {map.Id:0000} and {toMap:0000}", changes);
     }
 
     private bool MoveEvents(Map map, IReadOnlyList<MapEvent> events, int dx, int dy, bool merge = false)
     {
-        if (Locked || work.Game is not { } game) return false;
-        var docs = new Dictionary<int, Doc>();
-        Map? MapOf(int id)
-        {
-            if (docs.TryGetValue(id, out var doc)) return doc.Map;
-            if (DocOf(game, id) is not { } found) return null;
-            docs[id] = found;
-            return found.Map;
-        }
+        if (Locked) return false;
         foreach (var ev in events)
             if (_chosen.ContainsKey(ev.Id)) _chosen[ev.Id] = ChosenAt(map, ev);
-        var changes = MapEdits.Move(map, events, dx, dy, MapOf, Around);
+        var changes = MapEdits.Move(map, events, dx, dy, OtherMaps(), Around);
         if (changes.Count == 0) return false;
-        Record($"moving {Named(events)} on map {map.Id:0000}", changes, docs, merge: merge);
-        EventsChanged(map);
+        Record($"moving {Named(events)} on map {map.Id:0000}", changes, merge: merge);
         return true;
     }
 
@@ -84,7 +72,6 @@ internal sealed partial class MapsTab
         int from = ev.Id;
         bool selected = _selected == from, chosen = _chosen.ContainsKey(from);
         Record($"renumbering EV{from:0000} on map {map.Id:0000}", MapEdits.Renumber(map, ev, to, is2003, work.Settings.NamesFollowNumbers));
-        EventsChanged(map);
         if (selected) Choose(to);
         else if (chosen) _chosen[to] = null;
         Tell(MapEdits.CommonEventsUsing(game.Database, map.Id, from, is2003), from, gone: true);
@@ -109,8 +96,6 @@ internal sealed partial class MapsTab
 
     private static string Named(IReadOnlyList<MapEvent> events) => events.Count == 1 ? $"EV{events[0].Id:0000}" : Words.Counted(events.Count, "event");
 
-    private static Dictionary<int, Doc> Docs(params Doc[] docs) => docs.ToDictionary(doc => doc.Map.Id);
-
     private void Scatter(Map map, int cx, int cy, int copies, int within)
     {
         if (Locked || work.Game is not { } game || CopiedEvents is not { } clip || _scene?.Tiles is not { } tiles) return;
@@ -119,7 +104,6 @@ internal sealed partial class MapsTab
                                        work.Settings.NamesFollowNumbers, Around);
         if (changes.Count == 0) return;
         Record($"the copies on map {map.Id:0000}", changes);
-        EventsChanged(map);
         work.LogPasted(events.Length == 1 ? "event" : "events", lost, lacks);
     }
 
@@ -155,8 +139,13 @@ internal sealed partial class MapsTab
         }
         if (placed is not { } made) return;
         Record($"the template on map {map.Id:0000}", [made]);
-        EventsChanged(map);
         Select(made.Id);
+    }
+
+    public Func<int, Map?> OtherMaps()
+    {
+        var read = new Dictionary<int, Map?>();
+        return id => read.TryGetValue(id, out var map) ? map : read[id] = work.Game is { } game ? DocOf(game, id)?.Map : null;
     }
 
     public IEnumerable<Map> ChangedMaps()
@@ -195,7 +184,6 @@ internal sealed partial class MapsTab
             return;
         }
         Record($"pasting {Words.Counted(changes.Count, "event")} on map {map.Id:0000}", changes);
-        EventsChanged(map);
         Select(changes[0].Id);
         foreach (var (change, seen) in changes.Zip(MapEdits.Placed(events, x, y))) _chosen[change.Id] = seen;
         work.LogPasted(events.Length == 1 ? "event" : "events", lost, lacks);
@@ -205,6 +193,5 @@ internal sealed partial class MapsTab
     {
         if (Locked || events.Count == 0) return;
         Record($"deleting {Named(events)} on map {map.Id:0000}", MapEdits.Delete(map, events));
-        EventsChanged(map);
     }
 }

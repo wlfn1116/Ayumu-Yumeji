@@ -172,7 +172,7 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
         EndBox();
 
         Panel([1f], [0f, 0f, 0f, 1f]);
-        _label = LabelWidth("Common event", "Attack graphic", "Toggle switch", "Repeat every");
+        _label = LabelWidth(WhenUnequipped, "Common event", "Attack graphic", "Toggle switch", "Repeat every");
         Box("Equipping", 0, 0);
         DrawChange("on", details, details.Equipping);
         EndBox();
