@@ -128,10 +128,10 @@ internal sealed partial class ExplorerTab
         string Of(int map, int node) => node >= 0 ? Name(graph, node) : there.GetValueOrDefault(map, map.ToString("0000"));
         void Fill(LinkState[] states, int kind)
         {
-            foreach (var state in states)
+            foreach (var (from, to) in states.Select(state => state.Forth ? (state.A, state.B) : (state.B, state.A)).Order())
             {
-                int a = graph.NodeOf(state.A), b = graph.NodeOf(state.B);
-                _compareLines[kind].Add(((a, b), $"{Of(state.A, a)}  to  {Of(state.B, b)}"));
+                int a = graph.NodeOf(from), b = graph.NodeOf(to);
+                _compareLines[kind].Add(((a, b), $"{Of(from, a)}  to  {Of(to, b)}"));
             }
         }
         Fill(diff.Added, LinkAdded);
@@ -169,7 +169,7 @@ internal sealed partial class ExplorerTab
                 ColoredText(Gray, $"{ChangeHeads[kind]} (0)");
                 continue;
             }
-            if (Folded($"{ChangeHeads[kind]} ({lines.Count})", ChangeIds[kind], lines, _compareFolds[kind])) DrawCompareLines(graph, lines, _compareFolds[kind].Shown);
+            if (Folded($"{ChangeHeads[kind]} ({lines.Count})", ChangeIds[kind], lines, _compareFolds[kind])) DrawCompareLines(graph, lines, ChangeIds[kind], _compareFolds[kind].Shown);
         }
         if (_onlyHere.Count == 0) ColoredText(Gray, "No map is only in this version.");
         else FoldedMaps(graph, $"Maps only in this version ({_onlyHere.Count})", "only_here", _onlyHere, _onlyHereFold);
@@ -178,8 +178,9 @@ internal sealed partial class ExplorerTab
             foreach (int row in VisibleRows(_onlyThereFold.Shown.Count)) TextFitted(_onlyThere[_onlyThereFold.Shown[row]].Label);
     }
 
-    private void DrawCompareLines(MapGraph graph, List<((int A, int B) Of, string Label)> lines, List<int> shown)
+    private void DrawCompareLines(MapGraph graph, List<((int A, int B) Of, string Label)> lines, string id, List<int> shown)
     {
+        ImGui.PushID(id);
         foreach (int row in VisibleRows(shown.Count))
         {
             var ((a, b), label) = lines[shown[row]];
@@ -191,5 +192,6 @@ internal sealed partial class ExplorerTab
             }
             ImGui.PopID();
         }
+        ImGui.PopID();
     }
 }

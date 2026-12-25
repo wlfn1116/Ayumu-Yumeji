@@ -59,9 +59,10 @@ internal sealed partial class CommandListView
     private void DrawParameters(float label, int from)
     {
         float inner = InnerGap;
+        int across = Math.Max(1, (int)((_field + inner) / (NumberWidth + inner)));
         for (int i = from; i < _editArgs.Count; i++)
         {
-            if ((i - from) % 4 == 0) FormLabel(i == from ? "Parameters" : "", label);
+            if ((i - from) % across == 0) FormLabel(i == from ? "Parameters" : "", label);
             else ImGui.SameLine(0, inner);
             int value = _editArgs[i];
             ImGui.SetNextItemWidth(NumberWidth);
