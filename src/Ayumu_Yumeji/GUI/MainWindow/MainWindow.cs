@@ -230,6 +230,7 @@ internal sealed partial class MainWindow
         DrawBottomPanel(showLog, progress);
         DrawUnsavedMaps();
         if (!ImGui.IsPopupOpen(UnsavedPopup)) DrawChanged();
+        Playtest.DrawProblem(_work);
         _jumpTo.Draw(_work);
         ImGui.End();
         if (!framed) HideFrameOnTextBox();

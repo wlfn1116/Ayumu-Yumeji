@@ -346,7 +346,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log.LogError($"Could not put the game and its {Words.Delta} folder together to play: {ex.Message}");
+            Log.LogError(PlayProblem = $"Could not put the game and its {Words.Delta} folder together to play: {ex.Message}");
             return null;
         }
     }

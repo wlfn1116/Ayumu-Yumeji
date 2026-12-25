@@ -8,18 +8,20 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class Workspace
 {
+    public string? PlayProblem { get; set; }
+
     public void Play(PlayPlace? at, bool testMode)
     {
         if (Playing() is not var (game, root, player, own)) return;
         bool easy = player != null;
         if (!easy && (at != null || !Runs(own)))
         {
-            Log.LogWarning((at != null ? "Starting on a chosen square needs EasyRPG Player. " : $"There is no {Players} to start the game with. ") + Playtest.GetPlayer);
+            Log.LogWarning(PlayProblem = (at != null ? "Starting on a chosen square needs EasyRPG Player. " : $"There is no {Players} to start the game with. ") + Playtest.GetPlayer);
             return;
         }
         if (Playtest.Arguments(this, game, easy, at, testMode, root, out string folder, out string problem) is not { } arguments)
         {
-            Log.LogWarning(problem);
+            Log.LogWarning(PlayProblem = problem);
             return;
         }
         if (UnsavedMaps() > 0) Log.LogWarning("The game runs from its saved files, so unsaved changes aren't included.");
@@ -40,12 +42,12 @@ internal sealed partial class Workspace
         foreach (string argument in beside ? arguments : ["--project-path", project, .. arguments]) start.ArgumentList.Add(argument);
         try
         {
-            Process.Start(start)?.Dispose();
+            Playtest.Start(start, this);
             Log.Log(started($"{Path.GetFileName(start.FileName)} {string.Join(' ', start.ArgumentList)}"));
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
         {
-            Log.LogError($"Could not start {start.FileName}: {ex.Message}");
+            Log.LogError(PlayProblem = $"Could not start {start.FileName}: {ex.Message}");
         }
     }
 
@@ -55,7 +57,7 @@ internal sealed partial class Workspace
         bool easy = player != null;
         if (!easy && !Runs(own))
         {
-            Log.LogWarning($"There is no {Players} to run the battle test with. {Playtest.GetPlayer}");
+            Log.LogWarning(PlayProblem = $"There is no {Players} to run the battle test with. {Playtest.GetPlayer}");
             return;
         }
         List<string> arguments = easy ? ["--battle-test", troop.ToString()] : ["BattleTest", "HideTitle", Settings.PlayFullscreen ? "FullScreen" : "Window", troop.ToString()];

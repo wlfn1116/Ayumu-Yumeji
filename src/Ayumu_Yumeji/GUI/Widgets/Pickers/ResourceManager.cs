@@ -186,13 +186,7 @@ internal sealed partial class ResourceManager
         OpenAsked(DeleteId, ref _openDelete);
         OpenAsked(ColorTitle, ref _openColor);
 
-        if (BeginDialog(MessageId))
-        {
-            WrappedText(_message, Em(30f));
-            ImGui.Spacing();
-            if (Theme.PrimaryButton("OK", DialogButton) || EscapePressed()) ImGui.CloseCurrentPopup();
-            ImGui.EndPopup();
-        }
+        MessageDialog(MessageId, _message);
 
         if (BeginDialog(ReplaceId))
         {

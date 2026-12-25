@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
@@ -15,4 +17,6 @@ internal sealed partial class Playtest
         string own = Path.Combine(game.Folder, "Player.exe"), chosen = OnDisk.Typed(work.Settings.EasyRpgPlayer);
         return File.Exists(own) ? own : chosen.Length > 0 && File.Exists(chosen) ? chosen : null;
     }
+
+    public static void Start(ProcessStartInfo start, Workspace work) => Process.Start(start)?.Dispose();
 }

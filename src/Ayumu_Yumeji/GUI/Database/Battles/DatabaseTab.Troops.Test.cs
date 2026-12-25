@@ -50,6 +50,7 @@ internal sealed partial class DatabaseTab
         if (start || ok) StoreBattleTest(game, db, background: start);
         if (ok || cancel) ImGui.CloseCurrentPopup();
         _form.Touched = was;
+        Playtest.DrawProblem(work, onDialog: true);
         ImGui.EndPopup();
         if (!start) return;
         work.SaveDatabase();

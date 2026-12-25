@@ -13,6 +13,7 @@ internal sealed partial class Playtest
 
     private const string NeedsPlayer = $"Needs EasyRPG Player. {GetPlayer}";
     private const string StartTick = "Replace party starting position", PartyTick = "Replace initial party";
+    private const string ProblemPopup = "Playtest";
     private const uint StartField = 1;
 
     private static (string Folder, string Chosen, bool Has, long At) _player = ("", "", false, 0);
@@ -33,6 +34,17 @@ internal sealed partial class Playtest
         if (_player.Folder != game.Folder || _player.Chosen != work.Settings.EasyRpgPlayer || now - _player.At > 1000)
             _player = (game.Folder, work.Settings.EasyRpgPlayer, Player(work, game) != null, now);
         return _player.Has;
+    }
+
+    public static void DrawProblem(Workspace work, bool onDialog = false)
+    {
+        if (work.PlayProblem is not { } problem) return;
+        if (!ImGui.IsPopupOpen(ProblemPopup))
+        {
+            if (AnyPopup && !onDialog) return;
+            ImGui.OpenPopup(ProblemPopup);
+        }
+        if (MessageDialog(ProblemPopup, problem)) work.PlayProblem = null;
     }
 
     public static void Forget(Config.AppSettings s)

@@ -164,6 +164,17 @@ internal static partial class UI
         return true;
     }
 
+    public static bool MessageDialog(string title, string text)
+    {
+        if (!BeginDialog(title)) return false;
+        WrappedText(text, Em(30f));
+        ImGui.Spacing();
+        bool read = Theme.PrimaryButton("OK", DialogButton) | EnterKey() | EscapePressed();
+        if (read) ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
+        return read;
+    }
+
     public static bool CancelButton()
     {
         if (!ImGui.Button("Cancel", DialogButton) && !EscapePressed()) return false;
