@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
             new(Perf.Files, "Map side (squares)", "The largest width or height a map can be made or resized to. RPG Maker's editor makes no map larger than 500 by 500. This one takes effect at once."),
             new(Perf.Files + 1, "Squares in a map file", "The most squares a map file may have. A file past it counts as damaged and is not opened."),
             new(Perf.Files + 2, "Names in a database file", "The highest number a switch or variable can have. Past it, names in a database file are left out here, but stay in the file."),
-            new(Perf.Files + 3, "Picture side (pixels)", "The largest width or height a picture file may have. A file past it counts as damaged and is not opened."),
+            new(Perf.Files + 3, "Picture size (pixels)", "The most pixels a picture file may have. A file past it counts as damaged and is not opened."),
             new(Perf.Files + 4, "Map picture size (pixels)", "The most pixels a map saved as one picture may have. A map past it can't be saved as a picture."),
         ]),
     ];
@@ -152,9 +152,9 @@ internal sealed partial class MainWindow
         CardTiles.Wanted = s.DrawMapsOnCard;
         Lcf.MapThumbnails.PicturesKept = s.ThumbnailPictures;
         _work.Previews.Most = s.PreviewPictures;
-        var (side, squares, names, picture, pixels) = s.FileLimits;
+        var (side, squares, names, picture, mapPicture) = s.FileLimits;
         (Lcf.FileLimits.MapSide, Lcf.FileLimits.MapSquares, Lcf.FileLimits.Names) = (side, squares, names);
-        (Lcf.FileLimits.PictureSide, Lcf.FileLimits.MapPicturePixels) = (picture, pixels);
+        (Lcf.FileLimits.PicturePixels, Lcf.FileLimits.MapPicturePixels) = (picture, mapPicture);
         var analysis = s.AnalysisLimits;
         if (analysis == _analysisInUse) return;
         _analysisInUse = Lcf.AnalysisLimits.Current = analysis;

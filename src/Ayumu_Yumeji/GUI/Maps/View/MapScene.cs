@@ -397,7 +397,7 @@ internal sealed partial class MapScene : IDisposable
         if (_gridDashes is { } made && made.Tile == tile) return made.Texture;
         _gridDashes?.Texture.Release();
         int width = 1024 / tile * tile;
-        var texture = new Texture([.. Enumerable.Range(0, width).Select(x => x % tile < 2 ? 0u : 0xFFFFFFFFu)], width, 1);
+        var texture = new Texture(new Picture(width, 1, [.. Enumerable.Range(0, width).Select(x => x % tile < 2 ? 0u : 0xFFFFFFFFu)]));
         _gridDashes = (tile, texture);
         return texture;
     }

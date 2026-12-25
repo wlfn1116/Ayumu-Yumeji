@@ -41,6 +41,9 @@ public sealed partial class GameIndex
     public int CommandTexts { get; private set; }
 
     private Kept? _kept;
+    private bool _common = true;
+
+    internal bool Reads(int map) => map > 0 ? MapSizes.ContainsKey(map) : _common;
 
     public IEnumerable<(TextEntry Entry, TextPart Part)> FindTexts(Func<int, ReadOnlySpan<byte>, bool> wanted)
     {
@@ -88,8 +91,7 @@ public sealed partial class GameIndex
     {
         var limits = AnalysisLimits.Current;
         var was = before?._kept;
-        if (was == null || !ReferenceEquals(game.Database.CommonEvents, was.Events) || !SameBytes(game.Database.Troops, was.Troops)
-            || !game.Encoding.Equals(was.Encoding) || game.Is2003 != was.Is2003 || !limits.Equals(was.Limits) || game.ManiacLoops != was.ManiacLoops)
+        if (was == null || !was.Holds(game.Database.CommonEvents, game.Database.Troops, game.Encoding, game.Is2003) || !limits.Equals(was.Limits) || game.ManiacLoops != was.ManiacLoops)
             return Build(game, progress, cancel);
         var touched = new HashSet<int>(changed);
         foreach (var (id, path) in game.MapFiles)
@@ -117,8 +119,6 @@ public sealed partial class GameIndex
 
     private static Kept Basis(GameSnapshot game, AnalysisLimits limits) =>
         new(game.MapFiles, game.Database.CommonEvents, game.Database.Troops, game.Encoding, game.Is2003, limits, game.ManiacLoops, []);
-
-    private static bool SameBytes(ReadOnlyMemory<byte>? a, ReadOnlyMemory<byte>? b) => a.HasValue == b.HasValue && (!a.HasValue || a.Value.Equals(b!.Value));
 
     private static Part?[] Read(GameSnapshot game, int[] ids, bool common, Shared shared, Action<int, int>? progress, CancellationToken cancel)
     {
@@ -159,11 +159,13 @@ public sealed partial class GameIndex
         return new Assembler([new Slot(0, part, -1)], null).Assemble(null);
     }
 
-    public static GameIndex Of(IEnumerable<Map> maps, IReadOnlyDictionary<int, CommonEvent> commonEvents, Encoding encoding, bool is2003, ReadOnlyMemory<byte>? troops)
+    public static GameIndex Of(IEnumerable<Map> maps, IReadOnlyDictionary<int, CommonEvent> commonEvents, Encoding encoding, bool is2003, ReadOnlyMemory<byte>? troops,
+                               GameIndex? beside = null)
     {
         var shared = Shared.Of(commonEvents, AnalysisLimits.Current);
         var texts = new TextPart.Collector();
-        var slots = new List<Slot> { new(0, Common(commonEvents, troops, encoding, is2003, shared, texts), -1) };
+        bool common = beside?._kept?.Holds(commonEvents, troops, encoding, is2003) != true;
+        var slots = new List<Slot> { new(0, common ? Common(commonEvents, troops, encoding, is2003, shared, texts) : new Part(encoding, is2003, shared, texts), -1) };
         foreach (var map in maps.OrderBy(m => m.Id))
         {
             var part = new Part(encoding, is2003, shared, texts);
@@ -171,7 +173,9 @@ public sealed partial class GameIndex
             part.Finish();
             slots.Add(new Slot(map.Id, part, -1));
         }
-        return new Assembler([.. slots], null).Assemble(null);
+        var index = new Assembler([.. slots], null).Assemble(null);
+        index._common = common;
+        return index;
     }
 
     private static Part Common(IReadOnlyDictionary<int, CommonEvent> commonEvents, ReadOnlyMemory<byte>? troops, Encoding encoding, bool is2003, Shared shared,
@@ -220,15 +224,20 @@ public sealed partial class GameIndex
         if (held is not { } data) yield break;
         var condition = LcfIO.ReadStruct(data);
         var def = LcfSchema.Struct("TroopPageCondition");
-        int on = LcfValue.Int(condition, def.Field("flags")!, is2003);
         foreach (var (field, bit, kind, value) in TroopConditions)
-            if ((on >> bit & 1) != 0)
+            if (LcfValue.Bit(condition, def.Field("flags")!, bit))
                 yield return new(kind, LcfValue.Int(condition, def.Field(field)!, is2003), (byte)(value == null ? 0 : 1),
                                  value == null ? int.MinValue : LcfValue.Int(condition, def.Field(value)!, is2003));
     }
 
     private sealed record Kept(Dictionary<int, string> Files, IReadOnlyDictionary<int, CommonEvent> Events, ReadOnlyMemory<byte>? Troops,
-                               Encoding Encoding, bool Is2003, AnalysisLimits Limits, bool ManiacLoops, PartInfo[] Parts);
+                               Encoding Encoding, bool Is2003, AnalysisLimits Limits, bool ManiacLoops, PartInfo[] Parts)
+    {
+        public bool Holds(IReadOnlyDictionary<int, CommonEvent> events, ReadOnlyMemory<byte>? troops, Encoding encoding, bool is2003) =>
+            ReferenceEquals(Events, events) && SameBytes(Troops, troops) && Encoding.Equals(encoding) && Is2003 == is2003;
+
+        private static bool SameBytes(ReadOnlyMemory<byte>? a, ReadOnlyMemory<byte>? b) => a.HasValue == b.HasValue && (!a.HasValue || a.Value.Equals(b!.Value));
+    }
 
     public Dictionary<int, List<Use>> Table(DbSection section) =>
         section == DbSections.Switches ? Switches : section == DbSections.Variables ? Variables : section == DbSections.StringVariables ? Strings

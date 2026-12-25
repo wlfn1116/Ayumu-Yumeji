@@ -10,6 +10,6 @@ internal static partial class LogColor
 
     public static string Remove(string text) => Code().Replace(text, "");
 
-    [GeneratedRegex(@"\e\[(?:38;2;(\d+);(\d+);(\d+)|0)m")]
+    [GeneratedRegex(@"\e\[(?:38;2;([0-9]{1,3});([0-9]{1,3});([0-9]{1,3})|0)m")]
     public static partial Regex Code();
 }

@@ -28,9 +28,10 @@ internal sealed partial class MapsTab(Workspace work) : ITab
     private readonly FloatingPane _treePane = new("Map Tree###map_tree_float", "##map_tree", work.Settings.MapTree),
                                   _inspectorPane = new("Properties###map_inspector_float", "##map_inspector", work.Settings.Inspector);
 
+    public void ForgetGame() => Dispose();
+
     public void Dispose()
     {
-        if (_sceneGame is { Tree.Dirty: true } left) work.WriteTree(left);
         _sceneGame = null;
         _scene?.Dispose();
         _scene = null;
@@ -185,10 +186,10 @@ internal sealed partial class MapsTab(Workspace work) : ITab
             }
             return;
         }
-        float least = Em(Least), leastInspector = LeastInspectorWidth();
-        tree.Width = Math.Clamp(tree.Width, least, MathF.Max(least, avail * 0.5f));
-        inspector.Width = Math.Clamp(inspector.Width, leastInspector, MathF.Max(leastInspector, avail * 0.6f));
-        float middle = MathF.Max(least, avail - tree.Width - inspector.Width - FloatingPane.SplitterWidth * 2f - style.ItemSpacing.X * 4f);
+        float least = Em(Least), leastInspector = LeastInspectorWidth(), room = avail - least - FloatingPane.SplitterWidth * 2f - style.ItemSpacing.X * 4f;
+        room -= _treePane.FitColumn(least, MathF.Min(avail * 0.5f, room - leastInspector));
+        room -= _inspectorPane.FitColumn(leastInspector, MathF.Min(avail * 0.6f, room));
+        float middle = least + MathF.Max(0f, room);
 
         if (!tree.OnRight)
             using (_treePane.Column(last: false)) DrawTree(game);

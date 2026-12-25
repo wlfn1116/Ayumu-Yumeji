@@ -137,6 +137,8 @@ internal sealed partial class ExplorerTab
         _allRoutes.Clear();
         _routes.Clear();
         _shownRoutes.Clear();
+        _menuRoutes.Clear();
+        _menuLinks.Clear();
         _routesVersion++;
     }
 
@@ -318,11 +320,12 @@ internal sealed partial class ExplorerTab
 
     private void Others(MapGraph graph, List<(int Node, string Label)> others, string id, List<int>? shown = null, Func<int, string>? tip = null, Func<int, int[]>? link = null)
     {
+        ImGui.PushID(id);
         foreach (int row in VisibleRows(shown?.Count ?? others.Count))
         {
             int i = shown?[row] ?? row;
             ImGui.PushID(i);
-            if (ImGui.Selectable(id)) Select(graph, others[i].Node);
+            if (ImGui.Selectable("##other")) Select(graph, others[i].Node);
             if (link != null && ImGui.BeginPopupContextItem("##link_menu"))
             {
                 ConditionsMenu(graph, [("", link(i), LinkConditions(graph, link(i)), 0u)], "");
@@ -333,5 +336,6 @@ internal sealed partial class ExplorerTab
             TextFitted(others[i].Label);
             ImGui.PopID();
         }
+        ImGui.PopID();
     }
 }

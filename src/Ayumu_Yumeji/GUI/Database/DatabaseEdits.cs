@@ -119,19 +119,19 @@ internal sealed class DatabaseEdits(Workspace work)
         return pressed;
     }
 
-    public (DbSection Section, int Id)? TakeBack(Database db, int way)
+    public List<(DbSection Section, int Id)> TakeBack(Database db, int way)
     {
-        if (way == 0) return null;
+        if (way == 0) return [];
         bool again = way > 0;
         Keep(db);
-        if (_steps.Next(again) is not { } step) return null;
+        if (_steps.Next(again) is not { } step) return [];
         var (records, terms) = step;
         string name = records.Count > 0 ? string.Join(" and ", records.Select(edit => Named(edit.Section, edit.Ids)))
             : $"the translation of {Named(terms[0].Place.Section, [.. terms.Select(edit => edit.Place.Id).Distinct()])}";
         if (!records.TrueForAll(edit => edit.Holds(db, after: !again)) || !terms.TrueForAll(edit => _termsOf!.Holds(edit, after: !again)))
         {
             work.Log.LogWarning($"Can't {(again ? "redo" : "undo")} the change to {name}: it has been changed since.");
-            return null;
+            return [];
         }
         db.SetRecording(false);
         foreach (var edit in records) edit.Apply(db, again);
@@ -142,7 +142,7 @@ internal sealed class DatabaseEdits(Workspace work)
         db.Refresh();
         work.GameChanged();
         work.Log.Log($"{(again ? "Redid" : "Undid")} the change to {name}.");
-        return records.Count > 0 ? (records[0].Section, records[0].Ids[0]) : (terms[0].Place.Section, terms[0].Place.Id);
+        return [.. records.SelectMany(edit => edit.Ids.Select(id => (edit.Section, id))), .. terms.Select(edit => (edit.Place.Section, edit.Place.Id))];
     }
 
     private static string Named(DbSection section, int[] ids) =>

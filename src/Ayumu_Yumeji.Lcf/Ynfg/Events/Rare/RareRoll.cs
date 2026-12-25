@@ -107,7 +107,7 @@ internal sealed record RareRoll(int Variable, int Highest)
     private static bool Alike(EventCommand a, EventCommand b) => Rolls(a) && Rolls(b) && (a.Arg(1), a.Arg(6)) == (b.Arg(1), b.Arg(6));
 
     private static bool Lucky(EventCommand[] list, int line) =>
-        CommandPart.Holding(list, line) is (var branch, _, false) && CommandPart.Of(list, branch).Otherwise is { } other && Alike(list[other.From], list[line]);
+        CommandPart.Holding(list, line) is (var branch, _, false) && CommandPart.Of(list, branch).Otherwise is { } other && other.In(list) is [var usual, ..] && Alike(usual, list[line]);
 
     private static (RareRoll Roll, int From, int To) Read(EventCommand[] list, int line)
     {

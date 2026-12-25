@@ -21,7 +21,7 @@ public abstract class LineMerge<T> : LineMerge
         public Stretch Upto(Stretch next) => new(Was, next.WasEnd, Here, next.HereEnd, There, next.ThereEnd, Side);
     }
 
-    private protected readonly record struct Lists(T[]? Was, T[] Here, T[] There, T[] Made);
+    private protected readonly record struct Lists(T[]? Was, T[] Here, T[] There, T[] Made, T[] Named);
 
     private protected abstract bool Same(T a, T b);
 

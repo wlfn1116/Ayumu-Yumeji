@@ -17,18 +17,18 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
     private static (int Usual, int Better) _chances = (20, 5);
 
     private readonly int[] _ids;
-    private readonly RareEvent[] _made;
     private readonly NeedField _better;
     private RareEvents _rolls;
+    private RareEvent[] _made;
     private RareEvent? _only;
     private bool _anew, _typing, _hereOnly = true;
     private (int[] All, HashSet<int>? Run)? _leaving;
 
-    public RareDialog(Workspace workspace, Map map, IEnumerable<MapEvent> events) : base(workspace, map)
+    public RareDialog(Workspace workspace, Map map, IEnumerable<MapEvent> events, NewRecords live) : base(workspace, map, live)
     {
         (_ids, _better) = ([.. events.Select(ev => ev.Id)], new NeedField(workspace));
         _rolls = Read(Live.Draft());
-        _made = [.. _rolls.Units.Where(unit => unit.Made)];
+        _made = Made();
         if (_made is [var one]) _only = one;
         int count = _made.Length > 0 ? _made.Length : _ids.Length;
         Title = _made.Length > 0 ? count == 1 ? "Edit the rare event" : "Edit the rare events" : TitleFor(count > 1);
@@ -50,6 +50,8 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
 
     private RareEvents Read(NewRecords draft) => new(draft, work.EffectSystem, _map.Id, _ids, _anew);
 
+    private RareEvent[] Made() => [.. _rolls.Units.Where(unit => unit.Made)];
+
     private void Choose()
     {
         RareEvent[] chosen = _only != null ? [_only] : _anew || _made.Length == 0 ? [.. _rolls.Units] : _made;
@@ -61,14 +63,15 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
 
     private void Pick(RareEvent? only, bool anew)
     {
-        _only = only;
+        int at = Array.IndexOf(_made, only);
         if (_anew != anew)
         {
             _anew = anew;
             _rolls = Read(Live.Draft());
-            if (!anew && _only != null) _only = _rolls.Units[Array.IndexOf(_made, _only)];
+            if (!anew) _made = Made();
             Restart();
         }
+        _only = at < 0 ? null : _made[at];
         Choose();
     }
 
@@ -149,7 +152,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         if (!FittedCombo("##roll", _anew ? anew : _only == null ? all : Name(_only))) return;
         if (_made.Length > 1 && ComboRow(all, !_anew && _only == null)) Pick(null, anew: false);
         foreach (var (at, unit) in _made.Index())
-            if (ComboRow(Id(Name(unit), "##", at.ToString()), !_anew && _only?.Settings == unit.Settings)) Pick(unit, anew: false);
+            if (ComboRow(Id(Name(unit), "##", at.ToString()), !_anew && _only == unit)) Pick(unit, anew: false);
         if (ComboRow(anew, _anew)) Pick(null, anew: true);
         ImGui.EndCombo();
     }

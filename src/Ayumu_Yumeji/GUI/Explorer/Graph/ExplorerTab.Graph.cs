@@ -7,7 +7,7 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed partial class ExplorerTab
 {
     private const double TipDelay = 0.3;
-    private int _hover = -1, _selectedNode = -1, _menuNode = -1, _tipNode = -1;
+    private int _hover = -1, _selectedNode = -1, _menuMap, _tipNode = -1;
     private double _tipSince, _stepsSince;
     private (int, int) _stepsTip = (-1, -1);
 
@@ -88,7 +88,7 @@ internal sealed partial class ExplorerTab
             {
                 if (over >= 0)
                 {
-                    _menuNode = over;
+                    _menuMap = map;
                     ImGui.OpenPopup("##explorer_map_menu");
                 }
                 else if (LinesAt(io.MousePos)) ImGui.OpenPopup("##explorer_link_menu");

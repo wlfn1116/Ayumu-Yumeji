@@ -145,7 +145,7 @@ public static class GameProblems
 
     private static void MissingFiles(GameSnapshot game, List<GameProblem> problems, CancellationToken cancel)
     {
-        var files = new Dictionary<(string Folder, bool Picture), HashSet<string>>();
+        var files = new Dictionary<(string Folder, ResourceKind Kind), HashSet<string>>();
         var missing = new Dictionary<(string Folder, string Name), FileUses>(FileKey.Comparer);
         var named = ResourceUses.InMaps(game, cancel).Values.Concat(ResourceUses.InDatabase(game.Database.Parts, game.Encoding, game.Is2003)
                                                           .Concat(ResourceUses.InTree(game.Tree)).Select(use => new FileUses(use, 1)));
@@ -155,8 +155,8 @@ public static class GameProblems
             if (folder == ResourceUses.FontFolder) continue;
             if (Resources.Place(folder, name) is { } place)
             {
-                var kind = (Folder: place.Folder.ToUpperInvariant(), Picture: !Resources.IsSound(folder));
-                if (!files.TryGetValue(kind, out var names)) files[kind] = names = game.FileNames(place.Folder, kind.Picture);
+                var kind = (Folder: place.Folder.ToUpperInvariant(), Kind: Resources.KindOf(folder));
+                if (!files.TryGetValue(kind, out var names)) files[kind] = names = game.FileNames(place.Folder, kind.Kind);
                 if (names.Contains(place.Name)) continue;
             }
             missing[(folder, name)] = missing.TryGetValue((folder, name), out var seen) ? seen with { Count = seen.Count + uses.Count } : uses;

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -6,19 +7,20 @@ public sealed partial class Game
 {
     private readonly Dictionary<string, FolderFiles> _folders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _folderLock = new();
+    private readonly ConcurrentDictionary<string, string> _unread = new(StringComparer.OrdinalIgnoreCase);
     private string? _rtpSeen;
 
     private sealed class FolderFiles
     {
-        public Dictionary<string, string>? Pictures, Others, Rtp;
+        public readonly Dictionary<ResourceKind, Dictionary<string, string>> All = [], Rtp = [];
         public NameList? Names;
     }
 
-    public string? Asset(string folder, string name) => FileNamed(folder, name, pictures: true);
+    public static Action<string, string> CouldNotRead = static (_, _) => { };
 
-    public string? FilePath(string folder, string name) => FileNamed(folder, name, pictures: false);
+    public string? Asset(string folder, string name) => FileNamed(folder, name, ResourceKind.Picture);
 
-    public string? MediaPath(string folder, string name) => FileNamed(folder, name, !Resources.IsSound(folder));
+    public string? FilePath(string folder, string name) => FileNamed(folder, name, Resources.KindOf(folder));
 
     public string? RtpFolder => FullPackage ? null : Rtp.Folder(Database.Is2003);
 
@@ -31,7 +33,7 @@ public sealed partial class Game
         lock (_folderLock)
         {
             if (fresh) _folders.Remove(folder);
-            return Files(folder).Names ??= Listed(FilesIn(folder, !Resources.IsSound(folder)));
+            return Files(folder).Names ??= Listed(FilesIn(folder, Resources.KindOf(folder)));
         }
     }
 
@@ -58,15 +60,16 @@ public sealed partial class Game
     {
         Rtp.Forget();
         lock (_folderLock) _folders.Clear();
+        _runtime = null;
         FilesVersion = Versions.Next();
     }
 
-    private string? FileNamed(string folder, string name, bool pictures)
+    private string? FileNamed(string folder, string name, ResourceKind kind)
     {
         if (name.Length == 0 || Resources.Place(folder, name) is not { } place) return null;
         lock (_folderLock)
-            return FilesIn(place.Folder, pictures).GetValueOrDefault(place.Name) ??
-                   (Rtp.Twin(place.Folder, place.Name, Database.Is2003) is { } twin ? RtpFiles(place.Folder).GetValueOrDefault(twin) : null);
+            return FilesIn(place.Folder, kind).GetValueOrDefault(place.Name) ??
+                   (Rtp.Twin(place.Folder, place.Name, Database.Is2003) is { } twin ? RtpFiles(place.Folder, kind).GetValueOrDefault(twin) : null);
     }
 
     private void FollowRtp()
@@ -85,32 +88,46 @@ public sealed partial class Game
         return files;
     }
 
-    private Dictionary<string, string> FilesIn(string folder, bool pictures)
+    private Dictionary<string, string> FilesIn(string folder, ResourceKind kind)
     {
-        var files = Files(folder);
-        return pictures ? files.Pictures ??= ReadAll(folder, pictures) : files.Others ??= ReadAll(folder, pictures);
+        var all = Files(folder).All;
+        return all.TryGetValue(kind, out var files) ? files : all[kind] = ReadAll(folder, kind);
     }
 
-    private Dictionary<string, string> RtpFiles(string folder) =>
-        Files(folder).Rtp ??= RtpFolder is { } rtp ? Read(OnDisk.Place(rtp, folder), file => !SafeWrite.IsKept(file)) : [];
+    private Dictionary<string, string> RtpFiles(string folder, ResourceKind kind)
+    {
+        var rtp = Files(folder).Rtp;
+        return rtp.TryGetValue(kind, out var files) ? files : rtp[kind] = RtpFolder is { } root ? Read(OnDisk.Place(root, folder), TypesOf(kind)) : [];
+    }
 
-    internal Dictionary<string, string> ReadAll(string folder, bool pictures)
+    private string[] TypesOf(ResourceKind kind) => Resources.InOrder(kind, kind is ResourceKind.Music or ResourceKind.Sound && Runtime.Targets == Lcf.Players.EasyRpg);
+
+    internal Dictionary<string, string> ReadAll(string folder, ResourceKind kind)
     {
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string dir in Roots(folder))
-            foreach (var (name, file) in Read(dir, file => Resources.Counts(pictures, file))) files.TryAdd(name, file);
+            foreach (var (name, file) in Read(dir, TypesOf(kind))) files.TryAdd(name, file);
         return files;
     }
 
-    private static Dictionary<string, string> Read(string dir, Func<string, bool> counts)
+    private Dictionary<string, string> Read(string dir, string[] types)
     {
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (!Directory.Exists(dir)) return files;
-        foreach (string file in Directory.EnumerateFiles(dir))
+        try
         {
-            if (!counts(file)) continue;
-            string name = OnDisk.NameOf(file);
-            if (!files.ContainsKey(name) || Path.GetExtension(file).Equals(".png", StringComparison.OrdinalIgnoreCase)) files[name] = file;
+            foreach (string file in Directory.EnumerateFiles(dir))
+            {
+                int rank = Resources.Rank(types, file);
+                if (rank < 0) continue;
+                string name = OnDisk.NameOf(file);
+                if (!files.TryGetValue(name, out string? other) || rank < Resources.Rank(types, other)) files[name] = file;
+            }
+            _unread.TryRemove(dir, out _);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (_unread.TryAdd(dir, ex.Message)) CouldNotRead(Path.GetFileName(dir), ex.Message);
         }
         return files;
     }
@@ -131,6 +148,6 @@ public sealed partial class Game
 
     public static bool IsSave(string relative) => SaveFileName().IsMatch(relative);
 
-    [GeneratedRegex(@"^save(\d{2})\.lsd$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^save([0-9]{2})\.lsd$", RegexOptions.IgnoreCase)]
     private static partial Regex SaveFileName();
 }

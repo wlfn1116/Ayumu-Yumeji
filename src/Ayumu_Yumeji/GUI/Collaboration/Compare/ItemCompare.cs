@@ -68,7 +68,7 @@ internal sealed partial class ItemCompare(Workspace work)
             work.Log.LogError($"Could not read {of.Title} to compare it.");
             return;
         }
-        (_of, _selected, _chosen) = (of, null, null);
+        (_of, _selected, _chosen, _listed) = (of, null, null, null);
         Use(merge);
         _version = of.Chooses && merge.Whole == null ? Version.Result : Version.There;
         _fit = true;
@@ -79,6 +79,7 @@ internal sealed partial class ItemCompare(Workspace work)
     private void Use(ItemMerge merge)
     {
         DropLayers();
+        var (listed, page, place) = (_listed, _page, _commands.At);
         (_merge, _gameVersion, _translationVersion) = (merge, work.GameVersion, work.TranslationVersion);
         (_ourText, _theirText) = (TextOf(_of!.Here), TextOf(_of.There));
         _selected = _selected == null ? null : merge.Find(_selected);
@@ -87,6 +88,11 @@ internal sealed partial class ItemCompare(Workspace work)
         Changed();
         MakeRows();
         Show(Listed);
+        if (listed != null && merge.Find(listed) == _listed)
+        {
+            if (page < _slots.Count) ShowPage(page);
+            _commands.Go(place);
+        }
 
         CommandText TextOf(Game of) => new(of.Database, of.Tree, _of.Here.Database.Encoding, work.Translation);
     }
@@ -94,9 +100,13 @@ internal sealed partial class ItemCompare(Workspace work)
     public void Close()
     {
         DropLayers();
-        (_all, _of, _next, _merge, _chosen, _selected, _ourText, _theirText, _focused) = ([], null, null, null, null, null, null, null, null);
+        (_all, _of, _next, _nextChange, _merge, _chosen, _selected, _ourText, _theirText, _focused) = ([], null, null, null, null, null, null, null, null, null);
+        (_accepts, _rejects) = (default, default);
+        (_listed, _slots, _herePage, _therePage, _commands) = (null, [], null, null, new());
+        _facts.Clear();
         _rows.Clear();
         _shown.Clear();
+        _warned.Clear();
         _cells.Clear();
         _talls.Clear();
         _palettes.Release();
@@ -219,6 +229,7 @@ internal sealed partial class ItemCompare(Workspace work)
         if (_chosen is { } chosen)
         {
             _chosen = null;
+            if (_nextChange != null) (_selected, _nextChange, _reveal) = (_nextChange, null, true);
             Use(chosen);
         }
         var of = _of!;
@@ -240,11 +251,10 @@ internal sealed partial class ItemCompare(Workspace work)
         DrawPictures();
     }
 
-    private void DrawBelow(Comparison of, float sides)
+    private void DrawBelow(Comparison of, PaneSize sides)
     {
-        var settings = work.Settings;
         float moved = Splitter("##compare_split", new Vector2(ImGui.GetContentRegionAvail().X, FloatingPane.SplitterWidth), sideBySide: false, wholeLine: true);
-        if (moved != 0f) settings.CompareSidesHeight = MathF.Max(LeastBelow, sides - moved);
+        if (moved != 0f) work.Settings.CompareSidesHeight = sides.Moved(-moved);
         ImGui.BeginChild("##compare_sides");
         DrawSides(of, _listed!);
         ImGui.EndChild();
@@ -253,11 +263,12 @@ internal sealed partial class ItemCompare(Workspace work)
     private static float LeastBelow => Em(9f);
     private static float SplitHeight => FloatingPane.SplitterWidth + ImGui.GetStyle().ItemSpacing.Y * 2f;
 
-    private float Below(float room, float needed)
+    private PaneSize Below(float room, float needed)
     {
         var settings = work.Settings;
         if (settings.CompareSidesHeight <= 0f) settings.CompareSidesHeight = room * 0.42f;
-        return Math.Clamp(MathF.Max(settings.CompareSidesHeight, room - SplitHeight - needed), LeastBelow, MathF.Max(LeastBelow, room - SplitHeight - MathF.Min(needed, LeastBelow)));
+        float free = room - SplitHeight;
+        return PaneSize.Of(settings.CompareSidesHeight, MathF.Max(LeastBelow, free - needed), free - MathF.Min(needed, LeastBelow));
     }
 
     private static bool Busy => ImGui.GetIO().WantTextInput || UI.AnyPopup;

@@ -26,7 +26,6 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
     private (int Records, int Translation) _shownOf;
     private int _shownVersion;
     private float _listWidth;
-    private Game? _game;
     private bool _openRecordMenu;
     private readonly HashSet<int> _chosen = [];
     private int _anchor;
@@ -62,6 +61,14 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
         return least;
     }
 
+    public override void ForgetGame()
+    {
+        base.ForgetGame();
+        _picked.Clear();
+        (_rowsFor, _troopLabelsOf) = ((null, "", false, -1, -1, null), null);
+        _chosen.Clear();
+    }
+
     public void Draw()
     {
         var game = work.Game;
@@ -71,13 +78,6 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
             return;
         }
         var db = game.Database;
-        if (!ReferenceEquals(_game, game))
-        {
-            _game = game;
-            _picked.Clear();
-            _rowsFor = (null, "", false, -1, -1, null);
-            _chosen.Clear();
-        }
         work.Edits.Watch(db);
         DrawOpen(game, db);
         work.Edits.Settle(db);
@@ -119,13 +119,12 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
         var style = ImGui.GetStyle();
         float least = MathF.Max(Em(13f), buttons * 3f + style.ItemInnerSpacing.X * 2f);
         float page = Em(WidestPage) + style.ScrollbarSize + Split + style.ItemSpacing.X * 2f;
-        _listWidth = Math.Clamp(_listWidth, least, MathF.Max(least, avail - page));
-        float fits = MathF.Max(least, ListLeast(db)), width = Math.Clamp(_listWidth, fits, MathF.Max(fits, avail - page));
-        ImGui.BeginChild("##db_list", new Vector2(width, 0));
+        var width = PaneSize.Of(_listWidth, MathF.Max(least, ListLeast(db)), avail - page);
+        ImGui.BeginChild("##db_list", new Vector2(width.Shown, 0));
         DrawList(db);
         ImGui.EndChild();
         ImGui.SameLine();
-        if (Splitter("##db_split", new Vector2(Split, ImGui.GetContentRegionAvail().Y), sideBySide: true, wholeLine: true) is var moved and not 0f) _listWidth = width + moved;
+        if (Splitter("##db_split", new Vector2(Split, ImGui.GetContentRegionAvail().Y), sideBySide: true, wholeLine: true) is var moved and not 0f) _listWidth = width.Moved(moved);
         ImGui.SameLine();
         ImGui.BeginChild("##db_detail", new Vector2(0, 0));
         DrawDetail(game, db);
@@ -134,7 +133,7 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
 
     private void TakeBack(Database db, int way)
     {
-        if (work.Edits.TakeBack(db, way) is not var (section, id)) return;
+        if (work.Edits.TakeBack(db, way) is not [var (section, id), ..]) return;
         if (section.IsTable) Ask(section, id);
         else (_showSection, _section) = (section, section);
     }

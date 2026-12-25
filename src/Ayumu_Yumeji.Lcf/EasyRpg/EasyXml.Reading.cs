@@ -9,6 +9,7 @@ public static partial class EasyXml
     {
         public string Name = "";
         public int Id;
+        public ReadOnlyMemory<char> Whole;
         public readonly StringBuilder Content = new();
         public readonly List<XNode> Kids = [];
         public string Text => Content.ToString();
@@ -46,11 +47,14 @@ public static partial class EasyXml
                 if (!stack.TryPop(out var open)) throw new InvalidDataException("The XML has an end tag with nothing open.");
                 int end = Skip(s, i, ">");
                 if (!s.AsSpan(i + 2, end - i - 3).TrimEnd().SequenceEqual(open.Name)) throw new InvalidDataException($"The XML closes {open.Name} with another end tag.");
+                open.Whole = open.Whole[..^(s.Length - end)];
                 i = end;
             }
             else
             {
+                int start = i;
                 var node = ReadTag(s, ref i, out bool closed);
+                node.Whole = closed ? s.AsMemory(start, i - start) : s.AsMemory(start);
                 if (stack.Count > 0) stack.Peek().Kids.Add(node);
                 else root ??= node;
                 if (!closed) stack.Push(node);
@@ -119,7 +123,7 @@ public static partial class EasyXml
                 if (!int.TryParse(entity[(hex ? 2 : 1)..], hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out int code) ||
                     code < 0 || code > 0x10FFFF || code is >= 0xD800 and <= 0xDFFF)
                     throw new InvalidDataException("The XML has a character reference that is not a character.");
-                into.Append(char.ConvertFromUtf32(code));
+                into.Append(char.ConvertFromUtf32(code is >= 0xE000 and <= 0xE03F ? code - 0xE000 : code));
             }
             else throw new InvalidDataException($"The XML has an entity, &{entity}; , that it does not define.");
             text = text[(amp + semi + 1)..];
@@ -144,20 +148,32 @@ public static partial class EasyXml
     private static int[] Numbers(string text, string kind) =>
         [.. Tokens(text).Select(t => kind == "b" ? (t == "T" ? 1 : 0) : ParseInt(t))];
 
-    private static string Restore(string text)
-    {
-        if (text.AsSpan().IndexOfAnyInRange('\uE000', '\uE03F') < 0) return text;
-        var sb = new StringBuilder(text.Length);
-        foreach (char c in text) sb.Append(c is >= '\uE000' and <= '\uE03F' ? (char)(c - 0xE000) : c);
-        return sb.ToString();
-    }
+    private const int AtStart = 1;
+
+    private static int Behind(XField f) => AtStart + 1 + f.Index;
+
+    private static int InFlags(XStruct def, XField f) => def.Fields.Length + Behind(f);
+
+    private static Chunk Unlisted(XNode node, int place) => new(place, Encoding.UTF8.GetBytes(node.Whole.ToString()));
 
     private static SV ReadNode(XStruct def, XNode node, bool k3)
     {
         var v = NewStruct(def, k3);
         v.Id = node.Id;
+        int place = AtStart;
         foreach (var kid in node.Kids)
-            if (def.ByName.TryGetValue(kid.Name, out int at)) v.V[at] = ReadFieldXml(def.Fields[at], kid, k3, v.V[at]);
+        {
+            if (!def.ByName.TryGetValue(kid.Name, out int at))
+            {
+                v.Unlisted.Add(Unlisted(kid, place));
+                continue;
+            }
+            var f = def.Fields[at];
+            v.V[at] = ReadFieldXml(f, kid, k3, v.V[at]);
+            if (f.Kind == 'F' && Child(kid, f.Of) is { } flags)
+                v.Unlisted.AddRange(flags.Kids.Where(flag => !FlagSets[f.Of].Names.Contains(flag.Name)).Select(flag => Unlisted(flag, InFlags(def, f))));
+            place = Behind(f);
+        }
         return v;
     }
 
@@ -171,7 +187,7 @@ public static partial class EasyXml
     {
         'I' => ParseInt(node.Text),
         'B' => Yes(node) ? 1 : 0,
-        'T' => Restore(node.Text),
+        'T' => node.Text,
         'S' => Child(node, f.Of) is { } inner ? ReadNode(Structs[f.Of], inner, k3) : fallback,
         'A' => node.Kids.Where(kid => kid.Name == f.Of).Select(kid => ReadNode(Structs[f.Of], kid, k3)).ToList(),
         'V' => Numbers(node.Text, f.Of),
@@ -185,11 +201,11 @@ public static partial class EasyXml
     };
 
     private static XCommand ReadCommandXml(XNode node) =>
-        new(NumberOf(node, "code"), NumberOf(node, "indent"), Restore(TextOf(node, "string")), Numbers(TextOf(node, "parameters"), "i"));
+        new(NumberOf(node, "code"), NumberOf(node, "indent"), TextOf(node, "string"), Numbers(TextOf(node, "parameters"), "i"));
 
     private static MoveStep ReadMoveXml(XNode node) =>
         new(NumberOf(node, "command_id"), NumberOf(node, "parameter_a"), NumberOf(node, "parameter_b"), NumberOf(node, "parameter_c"),
-            Restore(TextOf(node, "parameter_string")));
+            TextOf(node, "parameter_string"));
 
     private static bool[] ReadFlagsXml(XFlags set, XNode node)
     {
@@ -197,26 +213,5 @@ public static partial class EasyXml
         foreach (var kid in node.Kids)
             if (Array.IndexOf(set.Names, kid.Name) is >= 0 and var at) flags[at] = Yes(kid);
         return flags;
-    }
-
-    private static TreeV ReadTreeXml(XNode root, bool k3)
-    {
-        var node = Child(root, "TreeMap") ?? throw new InvalidDataException("The XML has no TreeMap element.");
-        var tree = new TreeV { Start = NewStruct(Structs["Start"], k3) };
-        foreach (var kid in node.Kids)
-        {
-            switch (kid.Name)
-            {
-                case "maps":
-                    tree.Maps = [.. kid.Kids.Where(k => k.Name == "MapInfo").Select(k => ReadNode(Structs["MapInfo"], k, k3))];
-                    break;
-                case "tree_order": tree.Order = Numbers(kid.Text, "i"); break;
-                case "active_node": tree.Active = ParseInt(kid.Text); break;
-                case "start":
-                    if (Child(kid, "Start") is { } start) tree.Start = ReadNode(Structs["Start"], start, k3);
-                    break;
-            }
-        }
-        return tree;
     }
 }

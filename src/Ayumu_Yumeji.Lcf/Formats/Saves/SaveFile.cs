@@ -103,9 +103,7 @@ public sealed partial class SaveFile : IPageState
 
     private Encoding NameEncoding(int stated, IEnumerable<ReadOnlyMemory<byte>?> names)
     {
-        if (stated > 0)
-            try { return Encoding.GetEncoding(stated); }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { }
+        if (stated > 0 && Transcode.Known(stated) is { } known) return known;
         var telling = names.OfType<ReadOnlyMemory<byte>>().Where(name => !Ascii.IsValid(name.Span)).ToList();
         return telling.Count > 0 && telling.TrueForAll(name => ValidUtf8(name.Span)) ? Encoding.UTF8 : _gameEncoding;
     }

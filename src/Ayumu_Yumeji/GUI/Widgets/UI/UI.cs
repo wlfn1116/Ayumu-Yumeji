@@ -136,11 +136,17 @@ internal static partial class UI
         ImGui.InvisibleButton(id, size, ImGuiButtonFlags.EnableNav);
         ImGui.PopItemFlag();
         bool hovered = ImGui.IsItemHovered(), active = ImGui.IsItemActive();
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var context = ImGui.GetCurrentContext();
         float moved = 0f;
-        if (active && ImGui.IsMouseDown(ImGuiMouseButton.Left)) moved = sideBySide ? ImGui.GetIO().MouseDelta.X : ImGui.GetIO().MouseDelta.Y;
+        if (active && context.ActiveIdSource == ImGuiInputSource.Mouse)
+        {
+            Vector2 away = ImGui.GetIO().MousePos - context.ActiveIdClickOffset - min;
+            moved = MathF.Round(sideBySide ? away.X : away.Y);
+        }
         if (ImGui.IsItemFocused())
         {
-            var context = ImGui.GetCurrentContext();
             var dir = context.NavMoveDir;
             if (dir == (sideBySide ? ImGuiDir.Left : ImGuiDir.Up) || dir == (sideBySide ? ImGuiDir.Right : ImGuiDir.Down))
             {
@@ -151,8 +157,6 @@ internal static partial class UI
         }
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.NoNavOverride) || active)
             ImGui.SetMouseCursor(sideBySide ? ImGuiMouseCursor.ResizeEw : ImGuiMouseCursor.ResizeNs);
-        var min = ImGui.GetItemRectMin();
-        var max = ImGui.GetItemRectMax();
         uint color = ImGui.GetColorU32(active || hovered ? ImGuiCol.SeparatorActive : ImGuiCol.Separator);
         if (sideBySide)
         {

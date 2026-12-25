@@ -29,9 +29,16 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
         get
         {
             var system = work.EffectSystem;
-            if (!ReferenceEquals(_effectsOf, system)) (_effectsOf, _effects) = (system, [.. system.Effects, .. system.Combined]);
+            if (!ReferenceEquals(_effectsOf, system)) (_effectsOf, _effects) = (system, [.. system.Single, .. system.Combined]);
             return _effects;
         }
+    }
+
+    public override void ForgetGame()
+    {
+        base.ForgetGame();
+        (_effectsOf, _effects, _details, _detailsOf) = (null, [], null, default);
+        (_usesOf, _given, _reactions, _typed) = (default, [], [], (default, "", Sound.None));
     }
 
     public void Draw()
@@ -57,7 +64,7 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
         ImGui.EndDisabled();
         Tip(work.ReadOnly ? DatabaseEdits.ReadOnly : "Makes a Switch item that changes the actor's graphic when used, and changes it back when used again.", disabled: true);
         ImGui.SameLine();
-        int count = work.EffectSystem.Effects.Count, combined = work.EffectSystem.Combined.Count;
+        int count = work.EffectSystem.Single.Count, combined = work.EffectSystem.Combined.Count;
         InlineLabel(Gray, count == 0 ? "No effects found." : Words.Counted(count, "effect") + (combined == 0 ? "" : $", {combined} combined"));
         Tip("Effects are the Switch items whose common event equips something and unequips it again, or changes an actor's graphic. Combined ones are what two effects turn into together.");
         float room = ImGui.GetContentRegionAvail().X;
@@ -69,9 +76,10 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
 
     private void TakeBack(Database db, int way)
     {
-        if (work.Edits.TakeBack(db, way) is not var (section, id)) return;
-        var changed = Effects.Find(effect => section == DbSections.Items ? effect.Items.Contains(id) : section == DbSections.CommonEvents && effect.CommonEvent == id);
-        if (changed != null) _picked = changed.Key;
+        if (work.Edits.TakeBack(db, way) is not { Count: > 0 } changed) return;
+        bool Changed(DbSection section, int id) => changed.Contains((section, id));
+        var found = Effects.FindAll(effect => effect.With == null && effect.Items.Any(id => Changed(DbSections.Items, id)) || effect.EquippedBy.All(id => Changed(DbSections.CommonEvents, id)));
+        if (found.Count > 0 && !found.Exists(effect => effect.Key == _picked)) _picked = found.MaxBy(effect => effect.EquippedBy.Count())!.Key;
     }
 
     private void DrawEffects(Game game, Database db, List<Effect> effects)
@@ -80,15 +88,16 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
         _picked = effects[shown].Key;
         float avail = ImGui.GetContentRegionAvail().X, least = Em(LeastList);
         if (_listWidth <= 0f) _listWidth = Math.Clamp(avail * 0.15f, Em(12f), Em(17f));
-        _listWidth = Math.Clamp(_listWidth, least, MathF.Max(least, avail - Em(20f)));
-        ImGui.BeginChild("##effect_list", new Vector2(_listWidth, 0f));
+        var width = PaneSize.Of(_listWidth, least, avail - Em(20f));
+        ImGui.BeginChild("##effect_list", new Vector2(width.Shown, 0f));
         DrawList(game, effects, shown);
         ImGui.EndChild();
         ImGui.SameLine();
-        _listWidth += Splitter("##effect_split", new Vector2(6f, ImGui.GetContentRegionAvail().Y), sideBySide: true, wholeLine: true);
+        if (Splitter("##effect_split", new Vector2(6f, ImGui.GetContentRegionAvail().Y), sideBySide: true, wholeLine: true) is var moved and not 0f) _listWidth = width.Moved(moved);
         ImGui.SameLine();
         ImGui.BeginChild("##effect_detail", Vector2.Zero, ImGuiChildFlags.None, ImGuiWindowFlags.HorizontalScrollbar);
         var effect = effects[shown];
+        if (_detailsOf.Effect != effect.Key) _playing = default;
         if (_details == null || _detailsOf != (_effectsOf, effect.Key)) (_details, _detailsOf) = (new EffectDetails(work.EffectSystem, effect), (_effectsOf, effect.Key));
         ImGui.PushID(effect.Key.GetHashCode());
         DrawEffect(game, db, effect, _details);

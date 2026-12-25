@@ -58,13 +58,13 @@ public static class RuntimeSupport
         new(Cmd.ChangeFace, 241028, a => (Arg(a, 5) & 2) != 0),
     ];
 
-    private static readonly int[] UnreadKeys = [12, 91, 92, 93, 164, 165, 186, 187, 188, 189, 190, 191, 192, 219, 220, 221, 222];
+    private static readonly int[] UnreadKeys = [12, 41, 42, 43, 44, 47, 91, 92, 93, 95, 108, 164, 165, 186, 187, 188, 189, 190, 191, 192, 219, 220, 221, 222, 223, 226];
 
     private static readonly Gap[] EasyRpgGaps =
     [
         new(Cmd.SetMousePosition), new(Cmd.AddMoveRoute), new(Cmd.EditTile), new(Cmd.ControlMessage), new(Cmd.Script), new(Cmd.ScriptLine),
         new(Cmd.Zoom), new(Cmd.Console),
-        new(Cmd.KeyInputEx, a => Arg(a, 0) is 3 or 4 or 5 || Arg(a, 0) == 2 && Arg(a, 2) == 0 && (Arg(a, 3) is >= 124 and <= 135 || Array.IndexOf(UnreadKeys, Arg(a, 3)) >= 0)),
+        new(Cmd.KeyInputEx, a => Arg(a, 0) is 3 or 4 or 5 || Arg(a, 0) == 2 && Arg(a, 2) == 0 && (Arg(a, 3) is >= 124 and <= 135 or >= 166 and <= 183 || Array.IndexOf(UnreadKeys, Arg(a, 3)) >= 0)),
         new(Cmd.ControlGlobalSave, a => Arg(a, 0) is 4 or 5 && Arg(a, 2) == 2),
         new(Cmd.SetGameOption, a => Arg(a, 1) is 5 or 6 or 7),
         new(Cmd.CallCommand, a => (Arg(a, 0) >> 4 & 15) == 2),
@@ -107,16 +107,8 @@ public static class RuntimeSupport
     }
 
     private static bool NeedsManiac(CommandDef def, ParamDef param, IReadOnlyList<int> args) =>
-        param.Maniac && param.ManiacHeld(args) && (param.Mask != 0 ? OnlyKnownFlags(def, param, args) : param.Nibble > 0 || !def.Covered(param, args))
+        def.ManiacOnly(param, args)
         || param.Read(args) - param.First is var at && at >= 0 && at < param.ChoiceManiac.Length && param.ChoiceManiac[at];
-
-    private static bool OnlyKnownFlags(CommandDef def, ParamDef param, IReadOnlyList<int> args)
-    {
-        int known = 0;
-        foreach (var other in def.Params)
-            if (other.Kind == ParamKind.Flag && other.Slot == param.Slot) known |= other.Mask == 0 ? 1 : other.Mask;
-        return (param.Read(args) & ~known) == 0;
-    }
 
     private static bool RunsOnlyInNewer(CommandDef def, ParamDef param, IReadOnlyList<int> args)
     {

@@ -2,24 +2,26 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class EffectPart
 {
-    private enum Slot { None, Wait, Shared, Ability, Switch, Look, Face, Speed, Weather, Sound, Animation, Flash, Call, Teleport }
+    private enum Slot { None, Wait, Reset, Ability, Switch, Look, Face, Speed, Weather, Sound, Animation, Flash, Call, Teleport }
 
     private readonly EffectSystem _system;
     private readonly Database _db;
     private readonly EventCommand[] _list;
     private readonly CommandPart? _part;
-    private readonly EffectPart? _reversed;
+    private readonly EffectPart? _otherWay;
     private readonly SoundPick? _pick;
     private readonly (int CommonEvent, int Line, EventCommand Command)[] _played = [];
+    private readonly int _own;
 
-    internal EffectPart(EffectSystem system, int commonEvent, Func<EventCommand[], CommandPart?> find, CommandRun run, int before, EffectPart? reversed = null)
+    internal EffectPart(EffectSystem system, int commonEvent, Func<EventCommand[], CommandPart?> find, CommandRun run, int before, EffectPart? otherWay = null)
     {
-        (_system, _db, CommonEvent, _list, _reversed) = (system, system.Database, commonEvent, system.Database.Commands(commonEvent), reversed);
+        (_system, _db, CommonEvent, _list, _otherWay) = (system, system.Database, commonEvent, system.Database.Commands(commonEvent), otherWay);
         _part = find(_list);
         if (_part is not { } part) return;
+        _own = run.Played.Count - before;
         run.Play(commonEvent, _list, part);
         _played = [.. run.Played.Skip(before)];
-        _pick = SoundPick.In(_list, part, inside => Array.Exists(_played, line => line.CommonEvent == CommonEvent && line.Line >= inside.From && line.Line < inside.To), _db.Encoding);
+        _pick = SoundPick.In(_list, part, inside => Array.Exists(_played, line => line.CommonEvent == CommonEvent && inside.Holds(line.Line)), _db.Encoding);
     }
 
     public int CommonEvent { get; }
@@ -30,8 +32,8 @@ public sealed partial class EffectPart
     {
         Cmd.Wait => Slot.Wait,
         Cmd.CallEvent when c.Calls(_system.Walking) => Slot.Speed,
-        Cmd.CallEvent when c.Arg(0) == 0 => _system.Shared.Contains(c.Arg(1)) ? Slot.Shared : Slot.Call,
-        Cmd.Switch when _system.Abilities.Of(c) != Ability.None => Slot.Ability,
+        Cmd.CallEvent when c.Arg(0) == 0 => _system.Shared.Contains(c.Arg(1)) ? Slot.Reset : Slot.Call,
+        Cmd.Switch when _system.Abilities.Of(c) != Ability.None => c.TurnsOff ? Slot.Reset : Slot.Ability,
         Cmd.Switch when c.Arg(0) == 0 && c.Toggles => Slot.Switch,
         Cmd.HeroSprite => Slot.Look,
         Cmd.HeroFace => Slot.Face,
@@ -58,19 +60,23 @@ public sealed partial class EffectPart
     private CommandPart[] Steps(Slot slot) =>
         slot == Slot.Sound && _pick != null ? _pick.Steps : Line(slot) is >= 0 and var line ? [new(line, line + 1, _list[line].Indent)] : [];
 
-    private void Put(Slot slot, Func<EffectPart, bool> wanted, Action<CommandWriter> write)
+    private CommandPart[] Played(Slot slot) =>
+        [.. _played.Where(line => line.CommonEvent == CommonEvent && SlotOf(line.Command) == slot).Select(line => new CommandPart(line.Line, line.Line + 1, line.Command.Indent))];
+
+    private void Put(Slot slot, Func<EffectPart, bool> wanted, Action<CommandWriter> write, bool everyWay = true, bool anew = false)
     {
-        _reversed?.Put(slot, wanted, write);
-        var old = Steps(slot);
+        if (everyWay) _otherWay?.Put(slot, wanted, write, anew: anew);
+        var old = anew ? Played(slot) : Steps(slot);
         if (_part is not { } part || !wanted(this) && old.Length == 0) return;
         var to = new CommandWriter(_db);
         if (wanted(this)) write(to);
-        var (at, depth) = old.Length > 0 ? (old[0].From, old[0].Depth) : (part.From, part.Depth);
-        if (old.Length == 0)
+        anew |= old.Length == 0;
+        var (at, depth) = anew ? (part.From, part.Depth) : (old[0].From, old[0].Depth);
+        if (anew)
             foreach (var step in part.Steps(_list).TakeWhile(step => step.From < Ending(part) && _list[step.From].Code != Cmd.Teleport))
                 if (SlotAt(step) is > Slot.None and var other && other < slot) at = step.To;
-        bool Stays(int line) => !Array.Exists(old, step => line >= step.From && line < step.To);
-        _db.SetCommands(CommonEvent, [.. _list[..at], .. to.Lines.Select(c => c.Moved(depth)), .. _list.Index().Skip(at).Where(line => Stays(line.Index)).Select(line => line.Item)]);
+        IEnumerable<EventCommand> Rest(Range lines) => _list.Index().Take(lines).Where(line => !Array.Exists(old, step => step.Holds(line.Index))).Select(line => line.Item);
+        _db.SetCommands(CommonEvent, [.. Rest(..at), .. to.Lines.Select(c => c.Moved(depth)), .. Rest(at..)]);
     }
 
     public int Animation
@@ -95,7 +101,7 @@ public sealed partial class EffectPart
     {
         get => ChangedSpeed(_played);
         set => Put(Slot.Speed, part => value > 0 || part.ChangedSpeed(part._played.Where(played => played.CommonEvent != part.CommonEvent)) > 0,
-                   value > 0 ? to => to.Walk(value) : _system.WalkNormally);
+                   value > 0 ? to => to.Walk(value) : _system.WalkNormally, anew: value > 0 && Speed == 0);
     }
 
     private int ChangedSpeed(IEnumerable<(int, int, EventCommand Command)> played) =>
@@ -104,12 +110,15 @@ public sealed partial class EffectPart
     public Weather? Weather
     {
         get => Held(Slot.Weather) is { } c ? Lcf.Weather.Of(c) : null;
-        set => Put(Slot.Weather, _ => value != null, to => to.SetWeather(value.GetValueOrDefault()));
+        set => Put(Slot.Weather, _ => value != null, to => to.SetWeather(value.GetValueOrDefault()), everyWay: false);
     }
 
     internal void AddLook(string graphic, int place) => Put(Slot.Look, _ => true, to => to.Look(graphic, place));
 
-    internal void AddFace(string name, int place) => Put(Slot.Face, _ => true, to => to.Face(name, place));
+    internal void AddFace(string name, int place) => Put(Slot.Face, _ => true, to => to.Face(name, place), anew: true);
+
+    internal IEnumerable<EffectLook> Faces =>
+        _played.Skip(_own).Where(line => line.Command.Code == Cmd.HeroFace).Select(line => EffectLook.At(_db, line.CommonEvent, line.Line, line.Command));
 
     public int Toggles
     {

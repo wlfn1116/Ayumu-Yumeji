@@ -6,6 +6,8 @@ public sealed partial class EffectPart
 
     internal int AbilitySwitch => Held(Slot.Ability)?.Arg(1) ?? 0;
 
+    internal bool ActsDirectly => _part is not { } part || !Array.Exists(_list[part.From..part.To], c => c.Indent > part.Depth && SlotOf(c) == Slot.Ability);
+
     public int Lasts => _part is { } part && Ending(part) is var ending && ending < part.To ? _list[ending].Arg(0) : 0;
 
     private bool Ends(int line) => _list[line].Code == Cmd.Wait && _system.Abilities.Of(_list[line + 1]) != Ability.None && _list[line + 1].TurnsOff;

@@ -221,6 +221,7 @@ internal sealed partial class ExplorerTab
     private void DrawLinkMenu(MapGraph graph)
     {
         if (!ImGui.BeginPopup("##explorer_link_menu")) return;
+        if (_menuRoutes.Count + _menuLinks.Count == 0) ImGui.CloseCurrentPopup();
         ConditionsMenu(graph, RouteTargets(_menuRoutes), "every route's conditions");
         ConditionsMenu(graph, [.. _menuLinks.Select(link => LinkTarget(graph, link.From, link.To))], "every link's conditions");
         ImGui.EndPopup();

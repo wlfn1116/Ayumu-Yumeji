@@ -9,6 +9,8 @@ public sealed record NumberRange(string Name, int SwitchFrom, int SwitchTo, int 
 
     public bool Holds(bool switches, int id) => Of(switches) is var (from, to) && (to <= 0 || id >= from && id <= to);
 
+    internal static bool Crosses(int first, int last, int from, int to) => Math.Min(first, last) is var start && (start < from || start == from && Math.Max(first, last) >= to);
+
     public string? Outside(IEnumerable<DeltaChange> changes)
     {
         var parts = new List<string>();

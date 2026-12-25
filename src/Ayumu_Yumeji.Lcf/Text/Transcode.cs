@@ -6,6 +6,12 @@ public static class Transcode
 {
     public static bool Same(Encoding from, Encoding to) => from.CodePage == to.CodePage;
 
+    public static Encoding? Known(int codePage)
+    {
+        try { return Encoding.GetEncoding(codePage); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return null; }
+    }
+
     public static byte[] Text(byte[] bytes, Encoding from, Encoding to, ICollection<string>? lost) =>
         bytes.Length == 0 || Same(from, to) ? bytes : Moved(bytes, from, to, lost);
 

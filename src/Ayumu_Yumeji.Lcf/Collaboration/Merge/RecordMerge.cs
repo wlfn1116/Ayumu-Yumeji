@@ -33,6 +33,7 @@ public sealed class RecordMerge : ItemMerge
     private readonly StructDef _def;
     private readonly Side _here, _there, _made;
     private readonly Side? _was;
+    private readonly ChunkList _named;
 
     private sealed record Side(ChunkList Raw, ChunkList Plain);
 
@@ -45,7 +46,7 @@ public sealed class RecordMerge : ItemMerge
     internal RecordMerge(DbSection section, ChunkList? was, ChunkList here, ChunkList there, ChunkList made, IReadOnlyList<string>? left, bool again, MergeContext context) : base(context, again)
     {
         (Section, _def) = (section, LcfSchema.Struct(section.Struct));
-        (_was, _here, _there, _made) = (was == null ? null : Of(was), Of(here), Of(there), Of(again ? there : made));
+        (_was, _here, _there, _made, _named) = (was == null ? null : Of(was), Of(here), Of(there), Of(again ? there : made), made);
         Left.UnionWith(left ?? []);
         foreach (var fields in RecordFields.Groups(section)) AddField(fields);
         AddField([]);
@@ -66,6 +67,7 @@ public sealed class RecordMerge : ItemMerge
     private void AddField(IReadOnlyList<FieldDef> fields)
     {
         if (Same(fields, _here, _there)) return;
+        foreach (var side in new[] { _here, _there }) RecordFields.Check(fields, side.Raw, Context.Is2003);
         if (fields is [var field] && Entries(field) is { Places.Count: > 0 } list)
         {
             foreach (var place in list.Places)
@@ -86,8 +88,10 @@ public sealed class RecordMerge : ItemMerge
     private RecordChange Change(IReadOnlyList<FieldDef> fields, Side? was)
     {
         var commands = fields is [{ Kind: FieldKind.Commands } listed]
-            ? new CommandMerge(listed.Key, was == null ? null : Commands(was.Raw, listed), Commands(Here, listed), Commands(There, listed), Commands(_made.Raw, listed)) : null;
-        var pages = fields is [{ Of: "TroopPage" } paged] ? new PageMerge(was == null ? null : PagesOf(was.Raw, paged), PagesOf(Here, paged), PagesOf(There, paged), PagesOf(_made.Raw, paged)) : null;
+            ? new CommandMerge(listed.Key, was == null ? null : Commands(was.Raw, listed), Commands(Here, listed), Commands(There, listed), Commands(Made, listed), Commands(_named, listed)) : null;
+        var pages = fields is [{ Of: "TroopPage" } paged]
+            ? new PageMerge(was == null ? null : PagesOf(was.Raw, paged), PagesOf(Here, paged), PagesOf(There, paged),
+                            [.. PagesOf(Made, paged).Zip(Rows(_named, paged), (made, named) => made with { Named = Commands(named, PageCommands) })]) : null;
         MergePart[] parts = [.. commands?.Parts ?? pages?.Slots.SelectMany(slot => slot.Parts) ?? []];
         var side = was == null ? MergeSide.Unknown
             : MergePart.SideOf(parts.Select(part => part.Side)) ?? MergePart.SideOf(!Same(fields, was, _here), !Same(fields, was, _made)) ?? MergeSide.Delta;
@@ -98,12 +102,12 @@ public sealed class RecordMerge : ItemMerge
     private ListMerge? Entries(FieldDef field)
     {
         if (!RecordFields.IsList(field) || field.Of == "TroopPage") return null;
-        var held = new[] { _was, _here, _there, field.Index == "Actor" ? _there : _made };
-        var sides = Array.ConvertAll(held, side => side == null ? null : LcfIO.Readable(() => RecordFields.Pieces(field, side.Raw, Context.Is2003)));
+        ChunkList?[] held = [_was?.Raw, Here, There, .. field.Index == "Actor" ? [There, There] : (ChunkList[])[Made, _named]];
+        var sides = Array.ConvertAll(held, side => side == null ? null : LcfIO.Readable(() => RecordFields.Pieces(field, side, Context.Is2003)));
         if (held.Zip(sides).Any(side => side is { First: not null, Second: null })) return null;
         bool numbered = RecordFields.IsNumbered(field);
         if (numbered) sides = Even(field, sides);
-        return sides is [var original, { } here, { } there, { } made] && Fits(field, sides) ? new ListMerge(field.Key, numbered, original, here, there, made) : null;
+        return sides is [var original, { } here, { } there, { } made, { } named] && Fits(field, sides) ? new ListMerge(field.Key, numbered, original, here, there, made, named) : null;
     }
 
     private static FieldPiece[]?[] Even(FieldDef field, FieldPiece[]?[] sides)

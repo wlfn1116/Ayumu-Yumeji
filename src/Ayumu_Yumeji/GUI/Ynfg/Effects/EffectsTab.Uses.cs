@@ -46,17 +46,21 @@ internal sealed partial class EffectsTab
     private void FindUses(Database db, Effect effect, EffectDetails details)
     {
         if (_usesOf == _detailsOf) return;
+        if (_usesOf.Effect != effect.Key) _commandsOf = 0;
         _usesOf = _detailsOf;
         IEnumerable<Use> Standing(IReadOnlyDictionary<int, List<Use>>? of, int id) =>
             (of?.GetValueOrDefault(id) ?? []).Where(use => !use.At.InCommonEvent || db.CommonEvents.GetValueOrDefault(use.At.Event)?.Commands.Length > 0);
         HashSet<int> own = [.. details.CommonEvents, .. EffectCounter.EventsIn(db), .. GameWeather.EventsIn(db)];
         bool Reacts(Use use) => use.Kind is UseKind.Read or UseKind.PageCondition && !(use.At.InCommonEvent && own.Contains(use.At.Event));
         IEnumerable<CommandPlace> Checking(int equipped) => Standing(work.Index?.Switches, equipped).Where(Reacts).Select(use => use.At).Distinct();
+        IEnumerable<CommandPlace> CheckingBoth((int Item, int With) way)
+        {
+            var second = Checking(work.EffectSystem.SwitchOf(way.With)).ToHashSet();
+            return Checking(work.EffectSystem.SwitchOf(way.Item)).Where(at => second.Contains(at) || second.Contains(at with { Line = at.Line + 1 }) || second.Contains(at with { Line = at.Line - 1 }));
+        }
         if (effect.With != null)
         {
-            var (item, with) = effect.Key;
-            var second = Checking(work.EffectSystem.SwitchOf(with)).ToHashSet();
-            _reactions = [.. Checking(work.EffectSystem.SwitchOf(item)).Where(at => second.Contains(at) || second.Contains(at with { Line = at.Line + 1 }) || second.Contains(at with { Line = at.Line - 1 })).Order()];
+            _reactions = [.. CheckingBoth(effect.Key).Order()];
             return;
         }
         var uses = effect.Items.SelectMany(id => Standing(work.Index?.Items, id).Select(use => (Item: id, Use: use))).ToLookup(own => (own.Use.At.Map, own.Use.At.Event));
@@ -66,7 +70,8 @@ internal sealed partial class EffectsTab
         var givers = _given.Select(at => (at.Map, at.Event)).ToHashSet();
         items.RemoveAll(use => use.Kind == UseKind.PageCondition && givers.Contains((use.At.Map, use.At.Event)));
         var weather = details.Weather is { Weather: { Type: > 0 } falls } ? GameWeather.SwitchesFor(work.EffectSystem, falls) : [];
-        _reactions = [.. items.Where(Reacts).Select(use => use.At).Concat(details.Switches.Concat(weather).SelectMany(Checking)).Distinct().Order()];
+        var both = effect.MadeOf is { } way ? CheckingBoth(way.Key) : [];
+        _reactions = [.. items.Where(Reacts).Select(use => use.At).Concat(details.Switches.Concat(weather).SelectMany(Checking)).Concat(both).Distinct().Order()];
     }
 
     private void NewPlace(string button, string help, uint field, bool enabled)

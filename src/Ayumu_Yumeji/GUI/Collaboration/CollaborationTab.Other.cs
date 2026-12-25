@@ -10,19 +10,19 @@ internal sealed partial class CollaborationTab
 {
     private Game? _other;
     private string _otherFolder = "", _otherOf = "", _problem = "";
-    private readonly Background<List<(int Map, string What)>> _comparing = new();
-    private Game? _comparingFor;
-    private List<(int Map, string What)> _changes = [];
+    private readonly Background<Differences> _comparing = new();
+    private bool _compareAgain;
+    private List<CopyChange> _changes = [];
     private bool _compared;
     private int _import;
     private readonly List<string> _imported = [];
     private MapImport? _plan;
     private bool _openPlan;
+    private sealed record Differences(Game Other, List<CopyChange> Changes);
     private const string PlanPopup = "Import maps###import_maps";
 
     private void DrawOther(Game game, float width)
     {
-        if (_otherOf != game.Folder) Show(game, null, _otherFolder);
         BeginCard("##other_copy", width, "Another copy of the game");
         FormLabel("Other copy", LabelColumn);
         ImGui.SetNextItemWidth(-BrowseWidth - ImGui.GetStyle().ItemSpacing.X);
@@ -45,11 +45,12 @@ internal sealed partial class CollaborationTab
 
     private void DrawCompare(Game game, Game other)
     {
-        if (!ReferenceEquals(_comparingFor, game)) _comparing.Cancel();
-        if (_comparing.TryTake(out var changes, out var failed))
+        if (_compareAgain) Compare(game, other);
+        if (_comparing.TryTake(out var differences, out var failed))
         {
-            if (failed != null) work.Log.LogError("Could not compare the two copies: " + failed.Message);
-            (_changes, _compared) = (changes ?? [], true);
+            _compared = differences != null;
+            if (differences != null) (_other, _changes) = (differences.Other, differences.Changes);
+            else work.Log.LogError("Could not compare the two copies: " + failed!.Message);
         }
         ImGui.BeginDisabled(_comparing.Running);
         if (ImGui.Button(_compared ? "Compare again" : "Compare")) Compare(game, other);
@@ -78,7 +79,8 @@ internal sealed partial class CollaborationTab
         int compared = 0;
         foreach (int i in VisibleRows(_changes.Count))
         {
-            var (map, what) = _changes[i];
+            var change = _changes[i];
+            int map = change.Map;
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.PushID(i);
@@ -87,23 +89,21 @@ internal sealed partial class CollaborationTab
                 work.OpenMap(new MapTarget(map, -1, -1));
             ImGui.SameLine(0, 0);
             ImGui.AlignTextToFramePadding();
-            TextFitted(map > 0 ? Words.Numbered(map, work.MapName(game.Tree.Name(map) is { Length: > 0 } name ? name : other.Tree.Name(map))) : "Database");
+            TextFitted(map > 0 ? Words.Numbered(map, work.MapName(game.Tree.Name(map) is { Length: > 0 } name ? name : other.Tree.Name(map))) : change.Part);
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            TextFitted(what);
+            TextFitted(change.What);
             ImGui.TableNextColumn();
-            if (InBoth(map) && CompareButton()) compared = map;
+            if (change.Inside && CompareButton()) compared = map;
             ImGui.PopID();
         }
         EndGrid();
         if (compared == 0) return;
-        var maps = _changes.Select(change => change.Map).Where(InBoth).ToList();
-        Open(game, [.. maps.Select(map => new Comparison(work.MapLabel(map), () => LcfIO.Readable(() => MapMerge.Between(game, other, map)), game, other, null) { Counts = "difference" })], maps.IndexOf(compared));
-
-        bool InBoth(int map) => map > 0 && game.MapFiles.ContainsKey(map) && other.MapFiles.ContainsKey(map);
+        var maps = _changes.Where(change => change.Inside).Select(change => change.Map).ToList();
+        Open([.. maps.Select(map => new Comparison(work.MapLabel(map), () => LcfIO.Readable(() => MapMerge.Between(game, other, map)), game, other, null) { Counts = "difference" })], maps.IndexOf(compared));
     }
 
-    private static Comparison<(int Map, string What)>? ChangeOrder(string column) => column switch
+    private static Comparison<CopyChange>? ChangeOrder(string column) => column switch
     {
         "Map" => (a, b) => a.Map.CompareTo(b.Map),
         "Differences" => (a, b) => Natural.Compare(a.What, b.What),
@@ -134,13 +134,14 @@ internal sealed partial class CollaborationTab
     private void DrawPlan(Game game)
     {
         OpenAsked(PlanPopup, ref _openPlan);
-        if (!BeginDialog(PlanPopup)) return;
+        if (!BeginDialog(PlanPopup, BodyScrolls)) return;
         if (_plan is not { } plan)
         {
             ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
             return;
         }
+        BeginBody();
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + Em(36f));
         if (plan.Blocked is { } blocked) ColoredText(Red, blocked);
         else
@@ -152,6 +153,7 @@ internal sealed partial class CollaborationTab
             foreach (string warning in plan.Warnings) ColoredText(Yellow, warning);
         }
         ImGui.PopTextWrapPos();
+        EndBody();
         ImGui.Spacing();
         bool go = false;
         if (plan.Blocked == null && Theme.PrimaryButton("Import", DialogButton)) go = true;
@@ -165,9 +167,13 @@ internal sealed partial class CollaborationTab
 
     private void Compare(Game game, Game other)
     {
-        var (mine, theirs) = (GameSnapshot.Take(game), GameSnapshot.Take(other));
-        _comparingFor = game;
-        _comparing.Start((cancel, _) => GameCompare.Changes(mine, theirs, cancel));
+        var (mine, page) = (GameSnapshot.Take(game), work.Settings.CodePage);
+        _compareAgain = false;
+        _comparing.Start((cancel, _) =>
+        {
+            var theirs = Game.OpenCopy(other.Folder, mine, page);
+            return new Differences(theirs, GameCompare.Changes(Saved(game), theirs, cancel));
+        });
     }
 
     private void Pick(Game game, string folder)
@@ -179,7 +185,7 @@ internal sealed partial class CollaborationTab
     private void Show(Game game, Game? other, string folder, string problem = "")
     {
         _comparing.Cancel();
-        (_other, _otherOf, _otherFolder, _problem, _compared, _changes, _import) = (other, game.Folder, folder, problem, false, [], 0);
+        (_other, _otherOf, _otherFolder, _problem, _compareAgain, _compared, _changes, _import) = (other, game.Folder, folder, problem, false, false, [], 0);
         _imported.Clear();
     }
 

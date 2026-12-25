@@ -70,8 +70,10 @@ internal sealed partial class ExplorerTab
         if (Glyphs.Button("Fit", Glyph.Fit)) (_fit, _fitGlides) = (true, true);
         Tip("Fits every shown map in the view. F");
         ImGui.SameLine(0, inner);
+        ImGui.BeginDisabled(!CenterShown(graph));
         if (Glyphs.Button("Go to Start/Center", Glyph.Home)) Reveal(graph.Center, always: true);
-        Tip("Moves the view to the Start/Center map. Home");
+        ImGui.EndDisabled();
+        Tip("Moves the view to the Start/Center map. Home", disabled: true);
     }
 
     private void DrawShowPopup()
@@ -119,11 +121,11 @@ internal sealed partial class ExplorerTab
         var settings = work.Settings;
         float inner = InnerGap;
         bool limited = settings.ExplorerDepthLimit;
-        int depth = settings.ExplorerDepth;
+        int depth = settings.ExplorerDepth, typed = depth;
         ImGui.Checkbox("Only maps up to", ref settings.ExplorerDepthLimit);
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (ImGui.InputInt("##depth", ref depth, 0, 0)) settings.ExplorerDepth = Math.Clamp(depth, 0, Config.AppSettings.MostDepth);
+        if (ImGui.InputInt("##depth", ref typed, 0, 0)) settings.ExplorerDepth = Math.Clamp(typed, 0, Config.AppSettings.MostDepth);
         ImGui.SameLine(0, inner);
         ImGui.TextUnformatted("teleports from the Start/Center");
         if (limited != settings.ExplorerDepthLimit || (limited && depth != settings.ExplorerDepth)) (_fit, _fitGlides) = (true, true);

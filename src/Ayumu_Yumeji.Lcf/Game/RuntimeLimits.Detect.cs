@@ -15,7 +15,7 @@ public sealed partial class RuntimeLimits
 
     public static RuntimeLimits Detect(Game game)
     {
-        var ini = game.Ini(PlayerFile);
+        var ini = LcfIO.Readable(() => game.Ini(PlayerFile)) ?? IniText.Of([]);
         string? Get(string section, string key) => ini.Get(section, key, game.IniEncoding);
         bool Tick(string key) => Get(PatchSection, key)?.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on";
         var exe = game.FileOf("RPG_RT.exe") is { } path ? Exe.Read(path) : null;

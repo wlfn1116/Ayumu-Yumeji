@@ -18,7 +18,7 @@ public sealed partial class NpcEvents
         {
             SetOff(npc, marks.Hostile, chaser is { Kind: NpcKind.Docile, Chase.Start: ChaseStart.EventUsed } ? chaser.Chase.After : 0);
             if (chaser != null) Watch(npc, chaser, marks, again);
-            else if (!again && npc.Watcher is { } watcher && watcher.Owner == npc.Event.Id) _change.Delete(watcher.Event);
+            else if (!again && npc.Watcher is { } watcher && watcher.Owner == npc.Event.Id && npc.Pages.Exists(page => page.Settings.Chases)) _change.Delete(watcher.Event);
         }
         if (sees && !again && !Map.Events.Values.Any(ev => ev.Pages.Exists(page => Array.Exists(page.Commands, c => EffectParts.Switches(c, alarm, on: false)))))
             Watch(Calms, EventCommand.Ended([CommandWriter.Turns(alarm, false), new EventCommand(Cmd.EraseEvent, 0, [], [])]));
@@ -67,7 +67,7 @@ public sealed partial class NpcEvents
     private bool Shared(MapEvent ev, int id) =>
         Watchers.Exists(watcher => watcher.Owner != ev.Id && (watcher.Chases == id || Array.Exists(watcher.Guards, guard => guard.Switch == id))) ||
         Map.Events.Values.Any(other => other != ev && other.Pages.Exists(page => page.Condition.Switches.Contains(id))) ||
-        _records.Uses(index => index.Switches, id).Any(use => use.Kind == UseKind.PageCondition && use.At.Map > 0 && use.At.Map != Map.Id);
+        _records.Uses(DbSections.Switches, id).Any(use => use.Kind == UseKind.PageCondition && use.At.Map > 0 && use.At.Map != Map.Id);
 
     private int Owned(NpcEvent npc, int known, string mark)
     {

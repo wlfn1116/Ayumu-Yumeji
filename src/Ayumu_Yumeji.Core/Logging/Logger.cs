@@ -31,8 +31,14 @@ internal sealed class Logger(bool toFile)
     {
         if (!LogLevel.Shows(_levels, level)) return;
         if (toFile)
-            lock (_writing) (_writer ??= OpenFile()).WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {LogColor.Remove(message)}");
+            lock (_writing) Try(() => (_writer ??= OpenFile()).WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {LogColor.Remove(message)}"));
         LineLogged?.Invoke(level, message);
+    }
+
+    private static void Try(Action write)
+    {
+        try { write(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static TextWriter OpenFile()
@@ -50,7 +56,7 @@ internal sealed class Logger(bool toFile)
     {
         lock (_writing)
         {
-            _writer?.Close();
+            Try(() => _writer?.Close());
             _writer = TextWriter.Null;
         }
     }

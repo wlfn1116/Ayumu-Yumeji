@@ -23,6 +23,8 @@ public readonly record struct CommandPart(int From, int To, int Depth)
 
     public static CommandPart? Around(EventCommand[] list, int line) => Holding(list, line)?.Part;
 
+    public bool Holds(int line) => line >= From && line < To;
+
     public ReadOnlySpan<EventCommand> In(EventCommand[] list) => list.AsSpan(From, To - From);
 
     public IEnumerable<CommandPart> Steps(EventCommand[] list)

@@ -29,6 +29,8 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
     private const int MostHistory = 200;
     private bool _focusPane;
 
+    public void ForgetGame() => Forget();
+
     public void Dispose() => Forget();
 
     private void Forget()
@@ -42,8 +44,10 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
         (_placed, _progress, _selected, _routeFrom, _hover) = (false, -1f, 0, 0, -1);
         _history.Clear();
         (_historyAt, _stepped, _previewRoute, _pictureTo) = (-1, 0, null, null);
+        (_menuSearch, _menuSearchOf, _namesOf, _labelsOf, _hiddenOf, _blocks, _paneOf) = (null, default, default, default, default, default, default);
+        (_overviewOf, _unsureOf, _linkKeyOf, _conditionsOf, _bookmarksOf, _markedOf) = (default, default, default, default, default, default);
         (_fit, _follow, _move, _glide) = (true, false, null, null);
-        (_styled, _open, _openOf, _linksOf, _connectedOf, _nearFor) = (null, null, default, default, default, default);
+        (_styled, _open, _openOf, _links, _linksOf, _connectedOf, _nearFor) = (null, null, default, null!, default, default, default);
         ForgetRoutes();
         (_wasAlone, _viewBefore) = (false, null);
         _foundOf = (null, "");
@@ -53,10 +57,8 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
 
     public void Draw()
     {
-        var game = work.Game;
-        if (game == null)
+        if (work.Game is not { } game)
         {
-            Forget();
             ColoredText(Gray, "Open a game on the Game tab first.");
             return;
         }
@@ -95,18 +97,18 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
 
         var style = ImGui.GetStyle();
         float avail = ImGui.GetContentRegionAvail().X;
-        float least = Em(15f), leastPane = Em(22f);
+        float least = Em(15f), leastPane = Em(22f), mostPane = avail * 0.5f, room = avail - least - FloatingPane.SplitterWidth - style.ItemSpacing.X * 2f;
         var pane = settings.ExplorerPane;
         bool floating = settings.SidePanes == "floating";
         if (pane.Width <= 0f) pane.Width = Math.Clamp(avail * 0.27f, leastPane, Em(25f));
-        pane.Width = Math.Clamp(pane.Width, leastPane, MathF.Max(leastPane, avail * 0.5f));
-        float wide = floating || !pane.OnRight ? 0f : MathF.Max(least, avail - pane.Width - FloatingPane.SplitterWidth - style.ItemSpacing.X * 2f);
+        room -= _floatingPane.FitColumn(leastPane, MathF.Min(mostPane, room));
+        float wide = floating || !pane.OnRight ? 0f : least + MathF.Max(0f, room);
 
         DrawToolbar(graph);
         if (!floating && !pane.OnRight)
             using (_floatingPane.Column(last: false)) DrawTabs(game, graph);
         ImGui.BeginChild("##explorer_graph", new Vector2(wide, 0), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-        if (floating) _floatingPane.PlaceHere(new Vector2(leastPane, Em(8f)));
+        if (floating) _floatingPane.PlaceHere(new Vector2(leastPane, Em(8f)), mostPane);
         DrawCanvas(graph, floating ? [_floatingPane.Rect] : []);
         ImGui.EndChild();
         if (!floating && pane.OnRight)
@@ -124,7 +126,6 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
     private void UseGame(Game game)
     {
         if (ReferenceEquals(game, _game)) return;
-        Forget();
         (_game, _saved) = (game, Data.TakeArrangement());
     }
 

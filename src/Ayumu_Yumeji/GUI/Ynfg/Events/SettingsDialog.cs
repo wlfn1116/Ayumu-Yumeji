@@ -6,7 +6,7 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal abstract class SettingsDialog<T, TOf>(Workspace workspace, Map map) : EventDialog(workspace, map) where T : ISettings<T>, new() where TOf : IHasSettings<T>
+internal abstract class SettingsDialog<T, TOf>(Workspace workspace, Map map, NewRecords live) : EventDialog(workspace, map, live) where T : ISettings<T>, new() where TOf : IHasSettings<T>
 {
     private const int TryingPerFrame = 8, MostNamed = 4;
     private const string Different = "(different)";

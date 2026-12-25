@@ -20,7 +20,7 @@ internal readonly struct Bound(RecordForm form, StructDef def, ChunkList record)
     public bool Slider(string key, int least, int most, float width = Fill, bool past = false) => form.Slider(def, record, key, least, most, width, past);
     public bool Check(string key, string label) => form.Check(def, record, key, label);
     public bool Choice(string key, string[] labels, float width = Fill, int first = 0) => form.Choice(def, record, key, labels, width, first);
-    public bool Radios(string key, string[] labels, bool down = false) => form.Radios(def, record, key, labels, down);
+    public bool Radios(string key, string[] labels, bool down = false, int first = 0) => form.Radios(def, record, key, labels, down, first);
     public bool Pick(string key, float width = Fill, bool none = false) => form.Pick(def, record, key, width, none);
     public bool File(string key) => form.File(def, record, key);
     public bool Sound(string key) => form.Sound(def, record, key);

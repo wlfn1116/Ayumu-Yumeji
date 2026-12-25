@@ -15,6 +15,8 @@ internal sealed partial class EffectsTab
 
     private string Doing => $"what {work.Game!.Database.ItemName(_picked.Item)} does";
 
+    private bool OnlySwitch(int id) => work.EffectSystem.Abilities.Of(id) == Ability.None;
+
     private bool AbilityRow(bool takes, ref int ability)
     {
         ImGui.BeginDisabled(!takes || work.ReadOnly || work.FullIndex == null);
@@ -109,7 +111,7 @@ internal sealed partial class EffectsTab
         FormLabel("Toggle switch", _label);
         int toggles = details.Action?.Toggles ?? 0;
         ImGui.SetNextItemWidth(Fill);
-        if (NamePicker.Record("##toggles", ref toggles, work.Records(DbSections.Switches), Words.None) && details.Action is { } toggling) toggling.Toggles = toggles;
+        if (NamePicker.Record("##toggles", ref toggles, work.Records(DbSections.Switches), Words.None, offers: OnlySwitch) && details.Action is { } toggling) toggling.Toggles = toggles;
         FormLabel("Teleport", _label);
         var to = details.Action?.Teleport ?? default;
         float cross = ImGui.GetFrameHeight();

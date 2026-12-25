@@ -71,14 +71,14 @@ public sealed class GameSnapshot
 
     public static GameSnapshot Take(Game game) => new(game);
 
-    public HashSet<string> FileNames(string folder, bool picture)
+    public HashSet<string> FileNames(string folder, ResourceKind kind)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? rtpDir = RtpFolder is { } rtp ? OnDisk.Place(rtp, folder) : null;
         foreach (string? dir in (string?[])[.. Layers.Select(layer => OnDisk.Place(layer, folder)), rtpDir])
             if (dir != null && Directory.Exists(dir))
                 foreach (string file in Directory.EnumerateFiles(dir))
-                    if (Resources.Counts(picture, file))
+                    if (Resources.Counts(kind, file))
                     {
                         string name = OnDisk.NameOf(file);
                         names.Add(name);

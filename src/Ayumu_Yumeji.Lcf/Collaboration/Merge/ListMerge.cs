@@ -8,10 +8,10 @@ public sealed class ListMerge : LineMerge<FieldPiece>
     public IReadOnlyList<FieldPiece> There { get; }
     public bool Numbered { get; }
 
-    internal ListMerge(string key, bool numbered, FieldPiece[]? was, FieldPiece[] here, FieldPiece[] there, FieldPiece[] made)
+    internal ListMerge(string key, bool numbered, FieldPiece[]? was, FieldPiece[] here, FieldPiece[] there, FieldPiece[] made, FieldPiece[] named)
     {
         (Here, There, Numbered) = (here, there, numbered);
-        Merge(key, new(was, here, there, made));
+        Merge(key, new(was, here, there, made, named));
     }
 
     private protected override bool Same(FieldPiece a, FieldPiece b) => a.Print == b.Print;
@@ -39,6 +39,6 @@ public sealed class ListMerge : LineMerge<FieldPiece>
 
     private protected override string Name(Lists of, IReadOnlyList<Stretch> tied) => Numbered
         ? (tied[0].Here + 1).ToString()
-        : DeltaFolder.Hash(Encoding.ASCII.GetBytes(string.Join(' ', tied.SelectMany(stretch => of.Here[stretch.Here..stretch.HereEnd].Concat(of.Made[stretch.There..stretch.ThereEnd]))
+        : DeltaFolder.Hash(Encoding.ASCII.GetBytes(string.Join(' ', tied.SelectMany(stretch => of.Here[stretch.Here..stretch.HereEnd].Concat(of.Named[stretch.There..stretch.ThereEnd]))
                                                                                      .Select(piece => piece.Print))));
 }

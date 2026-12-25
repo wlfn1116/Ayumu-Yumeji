@@ -8,7 +8,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class ItemCompare
 {
-    private readonly CommandPair _commands = new();
+    private CommandPair _commands = new();
     private readonly ButtonStrip _strip = new();
     private readonly List<string> _pageLabels = [];
     private MergeChange? _listed;

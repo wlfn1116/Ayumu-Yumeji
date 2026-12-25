@@ -95,6 +95,13 @@ public static partial class EasyXml
             foreach (var (node, value) in nodes) Node(node, value);
             End(name);
         }
+
+        public void Element(string whole)
+        {
+            NewLine();
+            Raw(whole);
+            NewLine();
+        }
     }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
@@ -106,46 +113,39 @@ public static partial class EasyXml
     private static string WriteXml(LcfPart part, SV root, bool k3)
     {
         var w = new XmlOut();
-        string name = part == LcfPart.Database ? "LDB" : "LMU";
+        string name = part switch { LcfPart.Database => "LDB", LcfPart.Tree => "LMT", _ => "LMU" };
         w.Begin(name);
         WriteStructXml(w, root, k3);
         w.End(name);
         return w.ToString();
     }
 
-    private static string WriteXml(TreeV tree, bool k3)
+    private static void WriteUnlistedXml(XmlOut w, SV s, int place)
     {
-        var w = new XmlOut();
-        w.Begin("LMT");
-        w.Begin("TreeMap");
-        w.Begin("maps");
-        foreach (var map in tree.Maps) WriteStructXml(w, map, k3);
-        w.End("maps");
-        w.Node("tree_order", Join(tree.Order));
-        w.Node("active_node", tree.Active);
-        w.Begin("start");
-        WriteStructXml(w, tree.Start, k3);
-        w.End("start");
-        w.End("TreeMap");
-        w.End("LMT");
-        return w.ToString();
+        foreach (var chunk in s.Unlisted)
+            if (chunk.Id == place) w.Element(Encoding.UTF8.GetString(chunk.Data.Span));
     }
 
     private static void WriteStructXml(XmlOut w, SV s, bool k3)
     {
         w.Begin(s.Def.Name, s.Def.HasId ? s.Id : null);
+        WriteUnlistedXml(w, s, AtStart);
         foreach (var f in s.Def.Fields)
         {
-            if (f.Kind == 'X') continue;
-            w.Begin(f.Name);
-            WriteFieldXml(w, f, s.V[f.Index], k3);
-            w.End(f.Name);
+            if (f.Kind != 'X')
+            {
+                w.Begin(f.Name);
+                WriteFieldXml(w, f, s, k3);
+                w.End(f.Name);
+            }
+            WriteUnlistedXml(w, s, Behind(f));
         }
         w.End(s.Def.Name);
     }
 
-    private static void WriteFieldXml(XmlOut w, XField f, object? value, bool k3)
+    private static void WriteFieldXml(XmlOut w, XField f, SV s, bool k3)
     {
+        object? value = s.V[f.Index];
         switch (f.Kind)
         {
             case 'I': w.Raw(Number((int)value!)); break;
@@ -172,7 +172,11 @@ public static partial class EasyXml
                 break;
             case 'F':
                 var set = FlagSets[f.Of];
-                w.Group(set.Name, set.Names.Zip((bool[])value!, (name, on) => (name, YesNo(on))).Where((_, i) => k3 || !set.Only2003[i]));
+                w.Begin(set.Name);
+                foreach (var (i, on) in ((bool[])value!).Index())
+                    if (k3 || !set.Only2003[i]) w.Node(set.Names[i], YesNo(on));
+                WriteUnlistedXml(w, s, InFlags(s.Def, f));
+                w.End(set.Name);
                 break;
             case 'P': w.Group("Parameters", ParameterNames.Zip(((int[][])value!).Select(Join))); break;
             case 'Q': w.Group("Equipment", EquipmentNames.Zip(((int[])value!).Select(Number))); break;

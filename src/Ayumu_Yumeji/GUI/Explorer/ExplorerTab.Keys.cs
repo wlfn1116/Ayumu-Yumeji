@@ -27,7 +27,7 @@ internal sealed partial class ExplorerTab
             return;
         }
         if (ImGui.IsKeyPressed(ImGuiKey.F, false)) (_fit, _fitGlides) = (true, true);
-        if (ImGui.IsKeyPressed(ImGuiKey.Home, false) && _graph is { } shown) Reveal(shown.Center, always: true);
+        if (ImGui.IsKeyPressed(ImGuiKey.Home, false) && CenterShown(graph)) Reveal(graph.Center, always: true);
         if (ImGui.IsKeyPressed(ImGuiKey.R, false) && (_shownRoutes.Count > 0 || _onlyRoutes)) (_onlyRoutes, _onlyConnections) = (!_onlyRoutes, false);
         if (ImGui.IsKeyPressed(ImGuiKey.C, false)) ShowConnections(outward: true, inward: true);
         if (ImGui.IsKeyPressed(ImGuiKey.S, false) && graph.NodeOf(_selected) is >= 0 and int start) Data.SetCenter(_selected, start != graph.Center);
@@ -57,7 +57,7 @@ internal sealed partial class ExplorerTab
         else if (_selectedNode >= 0 && EnterKey()) OpenMap(_selected);
         else if (_selectedNode >= 0 && MenuKey())
         {
-            (_menuNode, _menuAt) = (_selectedNode, GridCursor.Beside(At(_selectedNode), At(_selectedNode)));
+            (_menuMap, _menuAt) = (_selected, GridCursor.Beside(At(_selectedNode), At(_selectedNode)));
             ImGui.OpenPopup("##explorer_map_menu");
         }
         else if (_selected != 0 && ImGui.IsKeyPressed(ImGuiKey.Escape, false)) _selected = 0;

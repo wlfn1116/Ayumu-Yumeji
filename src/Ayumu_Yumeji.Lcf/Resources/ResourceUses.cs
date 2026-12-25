@@ -36,7 +36,8 @@ public static class ResourceUses
         for (int line = 0; line < commands.Length; line++)
         {
             var command = commands[line];
-            if (command.RawText.Length > 0 && FolderOf(command) is { } folder) Named(folder, Text(command), line);
+            if (command.RawText.Length > 0 && FolderOf(command) is { } folder && CommandForms.Of(command.Code, is2003: true)!.TextUsed(command.Args))
+                Named(folder, Text(command), line);
             else if (command.Code == Cmd.ShowStringPicture)
             {
                 var (modes, texts) = TextPieces.Split(Text(command));

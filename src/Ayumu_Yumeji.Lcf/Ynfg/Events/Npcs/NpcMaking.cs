@@ -31,7 +31,7 @@ internal sealed class NpcMaking(NewRecords records, NpcEvents all, NpcEvent npc,
     {
         if (again) return;
         var gone = units.SelectMany(unit => unit.Recognized).ToHashSet();
-        if (npc.Body != null) gone.Add(npc.Body);
+        if (npc.Body != null && npc.Pages.Exists(page => page.Settings.Dies)) gone.Add(npc.Body);
         gone.ExceptWith(_kept);
         _order.RemoveAll(gone.Contains);
     }

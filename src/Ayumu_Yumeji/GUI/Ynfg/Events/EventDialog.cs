@@ -5,7 +5,7 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal abstract class EventDialog(Workspace workspace, Map map)
+internal abstract class EventDialog(Workspace workspace, Map map, NewRecords? live = null)
 {
     protected readonly Workspace work = workspace;
     protected readonly Map _map = map;
@@ -13,7 +13,7 @@ internal abstract class EventDialog(Workspace workspace, Map map)
     protected readonly HashSet<PlanPlace> _dropped = [];
     protected float _label;
     private readonly PlanPreview _preview = new(workspace, map);
-    private NewRecords? _live;
+    private NewRecords? _live = live;
     private Drafted? _again;
     private PlacePicker? _place;
     private bool _open = true;

@@ -114,7 +114,7 @@ public static class LineDiff
         for (int by = 1; forth || back; by++)
         {
             forth = forth && end + by <= list.Length && pairs[end + by - 1] == pairs[end] + by - 1 && list[end + by - 1].Same(list[from + by - 1]);
-            back = back && from - by >= 0 && pairs[from - by] == pairs[from - 1] - by + 1 && list[from - by].Same(list[end - by]);
+            back = back && from - by >= 0 && pairs[from - by] >= 0 && pairs[from - by] == pairs[from - 1] - by + 1 && list[from - by].Same(list[end - by]);
             if (forth && IsWhole(list, from + by, end + by))
             {
                 if (pairs[end + by - 1] + 1 != (end + by == list.Length ? others : pairs[end + by])) return by;

@@ -90,12 +90,15 @@ public sealed record ParamDef(int Index, string Label, ParamKind Kind, string[] 
     public int Length(IReadOnlyList<int> args) =>
         Kind switch
         {
-            ParamKind.Events => Math.Clamp(Counted < args.Count ? args[Counted] : 0, 0, Math.Max(0, args.Count - At(args))),
             ParamKind.Expression => Math.Clamp(At(args) is >= 1 and var at && at - 1 < args.Count ? args[at - 1] : 0, 0, Math.Max(0, args.Count - At(args))),
-            ParamKind.Results => Math.Clamp(Counted < args.Count ? args[Counted] : 0, 0, Math.Max(0, (args.Count - At(args)) / 2)) * 2,
+            ParamKind.Events => Entries(args),
+            ParamKind.Results => Entries(args) * 2,
             ParamKind.ExpressionTail or ParamKind.ExpressionList => Math.Max(0, args.Count - At(args)),
             _ => Span,
         };
+
+    public int Entries(IReadOnlyList<int> args) =>
+        Math.Clamp(Counted < args.Count ? args[Counted] : 0, 0, Math.Max(0, args.Count - At(args)) / (Kind == ParamKind.Results ? 2 : 1));
 
     public bool Used(IReadOnlyList<int> args) => CommandForms.Holds(When, args);
 

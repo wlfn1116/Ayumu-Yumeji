@@ -178,6 +178,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
 
     public void Guard(Action action, string? tab = null)
     {
+        if (Game is { } open) WriteTree(open);
         if ((tab == null ? UnsavedMaps() : UnsavedIn(tab)) == 0) action();
         else (AfterUnsaved, UnsavedTab) = (action, tab);
     }
@@ -216,8 +217,9 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
                     throw new InvalidDataException($"{data.ModeFile} is damaged, so it isn't known where your changes belong. Delete it to open the game without collaboration mode.");
                 if (mode is { On: true, Delta: { Length: > 0 } delta })
                 {
-                    if (Directory.Exists(delta)) game = Lcf.Game.Open(folder, Settings.CodePage, readOnly, [delta]);
-                    else Log.LogWarning($"The {Words.Delta} folder {delta} is missing, so the game opened without collaboration mode.");
+                    if (!Directory.Exists(delta)) Log.LogWarning($"The {Words.Delta} folder {delta} is missing, so the game opened without collaboration mode.");
+                    else if (DeltaFiles.OtherKind(game, delta) is { } other) Log.LogWarning($"The game opened without collaboration mode because of the {Words.Delta} folder {delta}. {other}");
+                    else game = Lcf.Game.Open(folder, Settings.CodePage, readOnly, [delta]);
                 }
             }
             data.Use(game);
@@ -241,7 +243,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
             }
             Settings.GameFolder = game.Folder;
             Settings.Remember(game.Folder);
-            GameVersion++;
+            GameChanged();
             Log.Log($"Opened {LogColor.White(game.Title)}: {Words.Counted(game.MapFiles.Count, "map")}, {Words.Counted(game.Database.SwitchCount, "switch")}, " +
                     $"{Words.Counted(game.Database.VariableCount, "variable")}, {Words.Counted(game.Database.CommonEvents.Count, "common event")}, " +
                     $"code page {game.Encoding.CodePage}, RPG Maker {(game.Database.Is2003 ? "2003" : "2000")}" +
@@ -269,6 +271,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
 
     public void CloseGame()
     {
+        if (Game is { } left) WriteTree(left);
         Data.Finish();
         _indexer.Cancel();
         _grapher.Cancel();
@@ -278,33 +281,34 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         _readAll = true;
         _changedMaps.Clear();
         _told.Clear();
+        _unread.Clear();
         Asks.Clear();
         Text = null;
         Index = null;
         Save = null;
         _pages = null;
         _records.Clear();
-        (_edits, _effectSystem) = (null, null);
+        (_edits, _effectSystem, _effectsOf) = (null, null, default);
         _treeRefused = default;
         Translation = null;
         Profile = GameProfile.Unknown;
         Previews.Clear();
         StopSounds();
-        GameVersion++;
+        GameChanged();
         SaveVersion++;
     }
 
     public void ReloadDatabase()
     {
-        if (Game is { } game && ReadAgain(game, game.ReloadDatabase, game.Database.File.Path)) Log.Log("Reverted the database to its saved file.");
+        if (Game is { } game && TryRead($"{game.Database.File.Name} again", () => ReadAgain(game, game.ReloadDatabase)) != null) Log.Log("Reverted the database to its saved file.");
     }
 
     public void ReloadTree()
     {
-        if (Game is { } game && ReadAgain(game, game.ReloadTree, game.Tree.File.Path)) Log.Log("Reverted the map tree to its saved file.");
+        if (Game is { } game && TryRead($"{game.Tree.File.Name} again", () => ReadAgain(game, game.ReloadTree)) != null) Log.Log("Reverted the map tree to its saved file.");
     }
 
-    public void GameChanged() => GameVersion++;
+    public void GameChanged() => (GameVersion, _databaseVersion) = (GameVersion + 1, Game?.Database.Version ?? 0);
 
     public void SetStart(int who, int map, int x, int y)
     {

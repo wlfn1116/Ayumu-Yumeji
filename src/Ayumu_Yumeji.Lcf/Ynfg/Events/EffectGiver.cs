@@ -26,7 +26,7 @@ public sealed class EffectGiver
     {
         foreach (int item in effects.Effects.SelectMany(effect => effect.Items).Reverse())
             if ((index.Items.GetValueOrDefault(item) ?? []).LastOrDefault(use => use.GivesItem && use.At.Map > 0).At is { Map: > 0 } at && game.HasMap(at.Map))
-                return game.LoadMap(at.Map).Events.GetValueOrDefault(at.Event)?.Page(at.Page);
+                return LcfIO.Readable(() => game.LoadMap(at.Map))?.Events.GetValueOrDefault(at.Event)?.Page(at.Page);
         return null;
     }
 
@@ -34,7 +34,7 @@ public sealed class EffectGiver
     {
         var db = records.Database;
         int[] items = effects.Of(Item)?.Items ?? [Item];
-        int found = EffectCounter.FoundSwitch(records, items[0]);
+        int found = EffectCounter.FoundSwitch(records, items);
         var change = records.On(_map.Id)!;
         var ev = change.Add(_x, _y, $"Gives {db.ItemName(Item)}");
         var to = new CommandWriter(db);
@@ -58,7 +58,7 @@ public sealed class EffectGiver
     private static bool GivenElsewhere(NewRecords records, int[] items, int found)
     {
         static (int Map, int Event) Place(Use use) => (use.At.Map, use.At.Event);
-        var remembering = records.Uses(index => index.Switches, found).Select(Place).ToHashSet();
-        return items.SelectMany(item => records.Uses(index => index.Items, item)).Any(use => use.GivesItem && use.At.Map > 0 && !remembering.Contains(Place(use)));
+        var remembering = records.Uses(DbSections.Switches, found).Select(Place).ToHashSet();
+        return items.SelectMany(item => records.Uses(DbSections.Items, item)).Any(use => use.GivesItem && use.At.Map > 0 && !remembering.Contains(Place(use)));
     }
 }

@@ -60,7 +60,7 @@ public sealed partial class Game
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    [GeneratedRegex(@"^map(\d{4})\.(?:lmu|emu)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^map([0-9]{4})\.(?:lmu|emu)$", RegexOptions.IgnoreCase)]
     internal static partial Regex MapFileName();
 
     public MapInfo CreateMap(int parent, string name, int chipset, int width, int height, int keep, bool force = false) =>
@@ -92,9 +92,9 @@ public sealed partial class Game
     public sealed class MapFileChange
     {
         private readonly Game _game;
+        private readonly FilesAside _aside = new();
         internal readonly List<(int Map, string Path)> Created = [];
         internal readonly List<int> Deleted = [];
-        internal readonly List<(string From, string To)> SetAside = [];
 
         internal MapFileChange(Game game) => _game = game;
 
@@ -111,19 +111,11 @@ public sealed partial class Game
         internal void SetAsideAll()
         {
             foreach (int map in Deleted)
-                if (_game._mapFiles.TryGetValue(map, out string? path) && File.Exists(path) && !_game.IsBaseFile(path))
-                    SetAside.Add((path, SafeWrite.SetAside(path)));
+                if (_game._mapFiles.TryGetValue(map, out string? path) && File.Exists(path) && !_game.IsBaseFile(path)) _aside.Take(path);
         }
 
-        internal void Undo()
-        {
-            for (int i = SetAside.Count - 1; i >= 0; i--)
-                try { File.Move(SetAside[i].To, SetAside[i].From, overwrite: false); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            foreach (var (_, path) in Created)
-                try { File.Delete(path); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
+        internal void DeleteAside() => _aside.Delete();
+        internal void Undo(Exception failed) => _aside.PutBack(failed, Created.Select(file => file.Path));
     }
 
     public T ChangeMaps<T>(Func<MapFileChange, T> change, int keep, bool force = false, bool keepDeleted = false)
@@ -137,28 +129,25 @@ public sealed partial class Game
             result = change(files);
             if (Tree.Dirty) Tree.Save(keep, force);
         }
-        catch
+        catch (Exception ex)
         {
-            files.Undo();
             Tree.Restore(before);
+            files.Undo(ex);
             throw;
         }
         try { files.SetAsideAll(); }
-        catch
+        catch (Exception ex)
         {
-            files.Undo();
             Tree.Restore(before);
             try { Tree.Save(0, force: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Tree.MarkChanged(); }
+            catch (Exception again) when (again is IOException or UnauthorizedAccessException) { Tree.MarkChanged(); }
+            files.Undo(ex);
             throw;
         }
         foreach (var (map, path) in files.Created) _mapFiles.Put(map, path);
         foreach (int map in files.Deleted) _mapFiles.Remove(map);
         FilesVersion = Versions.Next();
-        if (!keepDeleted || Delta != null)
-            foreach (var (_, aside) in files.SetAside)
-                try { File.Delete(aside); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (!keepDeleted || Delta != null) files.DeleteAside();
         return result;
     }
 

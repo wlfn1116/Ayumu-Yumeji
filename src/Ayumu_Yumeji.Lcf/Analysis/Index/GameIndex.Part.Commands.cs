@@ -79,6 +79,7 @@ public sealed partial class GameIndex
             else if (c.Code == Cmd.ShowPicture && at.Map > 0) MapPictures.Add(c.Arg(0));
             else if (c.Code == Cmd.ShowStringPicture) StringPictureUses(c, at);
             else if (c.Code == Cmd.Script) ScriptResultUses(c, at);
+            else if (c.Code == Cmd.ControlStrings) NameUses(c, at);
             TextUses(c, at);
             foreach (var uses in CommandExpressions.Of(c)) Expression(uses, at);
         }
@@ -183,7 +184,10 @@ public sealed partial class GameIndex
                 case 19: Nibbles(8, 6, 7); break;
                 case 20: Nibbles(10, 6, 7, 8, 9); break;
                 case 22: Nibbles(5, 6, 7, 8, 9); break;
-                case 23 or 24 or 25: Nibbles(5, 6, 7); break;
+                case 23 or 24 or 25:
+                    Named(Variables, A(5) & 15, A(6), at);
+                    ValueRead(A(5) >> 4 & 15, A(7), at);
+                    break;
             }
         }
 
@@ -250,6 +254,13 @@ public sealed partial class GameIndex
                     case 4: Add(Strings, id, at, UseKind.Write); break;
                     default: Add(Variables, id, at, UseKind.Pointer); break;
                 }
+        }
+
+        private void NameUses(EventCommand c, CommandPlace at)
+        {
+            if ((c.Arg(3) & 0xFF) > 1 || (c.Arg(3) >> 8 & 0xFF) is not (3 or 4) || (c.Arg(0) >> 8 & 15) != 0) return;
+            List<Entry>? table = c.Arg(4) switch { 0 => Actors, 1 => Skills, 2 => Items, 7 => States, 10 => Switches, 11 => Variables, 12 => Strings, _ => null };
+            if (table != null) Add(table, c.Arg(5), at, UseKind.Name);
         }
 
         private void StringPictureUses(EventCommand c, CommandPlace at)

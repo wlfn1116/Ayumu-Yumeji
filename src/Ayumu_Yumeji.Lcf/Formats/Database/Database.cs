@@ -62,6 +62,8 @@ public sealed class Database : DatabaseLists
     {
         Transcode.Database(Raw, _encoding, to, lost);
         _encoding = to;
+        lock (Tables) Tables.Clear();
+        _singles.Clear();
         ReadAll();
     }
 
@@ -384,12 +386,11 @@ public sealed class Database : DatabaseLists
         }
     }
 
-    public bool Refresh()
+    public void Refresh()
     {
-        if (_unread.Count == 0) return false;
+        if (_unread.Count == 0) return;
         Commit();
         Read();
-        return true;
     }
 
     public byte[] ToBytes()

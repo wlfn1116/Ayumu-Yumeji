@@ -50,6 +50,8 @@ public static class CommandEdit
     internal static bool StandsAt(EventCommand[] list, int at, EventCommand[] block) =>
         at + block.Length <= list.Length && block.Index().All(own => list[at + own.Index].Same(own.Item));
 
+    public static bool Same(EventCommand[] a, EventCommand[] b) => a.Length == b.Length && StandsAt(a, 0, b);
+
     public static int InsertPoint(EventCommand[] list, int line) =>
         list.Length == 0 ? 0 : Head(list, Math.Clamp(line, 0, list.Length - 1));
 
@@ -85,7 +87,7 @@ public static class CommandEdit
         };
     }
 
-    private const int CancelCase = 4;
+    private const int CancelCase = 4, ElseAt = 5;
 
     private readonly record struct Part(int Code, string Text, int[] Args)
     {
@@ -99,7 +101,7 @@ public static class CommandEdit
         switch (code)
         {
             case Cmd.Branch or Cmd.BattleBranch:
-                if (A(5) != 0) parts.Add(new Part(code == Cmd.Branch ? Cmd.Else : Cmd.BattleElse));
+                if (A(ElseAt) != 0) parts.Add(new Part(code == Cmd.Branch ? Cmd.Else : Cmd.BattleElse));
                 break;
             case Cmd.ShowChoice:
                 parts.AddRange((options ?? text.Split('/')).Select((option, i) => new Part(Cmd.ChoiceCase, option, [i])));
@@ -131,9 +133,17 @@ public static class CommandEdit
     }
 
     public static List<string> ChoiceOptions(EventCommand[] list, int head, Encoding encoding) =>
-        [.. PartOpeners(list, head).Where(c => c.Code == Cmd.ChoiceCase && !IsCancelCase(c)).Select(c => c.Text(encoding))];
+        [.. PartOpeners(list, head).Where(c => c.Code == Cmd.ChoiceCase && !IsCancelCase(c)).Take(CancelCase).Select(c => c.Text(encoding))];
 
-    public static bool HasElse(EventCommand[] list, int head) => PartOpeners(list, head).Any(c => c.Code is Cmd.Else or Cmd.BattleElse);
+    public static int[] Args(EventCommand[] list, int head)
+    {
+        int[] args = list[head].Args;
+        bool other = PartOpeners(list, head).Exists(c => c.Code is Cmd.Else or Cmd.BattleElse);
+        if (list[head].Code is not (Cmd.Branch or Cmd.BattleBranch) || other == (list[head].Arg(ElseAt) != 0)) return args;
+        int[] shown = [.. args, .. new int[Math.Max(0, ElseAt + 1 - args.Length)]];
+        shown[ElseAt] = other ? 1 : 0;
+        return shown;
+    }
 
     public static EventCommand[] Replace(EventCommand[] list, int head, int code, string text, int[] args, Encoding encoding,
                                          IReadOnlyList<string>? options = null)
@@ -162,15 +172,26 @@ public static class CommandEdit
         for (int i = own; i < end; i++)
             if (list[i].Indent > depth) into.Add(list[i]);
             else parts.Add((list[i], into = []));
-        void Block(List<EventCommand>? held) => lines.AddRange(held is { Count: > 0 } ? held : [new EventCommand(Cmd.End, depth + 1, [], [])]);
+        int Held(Part part)
+        {
+            bool cancel = part.Args is [CancelCase];
+            int before = part.Args is [var choice] && !cancel ? choice : 0;
+            return Enumerable.Range(0, parts.Count).Where(at => parts[at].Opener.Code == part.Code && IsCancelCase(parts[at].Opener) == cancel).Skip(before).FirstOrDefault(-1);
+        }
+        void Block(List<EventCommand> held) => lines.AddRange(held.Count > 0 ? held : [new EventCommand(Cmd.End, depth + 1, [], [])]);
         if (CommandRules.Opens(code)) Block(body);
+        else lines.AddRange(body);
+        var shown = Parts(list[head].Code, "", Args(list, head), ChoiceOptions(list, head, encoding)).Select(Held).ToHashSet();
         foreach (var part in Parts(code, text, args, options))
         {
-            lines.Add(new EventCommand(part.Code, depth, Bytes(part.Text), part.Args));
-            bool cancel = part.Args is [CancelCase];
-            Block(parts.Where(held => held.Opener.Code == part.Code && IsCancelCase(held.Opener) == cancel).ElementAtOrDefault(part.Args is [var choice] && !cancel ? choice : 0).Lines);
+            int at = Held(part);
+            shown.Add(at);
+            lines.Add(at >= 0 && IsCancelCase(parts[at].Opener) ? parts[at].Opener : new EventCommand(part.Code, depth, Bytes(part.Text), part.Args));
+            Block(at >= 0 ? parts[at].Lines : []);
         }
-        if (Handles(code, args)) lines.Add(new EventCommand(closer, depth, [], code == Cmd.Loop ? args : []));
+        var others = parts.Where((held, at) => !shown.Contains(at) && !Closes(held.Opener.Code)).ToList();
+        foreach (var (opener, held) in others) lines.AddRange([opener, .. held]);
+        if (Handles(code, args) || others.Count > 0) lines.Add(new EventCommand(closer, depth, [], code == Cmd.Loop ? args : []));
         return [.. list[..head], .. lines, .. list[end..]];
     }
 
@@ -218,7 +239,7 @@ public static class CommandEdit
 
     public static EventCommand[] NewCommand(int code, bool is2003 = false)
     {
-        int[] args = Starts.GetValueOrDefault(code) is { } start ? [.. start] : new int[CommandForms.Of(code, is2003)?.Count([]) ?? 0];
+        int[] args = Starts.GetValueOrDefault(code) is { } start ? [.. start] : new int[CommandForms.Of(code, is2003)?.Count ?? 0];
         if (is2003 && code == Cmd.KeyInput) args = [1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1];
         string text = code switch
         {

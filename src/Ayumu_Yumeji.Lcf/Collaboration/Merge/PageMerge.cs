@@ -4,6 +4,8 @@ internal sealed record PageSide(string Print, IReadOnlyList<(string Key, object 
 {
     private const double Identical = 2, AlikeEnough = 0.5, BothEmpty = 0.2;
 
+    public EventCommand[]? Named { get; init; } = Commands;
+
     public static PageSide Known(string print) => new(print, [], 0, null);
 
     public static PageSide Of(EventPage page) => new(DeltaFolder.Hash(page.Contents()), PageFacts.Of(page), PageFacts.Conditions, EventCommand.Ended(page.Commands));
@@ -47,7 +49,7 @@ public sealed class PageSlot
             var side = was == null ? unclear : MergePart.SideOf(!was.Facts[at].Value.Equals(mine), !was.Facts[at].Value.Equals(made.Facts[at].Value));
             if (side is { } by) facts[fact] = new MergePart($"{key} {fact}", by);
         }
-        return new PageSlot(h, t, null, facts, new CommandMerge(key, was?.Commands, here.Commands!, there.Commands!, made.Commands!));
+        return new PageSlot(h, t, null, facts, new CommandMerge(key, was?.Commands, here.Commands!, there.Commands!, made.Commands!, made.Named!));
     }
 
     internal (T Own, T Other) Pages<T>(IReadOnlyList<T> here, IReadOnlyList<T> there, MergePick by) =>

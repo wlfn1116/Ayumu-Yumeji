@@ -162,8 +162,7 @@ internal sealed partial class ExplorerTab
         if (!ImGui.IsPopupOpen("##explorer_map_menu")) _menuAt = null;
         else if (_menuAt is { } beside) ImGui.SetNextWindowPos(beside.At, ImGuiCond.Appearing, beside.Pivot);
         if (!ImGui.BeginPopup("##explorer_map_menu")) return;
-        int node = _menuNode;
-        if (node >= 0 && node < graph.Count)
+        if (graph.NodeOf(_menuMap) is >= 0 and int node)
         {
             ImGui.TextDisabled(Fit(Name(graph, node), Em(20f)));
             ImGui.Separator();
@@ -180,8 +179,9 @@ internal sealed partial class ExplorerTab
             if (MenuItem("Bookmark", "B", Marks.IsBookmarked(map))) Marks.SetBookmark(map, !Marks.IsBookmarked(map));
             Tip(BookmarkHelp);
             ImGui.Separator();
-            if (ImGui.MenuItem("Open in the Editor")) OpenMap(graph.Ids[node]);
+            if (ImGui.MenuItem("Open in the Editor")) OpenMap(map);
         }
+        else ImGui.CloseCurrentPopup();
         ImGui.EndPopup();
     }
 

@@ -13,7 +13,6 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
     public bool Available => work.Settings.Experiment(Experiment);
 
     private readonly ItemCompare _compare = new(work);
-    private Game? _comparedIn;
     private DeltaMetadata? _comparedOwn;
     private bool _saysPatch = Words.SaysPatch;
 
@@ -29,16 +28,26 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
         Plan(game);
     }
 
+    public void ForgetGame()
+    {
+        _compare.Close();
+        (_modeText, _modeProblem) = (Mode.Delta, "");
+        ReadRanges();
+        ForgetMerge();
+        (_compareAgain, _plan) = (_comparing.Running || _compared, null);
+        if (work.Game is not { } game || game.Folder == _otherOf) return;
+        Show(game, null, _otherFolder);
+        _files = null;
+    }
+
     public void Draw()
     {
         if (work.Game is not { } game)
         {
-            _compare.Close();
             ColoredText(Gray, "Open a game on the Game tab first.");
             return;
         }
         Reword(game);
-        if (_compare.IsOpen && !ReferenceEquals(_comparedIn, game)) _compare.Close();
         if (_compare.IsOpen && _comparedOwn != null && _described is { } now && !ReferenceEquals(_comparedOwn, now)) CompareOwn(game, now, null);
         if (_compare.IsOpen)
         {
@@ -64,9 +73,9 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
         _compare.Close();
     }
 
-    private void Open(Game game, IReadOnlyList<Comparison> all, int at)
+    private void Open(IReadOnlyList<Comparison> all, int at)
     {
-        (_comparedIn, _comparedOwn) = (game, null);
+        _comparedOwn = null;
         _compare.Open(all, at);
     }
 
@@ -82,4 +91,6 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
     }
 
     private static string Parent(Game game) => Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(game.Folder)) ?? game.Folder;
+
+    private static Game Saved(Game game) => Game.Open(game.Folder, game.CodePage, readOnly: true, game.Deltas);
 }

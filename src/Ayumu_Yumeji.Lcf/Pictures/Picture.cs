@@ -53,6 +53,19 @@ public sealed class Picture(int width, int height, uint[] pixels)
         return new Picture(Width, Height, shifted);
     }
 
+    public Picture Within(int side)
+    {
+        if (Width <= side && Height <= side) return this;
+        int width = Math.Min(Width, side), height = Math.Min(Height, side);
+        var fitted = new uint[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            var row = Pixels.AsSpan((int)((2L * y + 1) * Height / (2L * height)) * Width, Width);
+            for (int x = 0; x < width; x++) fitted[y * width + x] = row[(int)((2L * x + 1) * Width / (2L * width))];
+        }
+        return new Picture(width, height, fitted);
+    }
+
     public Picture Scaled(int num, int den)
     {
         int width = Width * num / den, height = Height * num / den;

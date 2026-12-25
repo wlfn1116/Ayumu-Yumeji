@@ -12,6 +12,7 @@ internal sealed partial class MainWindow
     private readonly AppSettings _settings;
     private readonly string _settingsFile;
     private readonly Workspace _work;
+    private Lcf.Game? _shownGame;
     private readonly JumpTo _jumpTo = new();
     private readonly ITab[] _tabs;
 
@@ -92,6 +93,7 @@ internal sealed partial class MainWindow
         log.Levels = LogLevel.Mask(settings.LogLevels);
         log.DebugAreas = DebugArea.Mask(settings.DebugAreas);
         log.LineLogged += OnLineLogged;
+        Lcf.Game.CouldNotRead = (folder, why) => log.LogError($"Could not read the {folder} folder: {why}");
         log.Log(LogColor.Color(AppInfo.NameAndVersion, 0x00C3FF));
         foreach (string note in ConfigToml.TakeNotes()) _incoming.Enqueue((LogLevel.PrefixWarning, note));
 
@@ -168,6 +170,12 @@ internal sealed partial class MainWindow
         UI.TakeTyped(all: false);
         _work.Frame(LooksOutside());
         foreach (var tab in _tabs) tab.Frame();
+        if (!ReferenceEquals(_shownGame, _work.Game))
+        {
+            _shownGame = _work.Game;
+            UI.ForgetRows();
+            foreach (var tab in _tabs) tab.ForgetGame();
+        }
         _updater.Frame();
         DrainLog();
         Texture.Collect();
@@ -204,14 +212,13 @@ internal sealed partial class MainWindow
         var avail = ImGui.GetContentRegionAvail();
 
         const float minTop = 160f;
-        float maxBottom = MathF.Max(LeastBottomPanel, avail.Y - minTop);
         if (_bottomPanelHeight <= 0f)
             _bottomPanelHeight = MathF.Max(120f, vp.WorkSize.Y * 0.18f);
-        _bottomPanelHeight = Math.Clamp(_bottomPanelHeight, LeastBottomPanel, maxBottom);
+        var log = PaneSize.Of(_bottomPanelHeight, LeastBottomPanel, avail.Y - minTop);
         bool showLog = _settings.ShowLog;
         var progress = _work.Progress;
         float row = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.Y;
-        float bottom = showLog ? _bottomPanelHeight : row * (progress != null ? 2 : 1);
+        float bottom = showLog ? log.Shown : row * (progress != null ? 2 : 1);
 
         ImGui.BeginChild("##tabs_container", new Vector2(0, avail.Y - bottom), ImGuiChildFlags.None,
             ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
@@ -219,7 +226,7 @@ internal sealed partial class MainWindow
         DrawOpenTab();
         ImGui.EndChild();
 
-        if (showLog) DrawBottomSplitter(maxBottom);
+        if (showLog) DrawBottomSplitter(log);
         DrawBottomPanel(showLog, progress);
         DrawUnsavedMaps();
         if (!ImGui.IsPopupOpen(UnsavedPopup)) DrawChanged();

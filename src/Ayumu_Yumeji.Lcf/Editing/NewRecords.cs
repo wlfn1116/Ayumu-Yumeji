@@ -4,18 +4,19 @@ public sealed class NewRecords
 {
     private sealed class Known(Database db, GameIndex index, IEnumerable<Map> unsaved)
     {
-        private HashSet<int>? _switches, _variables;
+        private readonly Dictionary<(bool Switches, int From, int To), HashSet<int>> _numbers = [];
 
         public GameIndex Index => index;
-        public GameIndex Unsaved => field ??= GameIndex.Of(unsaved, db.CommonEvents, db.Encoding, db.Is2003, db.Raw.Get(DbSections.Troops.Chunk));
+        public GameIndex Unsaved => field ??= GameIndex.Of(unsaved, db.CommonEvents, db.Encoding, db.Is2003, db.Raw.Get(DbSections.Troops.Chunk), index);
         public KnownWeather Weather => field ??= new(index.Weathers);
 
-        public HashSet<int> Numbers(bool switches)
-        {
-            ref var numbers = ref _variables;
-            if (switches) numbers = ref _switches;
-            return numbers ??= [.. UsedNumbers.Of(index, db, switches), .. UsedNumbers.Of(Unsaved, db, switches)];
-        }
+        public int Count(bool switches) => switches ? db.SwitchCount : db.VariableCount;
+
+        public HashSet<int> Numbers(bool switches, int from, int to) => _numbers.TryGetValue((switches, from, to), out var numbers) ? numbers
+            : _numbers[(switches, from, to)] = [.. UsedNumbers.Of(index, db, switches, from, to), .. UsedNumbers.Of(Unsaved, db, switches, from, to)];
+
+        public IEnumerable<T> Now<T>(Func<GameIndex, IEnumerable<T>> held, Func<T, CommandPlace> at) =>
+            held(index).Where(one => !Unsaved.Reads(at(one).Map)).Concat(held(Unsaved));
     }
 
     private readonly Known _known;
@@ -40,23 +41,23 @@ public sealed class NewRecords
 
     public List<EventChange> Changes => [.. _maps.Values.OfType<MapChange>().SelectMany(change => change.Done())];
 
-    internal IEnumerable<WeatherUse> Weathers => _known.Index.Weathers.Where(use => !_known.Unsaved.MapSizes.ContainsKey(use.At.Map)).Concat(_known.Unsaved.Weathers);
+    internal IEnumerable<WeatherUse> Weathers => _known.Now(index => index.Weathers, use => use.At).OrderBy(use => use.At);
 
     internal KnownWeather KnownWeather => _known.Weather;
 
     private static DbSection Section(bool switches) => switches ? DbSections.Switches : DbSections.Variables;
 
-    private bool Taken(bool switches, int id) => _named.Contains((switches, id)) || _known.Numbers(switches).Contains(id);
+    private bool Taken(bool switches, int id, int from = 0, int to = int.MaxValue) => _named.Contains((switches, id)) || _known.Numbers(switches, from, to).Contains(id);
 
-    private bool Open(bool switches, int id) => Database.Name(Section(switches), id).Length == 0 && !Taken(switches, id);
+    private bool Open(bool switches, int id, int from, int to = int.MaxValue) => Database.Name(Section(switches), id).Length == 0 && !Taken(switches, id, from, to);
 
     public int Free(bool switches)
     {
         if (_range?.Of(switches) is var (from, to))
             for (int own = Math.Max(1, from); own <= to; own++)
-                if (Open(switches, own)) return own;
-        int free = 1;
-        while (!Open(switches, free)) free++;
+                if (Open(switches, own, from, to)) return own;
+        int free = 1, end = _known.Count(switches);
+        while (!Open(switches, free, free <= end ? 0 : end + 1)) free++;
         return free;
     }
 
@@ -83,8 +84,7 @@ public sealed class NewRecords
 
     internal int OwnVariable(string name) => Own(switches: false, name);
 
-    internal IEnumerable<Use> Uses(Func<GameIndex, Dictionary<int, List<Use>>> kind, int id) =>
-        ((GameIndex[])[_known.Index, _known.Unsaved]).SelectMany(part => kind(part).GetValueOrDefault(id) ?? []);
+    internal IEnumerable<Use> Uses(DbSection section, int id) => _known.Now(index => index.Uses(section, id), use => use.At);
 
     public bool ShowsPicture(int number, int exceptIn = 0) =>
         _known.Index.MapPictures.Contains(number) || _known.Unsaved.MapPictures.Contains(number) ||

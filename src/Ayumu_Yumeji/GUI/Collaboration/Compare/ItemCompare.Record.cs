@@ -56,12 +56,13 @@ internal sealed partial class ItemCompare
         bool listed = _merge.Changes.Count > 1 || _listed == null;
         float problems = ProblemsHeight(room), under = problems > 0f ? problems + style.ItemSpacing.Y : 0f;
         float table = !listed || _rows.Count == 0 ? 0f : ImGui.GetTextLineHeight() + style.CellPadding.Y * 2f + _rows.Sum(RowHeight) + 2f;
-        float sides = _listed == null ? 0f : listed ? Below(room.Y, table + under) : room.Y - under, top = _listed == null ? room.Y : room.Y - sides - SplitHeight;
+        PaneSize? below = _listed != null && listed ? Below(room.Y, table + under) : null;
+        float top = below is { } sides ? room.Y - sides.Shown - SplitHeight : room.Y;
         _listUsed = table > 0f && DrawValues(new Vector2(0f, MathF.Min(table, MathF.Max(Em(5f), top - under))));
         if (problems > 0f) DrawProblems(problems);
         if (_listed == null) return;
-        if (listed) DrawBelow(_of!, sides);
-        else DrawSides(_of!, _listed);
+        if (below is { } shown) DrawBelow(_of!, shown);
+        else if (!listed) DrawSides(_of!, _listed);
     }
 
     private void DrawListTools()

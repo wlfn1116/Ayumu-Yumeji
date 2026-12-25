@@ -18,7 +18,7 @@ internal sealed partial class MainWindow
             ("Arrow keys", "Move to the button or box that way"),
             ("Space, Enter", "Press or tick what the keyboard is on; Enter in a box starts typing"),
             ("Enter", "After typing in a window's box, the same as its OK button"),
-            ("Esc", "Stop typing, or close a menu or picker"),
+            ("Esc", "Stop typing, or close a menu, picker, or window"),
             ("Menu key", "The same as Shift+F10, everywhere on this page"),
             ("Drag", "On a floating pane's title bar, move it; let go at the left or right side to dock it there"),
             ("Right-click", "On a floating pane's title bar, dock or undock it, or reset its position or size"),

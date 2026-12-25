@@ -10,5 +10,6 @@ internal interface ITab
     IEnumerable<string> UnsavedFiles => [];
     void SaveAll() { }
     void Discard() { }
+    void ForgetGame() { }
     void Dispose() { }
 }

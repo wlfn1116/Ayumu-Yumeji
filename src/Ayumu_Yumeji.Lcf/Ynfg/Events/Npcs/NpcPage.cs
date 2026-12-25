@@ -38,9 +38,9 @@ public sealed class NpcPage : IHasSettings<Npc>
             if (plays == NpcRole.Reacting) Settings.Let(ability, true);
             else if (ability == Ability.Kill) _killings[(plays, key)] = Strike(found);
         }
-        if (npc.Watcher?.Ends.Exists(test => abilities.Of(test.OnSwitch) == Ability.Hide) == true) Settings.Let(Ability.Hide, true);
 
         var chasing = Found(NpcRole.Chasing);
+        if (chasing != null && npc.Watcher?.Ends.Exists(test => abilities.Of(test.OnSwitch) == Ability.Hide) == true) Settings.Let(Ability.Hide, true);
         bool chases = chasing == null && page.Trigger == EventPage.EventTouch && page.Layer == EventPage.SameLayer && page.Follows();
         Settings.Kind = chases ? NpcKind.Aggressive : chasing == null ? NpcKind.Normal : npc.Docile || Provokes ? NpcKind.Docile : NpcKind.Aggressive;
         if (chasing != null) Settings.Chase = Watched(all, npc, Settings.Chase);
@@ -145,7 +145,7 @@ public sealed class NpcPage : IHasSettings<Npc>
         Settings.Let(Ability.Kill, true);
         (death.Money, death.Runs) = (strikes.Death.Money, strikes.Death.Runs);
         if (death.Money > 0) (death.OneIn, death.MoneyAnimation) = (strikes.Death.OneIn, strikes.Death.MoneyAnimation);
-        if (strikes.Dead == 0) return;
+        if (_killings.Values.All(killing => killing.Dead == 0)) return;
         (death.Stays, death.Wakes) = (npc.Stays, npc.Stays == StaysDead.ThisDream ? npc.Revives : death.Wakes);
         if (npc.Body is { } body) (death.Body, death.BodyPlace) = (body.CharSet, body.CharIndex);
     }

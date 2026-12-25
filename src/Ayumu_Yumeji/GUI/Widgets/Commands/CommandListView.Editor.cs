@@ -18,7 +18,9 @@ internal sealed partial class CommandListView
     private List<MoveStep> _editRoute = [];
     private readonly RouteEditor _route = new();
     private readonly string[] _editChoices = ["", "", "", ""];
+    private string[] _openedChoices = [];
     private int _leastChoices;
+    private (int[] List, int Variable) _otherwise;
     private bool _editAdded;
     private readonly string[] _editPieces = new string[TextPieces.Segments];
     private bool _maniac;
@@ -59,22 +61,19 @@ internal sealed partial class CommandListView
         _editCode = c.Code;
         _editText = CommandEdit.Text(list, head, game.Encoding);
         _editArgs.Clear();
-        _editArgs.AddRange(c.Args);
-        if (c.Code is Cmd.Branch or Cmd.BattleBranch && CommandEdit.HasElse(list, head) is var other && other != (c.Arg(5) != 0))
-        {
-            while (_editArgs.Count < 6) _editArgs.Add(0);
-            _editArgs[5] = other ? 1 : 0;
-        }
+        _editArgs.AddRange(CommandEdit.Args(list, head));
         (_stored, _opened) = ((_editText, [.. _editArgs]), null);
-        // RPG Maker 2000 before 1.50 stores one value for all four direction keys.
-        if (c.Code == Cmd.KeyInput && !is2003 && _editArgs.Count is > 2 and < 10)
+        // RPG Maker 2000 before 1.50 and 2003 before 1.05 store one value for all four direction keys.
+        if (c.Code == Cmd.KeyInput && _editArgs.Count < 10)
         {
-            int directions = _editArgs[2];
-            while (_editArgs.Count < 6) _editArgs.Add(0);
-            while (_editArgs.Count < 10) _editArgs.Add(directions);
+            int[] whole = GameKeys.Whole([.. _editArgs], is2003);
+            _editArgs.Clear();
+            _editArgs.AddRange(whole);
         }
         var form = Form(c.Code, is2003);
         TakeExpressions(form, is2003);
+        if (form?.List(_editArgs) is { } listed) _editArgs[listed.Counted] = listed.Entries(_editArgs);
+        _otherwise = ([], 1);
         _editOriginal = _editArgs.Count;
         Array.Fill(_editPieces, "");
         if (form is { HasPieces: true })
@@ -90,6 +89,7 @@ internal sealed partial class CommandListView
             _leastChoices = held is [.., ""] ? Math.Min(held.Count, _editChoices.Length) : 1;
             _editText = string.Join("/", Options());
         }
+        _openedChoices = [.. _editChoices];
         if (c.Code == Cmd.MoveEvent)
         {
             _editRoute = MoveRoute.StepsFromArgs(c.Args, game.Encoding);
@@ -106,11 +106,8 @@ internal sealed partial class CommandListView
         while (_editArgs.Count < count) _editArgs.Add(def.Absent(_editArgs, _editArgs.Count));
     }
 
-    private (string Text, int[] Args) Edited(CommandDef? def)
-    {
-        var made = Assembled(def);
-        return _opened is { } opened && made.Text == opened.Text && made.Args.AsSpan().SequenceEqual(opened.Args) ? _stored : made;
-    }
+    private bool Changes((string Text, int[] Args) made) =>
+        _opened is not { } opened || made.Text != opened.Text || !made.Args.AsSpan().SequenceEqual(opened.Args) || !_editChoices.AsSpan().SequenceEqual(_openedChoices);
 
     private (string Text, int[] Args) Assembled(CommandDef? def)
     {
@@ -120,7 +117,12 @@ internal sealed partial class CommandListView
         var args = _editArgs.GetRange(0, def.Kept(_editArgs, _editOriginal));
         AddExpressions(def, args);
         // Older engines read one value for all four direction keys. Set it if any of them is allowed.
-        if (_editCode == Cmd.KeyInput && def == CommandForms.Of(Cmd.KeyInput) && args.Count >= 10) args[2] = args.GetRange(6, 4).Exists(key => key != 0) ? 1 : 0;
+        if (_editCode == Cmd.KeyInput)
+        {
+            bool as2000 = def == CommandForms.Of(Cmd.KeyInput);
+            int first = as2000 ? 6 : 10;
+            if ((as2000 || _stored.Args.Length < 10) && args.Count >= first + 4) args[2] = args.GetRange(first, 4).Exists(key => key != 0) ? 1 : 0;
+        }
         return (text, [.. args]);
     }
 
@@ -156,7 +158,6 @@ internal sealed partial class CommandListView
         var def = Form(_editCode, is2003);
         bool focus = ImGui.IsWindowAppearing();
         if (def != null) Pad(def, FieldsEnd(def, param => Shown(param, is2003)));
-        _opened ??= Assembled(def);
         _field = Layout(def, is2003, Em(lines ? 34f : 26f));
         float label = EditorLabel(def, is2003);
         if (_editCode == Cmd.MoveEvent) _field = MathF.Max(_field, RouteEditor.Width - label);
@@ -181,6 +182,7 @@ internal sealed partial class CommandListView
         if (_editCode == Cmd.OpenShop && _editArgs.Count >= 4) DrawShopItems(work, label);
         if (_editCode == Cmd.MoveEvent && _editArgs.Count >= 4) DrawRoute(game, work);
         ImGui.EndDisabled();
+        _opened ??= Assembled(def);
 
         ImGui.Spacing();
         bool enter = EnterInEditor(lines, all), refused = DrawFindings(game, work, def, is2003, label + _field);
@@ -231,7 +233,8 @@ internal sealed partial class CommandListView
 
     private bool DrawFindings(Game game, Workspace work, CommandDef? def, bool is2003, float width)
     {
-        var (text, args) = Edited(def);
+        var made = Assembled(def);
+        var (text, args) = Changes(made) ? made : _stored;
         var edited = new EventCommand(_editCode, 0, game.Encoding.GetBytes(text), args);
         var problems = CommandRules.Check(edited, Rules(work, game, _mapId));
         foreach (var problem in problems) ColoredText(problem.Error ? Red : Yellow, problem.Text);
@@ -251,13 +254,13 @@ internal sealed partial class CommandListView
 
     private void TakeEdit(CommandDef? def, Game game, Workspace work)
     {
-        var (text, args) = Edited(def);
-        var replaced = CommandEdit.Replace(_editList, _editHead, _editCode, text, args, game.Encoding, _editCode == Cmd.ShowChoice ? Options() : null);
+        var made = Assembled(def);
+        var replaced = Changes(made) ? CommandEdit.Replace(_editList, _editHead, _editCode, made.Text, made.Args, game.Encoding, _editCode == Cmd.ShowChoice ? Options() : null) : _editList;
         var (head, last) = (_editHead, _editHead);
         if (_editCode == Cmd.Weather) (replaced, head, last) = GameWeather.Kept(work.EffectSystem, replaced, head);
         _picked = _editAdded ? Math.Min(CommandEdit.End(replaced, last), replaced.Length - 1) : head;
         _takeKeys = true;
-        Changed?.Invoke(replaced);
+        if (!CommandEdit.Same(replaced, _commands)) Changed?.Invoke(replaced);
         ImGui.CloseCurrentPopup();
     }
 }

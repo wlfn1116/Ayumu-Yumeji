@@ -73,7 +73,7 @@ internal sealed partial class CommandListView
             : work.Index?.MapSizes.TryGetValue(id, out var size) == true ? (size.Width, size.Height)
             : game.HasMap(id) ? (int.MaxValue, int.MaxValue) : null;
         var events = mapId > 0 && work.MapInMemory?.Invoke(mapId) is { } map ? new HashSet<int>(map.Events.Keys) : null;
-        return new CommandContext(game.Database, Size, game.Runtime.Commands2003, mapId, events, (folder, name) => game.MediaPath(folder, name) != null,
+        return new CommandContext(game.Database, Size, game.Runtime.Commands2003, mapId, events, (folder, name) => game.FilePath(folder, name) != null,
                                   game.Runtime.ManiacLoops);
     }
 

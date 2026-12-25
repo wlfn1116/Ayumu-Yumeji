@@ -9,14 +9,13 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed partial class CollaborationTab
 {
     private string _modeText = "", _modeProblem = "";
-    private Game? _modeFor;
     private readonly Background<DeltaMetadata> _describing = new();
     private DeltaMetadata? _described, _ownFor;
     private (DeltaMetadata? Of, string? Text) _outside;
     private (DeltaMetadata? Of, float Widest) _ownNames;
     private readonly List<int> _own = [];
     private Game? _describedFor;
-    private (int Count, long Size, DateTime Newest) _stamp;
+    private int? _stamp;
     private long _polled;
 
     private CollaborationMode Mode => work.Data.Mode ?? new(false, "");
@@ -34,10 +33,13 @@ internal sealed partial class CollaborationTab
 
     private void Switch(Game game, CollaborationMode next)
     {
-        _modeProblem = next.Delta.Length > 0 && DeltaFolder.Overlaps(next.Delta, game.Folder) ? $"The {Words.Delta} folder has to be outside the game folder."
-            : next.Delta.Length > 0 && Directory.Exists(next.Delta) && !DeltaFolder.Fits(next.Delta) ? $"That folder has other files in it. Pick an empty folder or a {Words.Delta} folder."
-            : "";
-        if (_modeProblem.Length > 0) return;
+        _modeProblem = next.Delta.Length == 0 ? ""
+            : DeltaFolder.Overlaps(next.Delta, game.Folder) ? $"The {Words.Delta} folder has to be outside the game folder."
+            : !Directory.Exists(next.Delta) ? ""
+            : !DeltaFolder.Fits(next.Delta) ? $"That folder has other files in it. Pick an empty folder or a {Words.Delta} folder."
+            : DeltaFiles.OtherKind(game, next.Delta) ?? "";
+        if (_modeProblem.Length > 0 && (next.On || game.Delta == null)) return;
+        if (_modeProblem.Length > 0) next = Mode with { On = false };
         if (next.On && !Directory.Exists(next.Delta))
             try { Directory.CreateDirectory(next.Delta); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -59,8 +61,6 @@ internal sealed partial class CollaborationTab
 
     private void DrawMode(Game game, float width)
     {
-        if (!ReferenceEquals(_modeFor, game))
-            (_modeFor, _modeText, _modeProblem) = (game, Mode.Delta, "");
         BeginCard("##collaboration_mode", width, "Collaboration mode");
         var style = ImGui.GetStyle();
         FormLabel(FolderLabel, LabelColumn);
@@ -144,7 +144,7 @@ internal sealed partial class CollaborationTab
         var changes = (picked == null ? meta.Changes : _own.Select(i => meta.Changes[i])).Where(change => change.Compares).ToList();
         List<Comparison> all = [.. changes.Select(change => new Comparison(Titled(change), () => LcfIO.Readable(() => DeltaFolder.Between(under, over, change)), under, over, null) { Key = $"{change.Part} {change.Id}" })];
         if (picked == null) _compare.Renew(all);
-        else Open(game, all, changes.IndexOf(picked));
+        else Open(all, changes.IndexOf(picked));
         _comparedOwn = meta;
     }
 
@@ -161,7 +161,7 @@ internal sealed partial class CollaborationTab
     }
 
     private string Shown(DeltaChange change) =>
-        change.Part is DeltaChange.MapPart or DeltaChange.TreePart && change.Name.Length > 0 ? change.Label.Replace(change.Name, work.MapName(change.Name)) : change.Label;
+        change.Part is DeltaChange.MapPart or DeltaChange.TreePart && change.Name.Length > 0 ? (change with { Name = work.MapName(change.Name) }).Label : change.Label;
 
     private Comparison<int>? DeltaOrder(string column, int count, Func<int, DeltaChange> change, Func<int, string> described) => column switch
     {
@@ -186,7 +186,12 @@ internal sealed partial class CollaborationTab
 
     public void Frame()
     {
-        if (_merging.TryTake(out var merged, out var error)) Finish(merged, error);
+        TakeMerged();
+        if (_describedFor != null && work.Game?.Delta == null)
+        {
+            _describedFor = null;
+            DeltaFolder.Forget();
+        }
         if (_merging.Running || work.Game is not { Delta: { } delta } game) return;
         if (_describing.TryTake(out var described, out var failed))
         {
@@ -202,11 +207,12 @@ internal sealed partial class CollaborationTab
         long now = Environment.TickCount64;
         if (now - _polled < 2000) return;
         _polled = now;
-        (int, long, DateTime) stamp;
+        int stamp;
         try
         {
-            var files = DeltaFolder.Files(delta).Select(f => new FileInfo(OnDisk.Place(delta, f))).ToList();
-            stamp = (files.Count, files.Sum(f => f.Length), files.Count == 0 ? default : files.Max(f => f.LastWriteTimeUtc));
+            var files = new HashCode();
+            foreach (string file in DeltaFolder.Files(delta)) files.Add((file, FileStamp.Of(OnDisk.Place(delta, file))));
+            stamp = files.ToHashCode();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
         bool fresh = !ReferenceEquals(_describedFor, game);

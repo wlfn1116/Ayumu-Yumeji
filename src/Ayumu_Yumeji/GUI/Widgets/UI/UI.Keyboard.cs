@@ -5,7 +5,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal static partial class UI
 {
-    private static int _escapeTaken = -1;
+    private static int _escapeTaken = -1, _filterTyped = -1;
     private static int _keyboardFrame = -1;
     private static uint _keyboardWas, _keyboardNow;
 
@@ -30,14 +30,16 @@ internal static partial class UI
     public static bool FilterBox(string label, string hint, ref string value)
     {
         if (ImGui.IsKeyChordPressed((int)(ImGuiKey.ModCtrl | ImGuiKey.F)) && ImGui.IsWindowFocused(InDialog)) StartTyping(label);
-        return InputHint(label, hint, ref value);
+        bool changed = InputHint(label, hint, ref value);
+        if (ImGui.IsItemActive()) _filterTyped = ImGui.GetFrameCount();
+        return changed;
     }
 
     public static bool EscapePressed()
     {
         int frame = ImGui.GetFrameCount();
         if (_keyboardFrame != frame) (_keyboardWas, _keyboardNow, _keyboardFrame) = (_keyboardNow, KeyboardRoot(), frame);
-        if (_escapeTaken == frame || !ImGui.IsKeyPressed(ImGuiKey.Escape, false) ||
+        if (_escapeTaken == frame || _filterTyped >= frame - 1 || !ImGui.IsKeyPressed(ImGuiKey.Escape, false) ||
             !ImGui.IsWindowFocused(ImGuiFocusedFlags.ChildWindows | ImGuiFocusedFlags.NoPopupHierarchy) ||
             _keyboardWas != ImGuiP.GetCurrentWindow().RootWindow.ID)
             return false;
@@ -53,7 +55,8 @@ internal static partial class UI
 
     public static bool EnterPressed() => ImGui.IsItemDeactivated() && EnterKey();
 
-    public static bool EnterKey() => ImGui.IsKeyPressed(ImGuiKey.Enter, false) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false);
+    public static bool EnterKey() =>
+        !ImGui.IsWindowAppearing() && (ImGui.IsKeyPressed(ImGuiKey.Enter, false) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false));
 
     public static bool EnterInBox()
     {

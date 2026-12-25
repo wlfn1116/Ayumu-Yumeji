@@ -30,9 +30,10 @@ internal sealed partial class ItemCompare
 
     private void DrawMap(Comparison of)
     {
-        float room = ImGui.GetContentRegionAvail().Y, sides = _selected == null ? 0f : Below(room, needed: room);
-        DrawTop(of, _selected == null ? 0f : MathF.Max(1f, room - sides - SplitHeight));
-        if (_selected != null) DrawBelow(of, sides);
+        float room = ImGui.GetContentRegionAvail().Y;
+        PaneSize? sides = _selected == null ? null : Below(room, needed: room);
+        DrawTop(of, sides is { } under ? MathF.Max(1f, room - under.Shown - SplitHeight) : 0f);
+        if (_selected != null && sides is { } below) DrawBelow(of, below);
     }
 
     private void DrawTop(Comparison of, float height)
@@ -40,15 +41,16 @@ internal sealed partial class ItemCompare
         var style = ImGui.GetStyle();
         var pane = work.Settings.ComparePane;
         bool floating = work.Settings.SidePanes == "floating";
-        float avail = ImGui.GetContentRegionAvail().X, least = Em(12f), leastPane = Em(25f);
+        float avail = ImGui.GetContentRegionAvail().X, least = Em(12f), leastPane = Em(25f), mostPane = avail * 0.6f;
         if (pane.Width <= 0f) pane.Width = Math.Clamp(avail * 0.35f, Em(27f), Em(34f));
-        pane.Width = Math.Clamp(pane.Width, leastPane, MathF.Max(leastPane, avail * 0.6f));
+        float room = avail - least - FloatingPane.SplitterWidth - style.ItemSpacing.X * 2f;
+        room -= _pane.FitColumn(leastPane, MathF.Min(mostPane, room));
         ImGui.BeginChild("##compare_top", new Vector2(0f, height), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-        float wide = floating || !pane.OnRight ? 0f : MathF.Max(least, avail - pane.Width - FloatingPane.SplitterWidth - style.ItemSpacing.X * 2f);
+        float wide = floating || !pane.OnRight ? 0f : least + MathF.Max(0f, room);
         if (!floating && !pane.OnRight)
             using (_pane.Column(last: false)) DrawChanges(of);
         ImGui.BeginChild("##compare_canvas", new Vector2(wide, 0f), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-        if (floating) _pane.PlaceHere(new Vector2(leastPane, Em(6f)));
+        if (floating) _pane.PlaceHere(new Vector2(leastPane, Em(6f)), mostPane);
         DrawCanvas(floating ? [_pane.Rect] : []);
         ImGui.EndChild();
         if (!floating && pane.OnRight)

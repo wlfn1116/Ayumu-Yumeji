@@ -17,7 +17,7 @@ public sealed partial class NpcEvents
         (_records, _change, System, Habits, Abilities) = (records, records.On(map)!, system, habits, system.Abilities.On(records.Database));
         _setOffs = new SetOffs(Map, Database);
         Alarm = Database.Find(DbSections.Switches, NpcMarks.AlarmOn(map)) is > 0 and var named ? named
-            : Map.Events.Values.FirstOrDefault(ev => ev.Name == Calms)?.Pages[0].Commands is [{ TurnsOff: true } calms, ..] ? calms.Arg(1) : 0;
+            : Map.Events.Values.FirstOrDefault(ev => ev.Name == Calms) is { Pages: [{ Commands: [{ TurnsOff: true } calms, ..] }, ..] } ? calms.Arg(1) : 0;
         var chosen = events.Select(id => Map.Events.GetValueOrDefault(id)).OfType<MapEvent>().ToArray();
         _answering = [.. chosen.SelectMany(ev => ev.Pages.Select(page => RarePage.Answering(ev, page))).OfType<RarePage>().Where(page => page.AnswersWithAll)];
         foreach (var answering in _answering)

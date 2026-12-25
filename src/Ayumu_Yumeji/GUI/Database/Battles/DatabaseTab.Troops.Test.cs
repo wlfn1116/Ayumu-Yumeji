@@ -72,10 +72,12 @@ internal sealed partial class DatabaseTab
     private void DrawBattlefield()
     {
         RecordForm.Row("Terrain");
-        _form.Pick("##test_terrain", "Terrain", ref _testTerrain, Em(15f), none: true);
-        RecordForm.Row("Formation");
+        ImGui.BeginDisabled(_testFormation != 0);
+        _form.Pick("##test_terrain", "Terrain", ref _testTerrain, Em(15f), none: _testTerrain < 1);
+        ImGui.EndDisabled();
+        RecordForm.Row("Field depth");
         OptionRow.Radios(TestFormations, ref _testFormation, wraps: false);
-        RecordForm.Row("Condition");
+        RecordForm.Row("Battle formation");
         ImGui.SetNextItemWidth(Em(15f));
         Dropdown("##test_condition", ref _testCondition, TestConditions);
         RecordForm.CloseRows();

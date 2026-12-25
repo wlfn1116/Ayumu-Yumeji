@@ -6,14 +6,14 @@ public sealed partial class EffectDetails
     private readonly Database _db;
     private readonly Effect _effect;
     private readonly EffectParts? _parts;
-    private readonly EffectDetails? _reversed;
+    private readonly EffectDetails? _otherWay;
     private readonly int _light, _checks;
     private List<int>? _callable;
 
     public EffectDetails(EffectSystem system, Effect effect)
     {
         (_system, _db, _effect) = (system, system.Database, effect);
-        if (effect.With is { With: not null } reversed) _reversed = new EffectDetails(system, reversed);
+        if (effect.OtherWay is { } way) _otherWay = new EffectDetails(system, way);
         var list = _db.Commands(effect.CommonEvent);
         List<int> own = [effect.CommonEvent, effect.With?.CommonEvent ?? effect.CommonEvent, effect.Look.CommonEvent];
         _parts = KnownEffect.Of(_db, effect)?.Parts;
@@ -25,7 +25,7 @@ public sealed partial class EffectDetails
         if (_parts != null)
         {
             var before = effect.With is { } other ? CommandRun.Equipping(_db, other) : new CommandRun(_db, effect);
-            Equipping = new EffectPart(system, effect.CommonEvent, _ => _parts.Equipping, before, 0, _reversed?.Equipping);
+            Equipping = new EffectPart(system, effect.CommonEvent, _ => _parts.Equipping, before, 0, _otherWay?.Equipping);
             if (effect.With == null) Equipped = _parts.Equipped.OnSwitch;
             if (effect.With == null && _parts.Unequipping != null) Unequipping = Part(effect.CommonEvent, _ => _parts.Unequipping);
         }
@@ -45,7 +45,7 @@ public sealed partial class EffectDetails
             own.AddRange(system.Actions.EventsOf(Equipped));
         }
         Switches = [.. system.Actions.SwitchesOf(Equipped).Prepend(Equipping?.AbilitySwitch ?? 0).Prepend(Equipped).Where(id => id > 0).Distinct()];
-        CommonEvents = [.. own.Concat(EffectSystem.Calls(list)).Distinct()];
+        CommonEvents = [.. own.Concat(EffectSystem.Calls(list)).Concat(effect.MadeOf == null ? [] : _otherWay!.CommonEvents).Distinct()];
     }
 
     private static CommandPart? Pressed(EventCommand[] list)
@@ -79,6 +79,8 @@ public sealed partial class EffectDetails
 
     private string Name => _db.ItemName(_effect.Items[0]);
 
+    private bool Combined => _effect is not { With: null, MadeOf: null };
+
     private int[] Shared => Equipping == null || _parts == null ? []
         : [.. _system.Unequipping(Equipping.Commands.ToArray(), _parts.Equipped).Concat(_system.Enders).Append(SharedEvent.Unequip.In(_db)).Where(id => id > 0).Distinct()];
 
@@ -87,7 +89,7 @@ public sealed partial class EffectDetails
     private void ResetWhatOthersChange()
     {
         if (KnownEffect.Of(_db, _effect) is { } own) _system.StartWith(own, _system.Resets(own.On, Others));
-        _reversed?.ResetWhatOthersChange();
+        _otherWay?.ResetWhatOthersChange();
     }
 
     private void MakeSure(Func<EventCommand, bool> resets, Action<CommandWriter> reset)
@@ -101,7 +103,7 @@ public sealed partial class EffectDetails
         var list = _db.Commands(_effect.CommonEvent);
         if (EffectParts.Of(list)?.Unequipping is { } off && !_system.Does(off.In(list).ToArray(), resets))
             _db.SetCommands(_effect.CommonEvent, CommandEdit.InsertAt(list, off.To, off.Depth, to.Lines));
-        _reversed?.MakeSure(resets, reset);
+        _otherWay?.MakeSure(resets, reset);
     }
 
     private void AddWhereItEnds(int commonEvent, EventCommand[] lines)

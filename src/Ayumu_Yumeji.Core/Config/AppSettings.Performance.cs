@@ -40,9 +40,9 @@ internal sealed partial class AppSettings
                              "pointer_writes", "pointer_reads", "targets", "number_runs"];
         int[] normal = Values(Lcf.AnalysisLimits.Default), most = Values(Lcf.AnalysisLimits.Safe);
         for (int i = 0; i < analysis.Length; i++) items[Perf.Analysis + i] = new(analysis[i], normal[i], 1, 1, most[i]);
-        string[] files = ["map_side", "map_squares", "names", "picture_side", "map_picture_pixels"];
+        string[] files = ["map_side", "map_squares", "names", "picture_pixels", "map_picture_pixels"];
         int[] kept = [Lcf.FileLimits.DefaultMapSide, (int)Lcf.FileLimits.DefaultMapSquares, Lcf.FileLimits.DefaultNames,
-                      Lcf.FileLimits.DefaultPictureSide, (int)Lcf.FileLimits.DefaultMapPicturePixels];
+                      (int)Lcf.FileLimits.DefaultPicturePixels, (int)Lcf.FileLimits.DefaultMapPicturePixels];
         for (int i = 0; i < files.Length; i++) items[Perf.Files + i] = new(files[i], kept[i], 1, 1, kept[i]);
         return items;
     }
@@ -70,7 +70,7 @@ internal sealed partial class AppSettings
         }
     }
 
-    public (int MapSide, long MapSquares, int Names, int PictureSide, long MapPicturePixels) FileLimits
+    public (int MapSide, long MapSquares, int Names, long PicturePixels, long MapPicturePixels) FileLimits
     {
         get
         {
@@ -102,6 +102,7 @@ internal sealed partial class AppSettings
     {
         AllowPastSafe = Bool(t, "allow_past_safe") ?? AllowPastSafe;
         DrawMapsOnCard = Bool(t, "draw_maps_on_card") ?? DrawMapsOnCard;
+        if (Int(t, "picture_side") is { } side) Performance[Perf.Files + 3] = (int)Math.Min(int.MaxValue, (long)side * side);
         for (int i = 0; i < Performance.Length; i++)
             Performance[i] = Int(t, PerformanceItems[i].Key) ?? Performance[i];
     }

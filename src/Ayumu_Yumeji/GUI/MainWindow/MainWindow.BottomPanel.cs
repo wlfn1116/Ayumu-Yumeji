@@ -10,11 +10,11 @@ internal sealed partial class MainWindow
 
     private static float VolumeWidth => UI.Em(16f);
 
-    private void DrawBottomSplitter(float maxBottom)
+    private void DrawBottomSplitter(PaneSize log)
     {
         const float thickness = 6f;
         float moved = UI.Splitter("##bottom_splitter", new Vector2(ImGui.GetContentRegionAvail().X, thickness), sideBySide: false, wholeLine: false);
-        _bottomPanelHeight = Math.Clamp(_bottomPanelHeight - moved, LeastBottomPanel, maxBottom);
+        if (moved != 0f) _bottomPanelHeight = log.Moved(-moved);
     }
 
     private void DrawBottomPanel(bool showLog, WorkProgress? progress)

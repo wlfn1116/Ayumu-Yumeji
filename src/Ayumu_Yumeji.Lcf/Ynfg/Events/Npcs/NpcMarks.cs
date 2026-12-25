@@ -8,5 +8,7 @@ internal readonly record struct NpcMarks(int Alarm, int Chases, int Hostile, int
 
     public static bool Named(string name, string mark) => name.StartsWith("EV", StringComparison.Ordinal) && name.EndsWith(mark, StringComparison.Ordinal);
 
+    public static bool Made(string name) => Named(name, Chasing) || Named(name, Buried) || name.StartsWith(AnyAttackedOn, StringComparison.Ordinal);
+
     public bool Holds(int id) => id > 0 && (id == Alarm || id == Chases || id == Hostile || id == Dead);
 }

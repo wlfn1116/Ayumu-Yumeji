@@ -56,6 +56,4 @@ internal sealed partial class ExplorerTab
 
     private string FolderName(MapGraph graph, int map, string name) =>
         IsHidden(graph.NodeOf(map)) ? map.ToString("0000") : work.MapName(name);
-
-    private string Caption(MapGraph graph, int node) => IsHidden(node) ? _hiddenText[node]! : graph.Caption(node);
 }

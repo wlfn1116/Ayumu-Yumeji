@@ -44,6 +44,8 @@ public sealed class EffectCounter
 
     internal bool Counts(Database db) => In(db) != null;
 
+    internal bool Counts(Database db, int[] items) => In(db)?.Has(items) == true;
+
     internal static (EffectCounter Counter, int Least)? Asked(Database db, Test test)
     {
         foreach (var counter in All)
@@ -62,7 +64,7 @@ public sealed class EffectCounter
     private Place Counting(NewRecords records)
     {
         if (!Counts(records.Database)) Start(records);
-        Add(records, Effects.Find(records.Database).Select(effect => effect.Items));
+        Add(records, new EffectSystem(records.Database).Single.Select(effect => effect.Items));
         return In(records.Database)!;
     }
 
@@ -97,7 +99,7 @@ public sealed class EffectCounter
             WhileHeld(to, items, One);
             return;
         }
-        int found = FoundSwitch(records, items[0]);
+        int found = FoundSwitch(records, items);
         WhileHeld(to, items, () => to.Turn(found, true));
         to.If(Test.On(found), One);
     }
@@ -105,7 +107,12 @@ public sealed class EffectCounter
     private static void WhileHeld(CommandWriter to, int[] items, Action then) =>
         to.If(Test.Has(items[0]), then, items.Length == 1 ? null : () => WhileHeld(to, items[1..], then));
 
-    internal static string FoundName(Database db, int item) => $"{db.ItemName(item)} found";
+    internal static string FoundName(Database db, int[] items)
+    {
+        string name = db.ItemName(items[0]);
+        bool twin = db.Items.Values.Any(other => other.Id < items[0] && other.Name == name && !items.Contains(other.Id));
+        return $"{name}{(twin ? $" ({items[0]:0000})" : "")} found";
+    }
 
-    internal static int FoundSwitch(NewRecords records, int item) => records.SharedSwitch(FoundName(records.Database, item));
+    internal static int FoundSwitch(NewRecords records, int[] items) => records.SharedSwitch(FoundName(records.Database, items));
 }

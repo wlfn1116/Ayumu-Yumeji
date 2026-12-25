@@ -19,13 +19,18 @@ internal sealed partial class Workspace
     private object? _progressBy;
     private readonly HashSet<int> _changedMaps = [];
     private bool _readAll = true, _maniacLoops;
+    private int _databaseVersion;
 
     public void Frame(bool look)
     {
         Looking = look && Game != null;
         if (Looking) FollowOutside(Game!);
         Data.Frame();
-        if (!ImGui.GetIO().WantTextInput && Game?.Database.Refresh() == true) GameChanged();
+        if (!ImGui.GetIO().WantTextInput && Game is { Database: var db })
+        {
+            db.Refresh();
+            if (_databaseVersion != db.Version) GameChanged();
+        }
         if (Game is { Tree.Dirty: true } edited && !UI.Editing) WriteTree(edited);
         if (_indexer.TryTake(out var index, out var error)) IndexBuilt(index, error);
         else if (_indexer.Progress is var (done, total)) ShowProgress(_indexer, done, total, "Reading maps");

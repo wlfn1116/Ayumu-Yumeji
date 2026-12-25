@@ -22,7 +22,7 @@ internal sealed class EffectActions
 
     private static HashSet<int> Owners(Dictionary<int, HashSet<int>> of, int id) => of.TryGetValue(id, out var owners) ? owners : of[id] = [];
 
-    private static IEnumerable<int> TurnedOn(EventCommand c) => c.Code switch
+    internal static IEnumerable<int> TurnedOn(EventCommand c) => c.Code switch
     {
         Cmd.Switch when c.Arg(0) == 0 && !c.TurnsOff => [c.Arg(1)],
         Cmd.MoveEvent => MoveRoute.Switches(c).Where(step => step.Code == MoveStep.SwitchOn).Select(step => step.A),

@@ -22,7 +22,7 @@ public static class GameKeys
         return changed;
     }
 
-    private static int[] Whole(int[] args, bool is2003)
+    public static int[] Whole(int[] args, bool is2003)
     {
         bool as2003 = is2003 && args.Length != Length2000;
         int shift = as2003 ? 9 : 5;

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -57,6 +58,10 @@ public static partial class CommandScript
             {
                 Note($"{part} is outside {int.MinValue} to {int.MaxValue}; 0 is used.");
             }
+            catch (InsufficientExecutionStackException)
+            {
+                Note($"{part} is nested too deeply; 0 is used.");
+            }
             return 0;
         }
 
@@ -68,7 +73,7 @@ public static partial class CommandScript
             {
                 return Sum(squeezed, ref at) is { } value && at == squeezed.Length ? value : null;
             }
-            catch (ArithmeticException)
+            catch (Exception ex) when (ex is ArithmeticException or InsufficientExecutionStackException)
             {
                 return null;
             }
@@ -108,6 +113,7 @@ public static partial class CommandScript
 
         private long? Factor(string s, ref int at)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (at >= s.Length) return null;
             if (s[at] is '-' or '+') return s[at++] == '-' ? checked(-Factor(s, ref at)) : Factor(s, ref at);
             if (s[at] == '(')
@@ -216,7 +222,7 @@ public static partial class CommandScript
                 at = 0;
                 if (Sum(inner, ref at) is { } number && at == inner.Length) return number.ToString();
             }
-            catch (ArithmeticException) { }
+            catch (Exception ex) when (ex is ArithmeticException or InsufficientExecutionStackException) { }
             Note($"{Inline}{inner}}} is not a number or a file value; it is kept as typed.");
             return null;
         }

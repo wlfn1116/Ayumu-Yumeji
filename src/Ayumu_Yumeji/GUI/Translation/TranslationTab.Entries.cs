@@ -19,9 +19,9 @@ internal sealed partial class TranslationTab
         bool fresh = ListEntries(po);
         float total = ImGui.GetContentRegionAvail().Y;
         if (_editorHeight <= 0f) _editorHeight = MathF.Max(Em(11f), total * 0.38f);
-        _editorHeight = Math.Clamp(_editorHeight, Em(9f), MathF.Max(Em(9f), total - Em(7f)));
-        if (ImGui.BeginTable("##tr_entry_table", 3, Grid | ImGuiTableFlags.ScrollY, new Vector2(0, total - _editorHeight - 6f - ImGui.GetStyle().ItemSpacing.Y))) DrawEntryRows(po, fresh);
-        _editorHeight -= Splitter("##tr_editor_split", new Vector2(ImGui.GetContentRegionAvail().X, 6f), sideBySide: false, wholeLine: false);
+        var height = PaneSize.Of(_editorHeight, Em(9f), total - Em(7f));
+        if (ImGui.BeginTable("##tr_entry_table", 3, Grid | ImGuiTableFlags.ScrollY, new Vector2(0, total - height.Shown - 6f - ImGui.GetStyle().ItemSpacing.Y))) DrawEntryRows(po, fresh);
+        if (Splitter("##tr_editor_split", new Vector2(ImGui.GetContentRegionAvail().X, 6f), sideBySide: false, wholeLine: false) is var moved and not 0f) _editorHeight = height.Moved(-moved);
         DrawEditor(po);
     }
 

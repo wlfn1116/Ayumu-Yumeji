@@ -142,6 +142,8 @@ internal sealed partial class ExplorerTab
         MoveTo(at, zoom, glides: true);
     }
 
+    private bool CenterShown(MapGraph graph) => graph.Center >= 0 && _shown.Length == graph.Count && _shown[graph.Center];
+
     private void ShowAll(IReadOnlyList<int> nodes)
     {
         if (nodes.Count == 0 || !_placed || _canvasSize.X < 1f) return;

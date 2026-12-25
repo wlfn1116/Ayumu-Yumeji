@@ -734,6 +734,11 @@ public static partial class EasyXml
 41|encounters|A|Encounter|||1|0|||
 44|encounter_steps|I||25|25|0|0|||
 51|area_rect|R||||1|0|||
+#TreeMap
+1|maps|A|MapInfo|||1|0|||
+2|tree_order|V|i32|||1|0|||
+3|active_node|I||0|0|1|0|||
+4|start|S|Start|||1|0|||
 #Start
 1|party_map_id|I||0|0|0|0|||
 2|party_x|I||0|0|0|0|||

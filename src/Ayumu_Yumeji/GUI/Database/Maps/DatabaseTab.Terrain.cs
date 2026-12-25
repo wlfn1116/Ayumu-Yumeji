@@ -10,11 +10,11 @@ internal sealed partial class DatabaseTab
     private static readonly (string Name, string Chance, int Bit)[] TerrainBattles =
     [
         ("Preemptive attack", "special_back_party", 0), ("Back attack", "special_back_enemies", 1),
-        ("Pincer attack", "special_lateral_enemies", 3), ("Surprise attack", "special_lateral_party", 2),
+        ("Pincer attack", "special_lateral_party", 2), ("Surprise attack", "special_lateral_enemies", 3),
     ];
-    private static readonly string[] TerrainBackgrounds = LcfSchema.Choices("Terrain_BGAssociation"), TerrainGrids = LcfSchema.Choices("Terrain_Depth");
-    private static readonly (string Name, string Key)[] TerrainGrid =
-        [("Top Y", "grid_top_y"), ("Elongation", "grid_elongation"), ("Inclination", "grid_inclination")];
+    private static readonly string[] TerrainBackgrounds = LcfSchema.Choices("Terrain_BGAssociation"), TerrainDepths = LcfSchema.Choices("Terrain_Depth")[1..];
+    private static readonly (string Name, string Key, int Shallow, int Deep)[] TerrainGrid =
+        [("Top Y", "grid_top_y", 112, 132), ("Elongation", "grid_elongation", 392, 196), ("Inclination", "grid_inclination", 16000, 24000)];
     private static readonly (string Key, string Name)[] TerrainPassages =
         [("boat_pass", "Boat can pass"), ("ship_pass", "Ship can pass"), ("airship_pass", "Airship can pass"), ("airship_land", "Airship can land")];
     private static readonly string[] TerrainDisplays = LcfSchema.Choices("Terrain_BushDepth");
@@ -95,12 +95,13 @@ internal sealed partial class DatabaseTab
         EndBox();
 
         Box("Field depth", 0, 3, 3);
-        terrain.Radios("grid_location", TerrainGrids);
-        foreach (var (name, key) in TerrainGrid)
+        if (terrain.Radios("grid_location", TerrainDepths, first: 1))
+            foreach (var grid in TerrainGrid) terrain.Set(grid.Key, terrain.Int("grid_location") == 1 ? grid.Shallow : grid.Deep);
+        foreach (var grid in TerrainGrid)
         {
             ImGui.SameLine(0, OptionGap);
-            Labelled(name);
-            terrain.Number(key, -PlayerLimits.MostInt, PlayerLimits.MostInt);
+            Labelled(grid.Name);
+            if (terrain.Number(grid.Key, -PlayerLimits.MostInt, PlayerLimits.MostInt)) terrain.Set("grid_location", 0);
         }
         EndBox();
 

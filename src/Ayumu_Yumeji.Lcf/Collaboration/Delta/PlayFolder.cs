@@ -34,13 +34,17 @@ public static class PlayFolder
     {
         var wanted = new Dictionary<string, (string Path, bool Own)>(StringComparer.OrdinalIgnoreCase);
         foreach (string layer in game.Layers.Reverse())
+        {
+            bool own = layer == game.Folder;
+            string played = Path.GetRelativePath(layer, folder) + Path.DirectorySeparatorChar;
             foreach (string file in Directory.EnumerateFiles(layer, "*", SearchOption.AllDirectories))
             {
                 string relative = Path.GetRelativePath(layer, file);
-                bool own = layer == game.Folder;
-                if (SafeWrite.IsKept(file) || Game.IsSave(relative) || (!own && string.Equals(relative, DeltaFolder.MetadataFile, StringComparison.OrdinalIgnoreCase))) continue;
+                if (relative.StartsWith(played, StringComparison.OrdinalIgnoreCase) || SafeWrite.IsKept(file) || Game.IsSave(relative) || DeltaFolder.IsForeign(OnDisk.Shared(relative)) ||
+                    (!own && string.Equals(relative, DeltaFolder.MetadataFile, StringComparison.OrdinalIgnoreCase))) continue;
                 wanted[relative] = (file, own);
             }
+        }
         Seed(game, folder);
         foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
             if (Path.GetRelativePath(folder, file) is var relative && !Game.IsSave(relative) && !wanted.ContainsKey(relative)) Delete(new FileInfo(file));

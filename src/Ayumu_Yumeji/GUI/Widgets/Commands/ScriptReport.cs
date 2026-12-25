@@ -39,7 +39,14 @@ internal sealed class ScriptReport
         Show(found);
     }
 
-    public void Show(IEnumerable<CommandProblem> problems)
+    public void Tell(string text)
+    {
+        _problems.RemoveAll(p => p.Text == text);
+        _problems.Insert(0, new CommandProblem(-1, false, text));
+        _wrap = 0f;
+    }
+
+    private void Show(IEnumerable<CommandProblem> problems)
     {
         Clear();
         _problems.AddRange(problems.OrderBy(p => p.Line).Select(p => p.Line >= 0 ? p with { Text = $"Line {p.Line + 1}: {p.Text}" } : p));

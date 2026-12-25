@@ -62,7 +62,7 @@ public static partial class ManiacExpression
     private const int EventFunction = 2;
     private const int MiscFunction = 6;
     private const int FirstArrayFunction = 20;
-    private const int MaxDepth = 200;
+    private const int MaxDepth = 1000;
     private const int MaxRange = 100000;
     private const int LongArray = 0x80;
 

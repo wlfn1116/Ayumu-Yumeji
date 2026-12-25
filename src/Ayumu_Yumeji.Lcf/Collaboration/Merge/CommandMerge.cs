@@ -4,9 +4,10 @@ public sealed class CommandMerge : LineMerge<EventCommand>
 {
     private readonly Lists _of;
 
-    internal CommandMerge(string key, EventCommand[]? was, EventCommand[] here, EventCommand[] there, EventCommand[] made) => Merge(key, _of = new(was, here, there, made));
+    internal CommandMerge(string key, EventCommand[]? was, EventCommand[] here, EventCommand[] there, EventCommand[] made, EventCommand[] named) =>
+        Merge(key, _of = new(was, here, there, made, named));
 
-    public static CommandMerge Between(EventCommand[] before, EventCommand[] after) => new("", null, before, after, after);
+    public static CommandMerge Between(EventCommand[] before, EventCommand[] after) => new("", null, before, after, after, after);
 
     public EventCommand[] Here => _of.Here;
     public EventCommand[] There => _of.There;
@@ -32,7 +33,7 @@ public sealed class CommandMerge : LineMerge<EventCommand>
     private protected override List<DiffRow> Diff(ReadOnlySpan<EventCommand> left, ReadOnlySpan<EventCommand> right) => LineDiff.Commands(left, right);
 
     private protected override string Name(Lists of, IReadOnlyList<Stretch> tied) => DeltaFolder.Hash(
-        EventCommand.WriteList(tied.SelectMany(stretch => of.Here[stretch.Here..stretch.HereEnd].Concat(of.Made[stretch.There..stretch.ThereEnd]))));
+        EventCommand.WriteList(tied.SelectMany(stretch => of.Here[stretch.Here..stretch.HereEnd].Concat(of.Named[stretch.There..stretch.ThereEnd]))));
 
     private protected override bool Stands(EventCommand[] list, int from, int to) => to > from && LineDiff.IsWhole(list, from, to);
 

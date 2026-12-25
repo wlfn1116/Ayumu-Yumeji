@@ -21,7 +21,7 @@ internal static class NamePicker
         return open;
     }
 
-    private static int List(int count, Func<int, string> label, int current, Func<int, Texture?>? picture = null, int first = 1, int most = 0, int around = -1)
+    private static int List(int count, Func<int, string> label, int current, Func<int, Texture?>? picture = null, int first = 1, int most = 0, int around = -1, Func<int, bool>? offers = null)
     {
         var style = ImGui.GetStyle();
         float rowHeight = ImGui.GetTextLineHeightWithSpacing();
@@ -40,7 +40,7 @@ internal static class NamePicker
             Rows.Clear();
             if (int.TryParse(filter, out int typed) && typed >= count + first && typed <= most) Rows.Add(typed - first);
             for (int i = 0; i < count; i++)
-                if (filter.Length == 0 || label(i).Contains(filter, StringComparison.OrdinalIgnoreCase)) Rows.Add(i);
+                if (offers?.Invoke(i) != false && (filter.Length == 0 || label(i).Contains(filter, StringComparison.OrdinalIgnoreCase))) Rows.Add(i);
             if (!Rows.Contains(_shown)) _shown = Rows.Count > 0 ? Rows[0] : -1;
         }
 
@@ -82,11 +82,11 @@ internal static class NamePicker
 
     public static int PickedAt { get; private set; } = -10;
 
-    private static int Listed(RecordNames names, int current, string zero, Func<int, Texture?>? picture = null)
+    private static int Listed(RecordNames names, int current, string zero, Func<int, Texture?>? picture = null, Func<int, bool>? offers = null)
     {
         int none = zero.Length > 0 ? 1 : 0, first = 1 - none;
         return List(names.Offered + none, row => row < none ? zero : names.Line(row + first), current,
-                    picture == null ? null : row => row < none ? null : picture(row + first), first, names.Most);
+                    picture == null ? null : row => row < none ? null : picture(row + first), first, names.Most, offers: offers == null ? null : row => row < none || offers(row + first));
     }
 
     private static int Listed(RecordNames names, List<int> ids, int current, string zero)
@@ -107,10 +107,10 @@ internal static class NamePicker
         return picked;
     }
 
-    public static bool Record(string id, ref int value, RecordNames names, string zero = "", bool needed = false)
+    public static bool Record(string id, ref int value, RecordNames names, string zero = "", bool needed = false, Func<int, bool>? offers = null)
     {
         if (!Begin(id, names.Shown(value, zero))) return false;
-        int least = zero.Length > 0 && !needed ? 0 : 1, picked = Listed(names, Math.Max(value, 0) - least, least == 0 ? zero : "");
+        int least = zero.Length > 0 && !needed ? 0 : 1, picked = Listed(names, Math.Max(value, 0) - least, least == 0 ? zero : "", offers: offers);
         ImGui.EndCombo();
         if (picked < 0 || picked + least == value) return false;
         value = picked + least;

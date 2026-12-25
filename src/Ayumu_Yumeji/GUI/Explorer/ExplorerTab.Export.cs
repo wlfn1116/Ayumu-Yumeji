@@ -74,7 +74,7 @@ internal sealed partial class ExplorerTab
     {
         try
         {
-            File.WriteAllBytes(path, make());
+            SafeWrite.Write(path, make(), keep: 0);
             log.Log($"Saved {path}.");
         }
         catch (Exception ex)
@@ -94,7 +94,7 @@ internal sealed partial class ExplorerTab
         {
             if (!_shown[node]) continue;
             int world = BranchOf(graph, node);
-            maps.Add(new ExportMap(graph.Ids[node], IsHidden(node) ? "" : graph.Names[node], Caption(graph, node), _x[node], _y[node], graph.Distances[node], world >= 0 ? graph.Ids[world] : 0,
+            maps.Add(new ExportMap(graph.Ids[node], IsHidden(node) ? "" : graph.Names[node], ShownCaption(graph, node), _x[node], _y[node], graph.Distances[node], world >= 0 ? graph.Ids[world] : 0,
                                    graph.NoWayIn.Length == graph.Count && graph.NoWayIn[node], Rgb(_tint[node]), _faint[node] && node != selected));
         }
         var links = new List<ExportLink>();

@@ -92,7 +92,6 @@ internal sealed partial class GameTab
         if (!ReferenceEquals(work.Game, game)) return;
         string from = game.Folder, to = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(from)) ?? "", name);
         string? save = work.Save?.File.Path;
-        work.WriteTree(game);
         work.CloseGame();
         Exception? failed = null;
         try

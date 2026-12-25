@@ -46,7 +46,6 @@ public sealed partial class EffectSystem
 
         void Change(Action<EffectDetails> change)
         {
-            Database.Refresh();
             var system = new EffectSystem(Database, _index);
             change(new EffectDetails(system, system.Of(item)!));
         }

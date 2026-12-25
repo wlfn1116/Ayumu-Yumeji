@@ -38,6 +38,7 @@ public static partial class EasyXml
             var chunk = data.Slice(pos, length);
             pos += length;
             if (def.ById.TryGetValue(id, out int at)) v.V[at] = ReadValue(def.Fields[at], chunk, k3, enc);
+            else if (id == UnlistedField) v.Unlisted = LcfIO.ReadStruct(chunk.ToArray());
         }
         if (def.Name == "Actor") PadParameters(v, k3);
         return v;
@@ -105,7 +106,7 @@ public static partial class EasyXml
     {
         var commands = EventCommand.ReadList(d.ToArray());
         int count = commands is [.., { Code: Cmd.EmptyLine }] ? commands.Length - 1 : commands.Length;
-        return [.. commands.Take(count).Select(c => new XCommand(c.Code, c.Indent, Decode(enc, c.RawText), c.Args))];
+        return [.. commands.Take(count).Select(c => new XCommand(c.Code, c.Indent, Decode(enc, c.RawText), enc is ProjectEncoding project ? project.InProject(c.Code, c.Args) : c.Args))];
     }
 
     private static List<MoveStep> ReadMoves(ReadOnlySpan<byte> d, Encoding enc) =>
@@ -139,7 +140,13 @@ public static partial class EasyXml
             Ber.Write(to, data.Length);
             to.Write(data);
         }
+        WriteUnlisted(v, to);
         if (terminate) to.WriteByte(0);
+    }
+
+    private static void WriteUnlisted(SV v, Stream to)
+    {
+        if (v.Unlisted.Count > 0) LcfIO.WriteStruct(to, [new Chunk(UnlistedField, LcfIO.StructBytes(v.Unlisted))], terminate: false);
     }
 
     private static byte[] Bytes(XField f, object? value, bool k3, Encoding enc)
@@ -175,7 +182,7 @@ public static partial class EasyXml
     }
 
     private static byte[] CommandBytes(List<XCommand> commands, Encoding enc) => EventCommand.WriteList(
-        commands.Select(c => new EventCommand(c.Code, c.Indent, Encode(enc, c.Text), c.Args)).Append(new EventCommand(Cmd.EmptyLine, 0, [], [])));
+        commands.Select(c => new EventCommand(c.Code, c.Indent, Encode(enc, c.Text), enc is ProjectEncoding project ? project.InGame(c.Code, c.Args) : c.Args)).Append(new EventCommand(Cmd.EmptyLine, 0, [], [])));
 
     private static byte[] MoveBytes(List<MoveStep> steps, Encoding enc) =>
         MoveRoute.StepBytes(steps.Select(step => step with { Text = Encoding.Latin1.GetString(Encode(enc, step.Text)) }), Encoding.Latin1);
@@ -195,45 +202,41 @@ public static partial class EasyXml
         if (bit != 0) to.WriteByte(held);
     }
 
-    private static TreeV ReadTree(byte[] lcf, bool k3, Encoding enc)
+    private static SV ReadTree(byte[] lcf, int pos, bool k3, Encoding enc)
     {
-        int pos = 0;
-        string header = LcfIO.ReadHeader(lcf, ref pos);
-        if (header != "LcfMapTree") throw new InvalidDataException("The file is not a map tree.");
-        var tree = new TreeV();
         ReadOnlySpan<byte> data = lcf;
         int count = Ber.Read(data, ref pos);
         var info = Structs["MapInfo"];
+        var maps = new List<SV>();
         for (int i = 0; i < count && pos < data.Length; i++)
         {
             int id = Ber.Read(data, ref pos);
             var map = ReadStruct(info, data, ref pos, k3, enc);
             map.Id = id;
-            tree.Maps.Add(map);
+            maps.Add(map);
         }
         int orders = pos < data.Length ? Ber.Read(data, ref pos) : 0;
         var order = new List<int>();
         for (int i = 0; i < orders && pos < data.Length; i++) order.Add(Ber.Read(data, ref pos));
-        tree.Order = [.. order];
-        tree.Active = pos < data.Length ? Ber.Read(data, ref pos) : 0;
-        tree.Start = pos < data.Length ? ReadStruct(Structs["Start"], data, ref pos, k3, enc) : NewStruct(Structs["Start"], k3);
-        return tree;
+        int active = pos < data.Length ? Ber.Read(data, ref pos) : 0;
+        var start = pos < data.Length ? ReadStruct(Structs["Start"], data, ref pos, k3, enc) : NewStruct(Structs["Start"], k3);
+        byte[] rest = lcf[pos..];
+        return new SV(Structs["TreeMap"])
+        {
+            V = [maps, order.ToArray(), active, start],
+            Unlisted = LcfIO.ReadStruct(LcfIO.Readable(() => LcfIO.ReadStruct(rest))?.Get(UnlistedField)),
+        };
     }
 
-    private static byte[] WriteTree(TreeV tree, bool k3, Encoding enc)
+    private static void WriteTree(SV tree, Stream to, bool k3, Encoding enc)
     {
-        using var ms = new MemoryStream();
-        LcfIO.WriteHeader(ms, "LcfMapTree");
-        Ber.Write(ms, tree.Maps.Count);
-        foreach (var map in tree.Maps)
-        {
-            Ber.Write(ms, map.Id);
-            WriteStruct(map.Def, map, ms, k3, enc);
-        }
-        Ber.Write(ms, tree.Order.Length);
-        foreach (int id in tree.Order) Ber.Write(ms, id);
-        Ber.Write(ms, tree.Active);
-        WriteStruct(tree.Start.Def, tree.Start, ms, k3, enc);
-        return ms.ToArray();
+        WriteItems((List<SV>)tree["maps"]!, to, k3, enc);
+        int[] order = (int[])tree["tree_order"]!;
+        Ber.Write(to, order.Length);
+        foreach (int id in order) Ber.Write(to, id);
+        Ber.Write(to, (int)tree["active_node"]!);
+        var start = (SV)tree["start"]!;
+        WriteStruct(start.Def, start, to, k3, enc);
+        WriteUnlisted(tree, to);
     }
 }

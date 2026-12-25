@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
 
@@ -17,14 +18,19 @@ public static partial class DeltaFolder
     private static readonly string[] GameFolders =
         ["Backdrop", "Battle", "Battle2", "BattleCharSet", "BattleWeapon", "CharSet", "ChipSet", "FaceSet", "Frame", "GameOver", "Language",
          "Monster", "Movie", "Music", "Panorama", "Picture", "Sound", "System", "System2", "Title"];
+    private static readonly string[] SystemFiles = ["Thumbs.db", "desktop.ini"];
     private static (string Key, GameIndex Index)? _base;
 
     public static List<string> Files(string delta) =>
         [.. Directory.EnumerateFiles(delta, "*", SearchOption.AllDirectories)
             .Where(f => !SafeWrite.IsKept(f))
             .Select(f => OnDisk.Shared(Path.GetRelativePath(delta, f)))
-            .Where(f => !Game.IsSave(f) && !string.Equals(f, MetadataFile, StringComparison.OrdinalIgnoreCase) && !string.Equals(f, ProjectFile.Name, StringComparison.OrdinalIgnoreCase))
+            .Where(f => !IsForeign(f) && !Game.IsSave(f) && !string.Equals(f, MetadataFile, StringComparison.OrdinalIgnoreCase) && !string.Equals(f, ProjectFile.Name, StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.OrdinalIgnoreCase)];
+
+    internal static bool IsForeign(string file) =>
+        file.Split('\\') is [.. var folders, var name] &&
+        (name.LastIndexOf('.') == 0 || SystemFiles.Contains(name, StringComparer.OrdinalIgnoreCase) || Array.Exists(folders, folder => folder.StartsWith('.') || folder == "__MACOSX"));
 
     public static bool Overlaps(string folder, string other) =>
         Full(folder).StartsWith(Full(other), StringComparison.OrdinalIgnoreCase) || Full(other).StartsWith(Full(folder), StringComparison.OrdinalIgnoreCase);
@@ -37,7 +43,7 @@ public static partial class DeltaFolder
     {
         try
         {
-            var names = Directory.EnumerateFileSystemEntries(folder).Select(entry => Path.GetFileName(entry)).ToList();
+            var names = Directory.EnumerateFileSystemEntries(folder).Select(entry => Path.GetFileName(entry)).Where(name => !IsForeign(name)).ToList();
             return names.Count == 0 || names.Exists(name => string.Equals(name, MetadataFile, StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith("RPG_RT.", StringComparison.OrdinalIgnoreCase) || name.StartsWith("EASY_RT.", StringComparison.OrdinalIgnoreCase) ||
                 Game.MapFileName().IsMatch(name) || GameFolders.Contains(name, StringComparer.OrdinalIgnoreCase));
@@ -85,6 +91,11 @@ public static partial class DeltaFolder
         return index;
     }
 
+    public static void Forget()
+    {
+        lock (Cached) _base = null;
+    }
+
     private static void Uses(Game under, Game over, List<DeltaChange> changes, CancellationToken cancel)
     {
         var before = BaseIndex(under, cancel);
@@ -109,8 +120,10 @@ public static partial class DeltaFolder
 
     private static HashSet<int> Switches(GameIndex index, Game game) => [.. index.Switches.Keys, .. RecordUses.Switches(game.Database).Select(use => use.Switch)];
 
-    internal static byte[]? MapBytes(Game game, int id) =>
-        game.MapFiles.TryGetValue(id, out string? path) && File.Exists(path) ? game.ReadMapBytes(id) : null;
+    internal static bool HasMap(Game game, int id) =>
+        game.MapFiles.TryGetValue(id, out string? path) && File.Exists(path) && (game.Tree.Maps.TryGetValue(id, out var node) ? !node.IsArea : !game.IsBaseFile(path));
+
+    internal static byte[]? MapBytes(Game game, int id) => HasMap(game, id) ? game.ReadMapBytes(id) : null;
 
     private static DeltaChange? MapChange(string file, int id, Game under, Game over, List<MapFingerprint>? originals)
     {
@@ -194,9 +207,17 @@ public static partial class DeltaFolder
             DeltaChange.TreePart => Node(game.Tree, id),
             DeltaChange.StartPart => Bytes(Starts(game.Tree)),
             DeltaChange.MapPart => MapBytes(game, id),
-            _ => game.FileOf(change.File) is { } path ? File.ReadAllBytes(path) : null,
+            _ => game.FileOf(FileFor(change.File, id)) is { } path ? File.ReadAllBytes(path) : null,
         };
     }
+
+    [GeneratedRegex(@"^(languages?\\[^\\]+\\map)([0-9]{4})(\.po)$", RegexOptions.IgnoreCase)]
+    private static partial Regex MapTranslation();
+
+    internal static int TranslatedMap(DeltaChange change) =>
+        change.Part == DeltaChange.FilePart && MapTranslation().Match(change.File) is { Success: true } m ? int.Parse(m.Groups[2].Value) : 0;
+
+    internal static string FileFor(string file, int map) => map == 0 ? file : MapTranslation().Replace(file, $"${{1}}{map:0000}$3");
 
     private static readonly int[] EditorOnly = [3, 5, 6, 7];
 
@@ -226,13 +247,13 @@ public static partial class DeltaFolder
             if (KindOf(b, d) is not { } kind) continue;
             string name = (d == null ? under : over).Name(id);
             yield return new DeltaChange(file, DeltaChange.TreePart, id, kind, name, kind == DeltaKind.Changed ? NodeFields(before, after, id) : "",
-                                         b == null ? null : Hash(b), kind == DeltaKind.Removed ? ContentHash(before, id) : null);
+                                         b == null ? null : Hash(b), d == null || over.Maps[id].IsArea ? ContentHash(before, id) : null);
         }
         if (!Starts(under).SequenceEqual(Starts(over)))
             yield return new DeltaChange(file, DeltaChange.StartPart, 0, DeltaKind.Changed, "", StartFields(under, over), Hash(Bytes(Starts(under))));
     }
 
-    private static string StartFields(MapTree under, MapTree over)
+    internal static string StartFields(MapTree under, MapTree over)
     {
         return string.Join(", ", Enumerable.Range(0, 4).Where(who => under.StartOf(who) != over.StartOf(who))
             .Select(who => Words.Changed(who == 0 ? "Player" : MapTree.VehicleNames[who - 1], Spot(under, who), Spot(over, who))));
@@ -240,12 +261,12 @@ public static partial class DeltaFolder
         static string Spot(MapTree tree, int who) => tree.StartOf(who) is (> 0 and var map, var x, var y) ? $"{Words.Numbered(map, tree.Name(map))} at {x}, {y}" : "";
     }
 
-    private static string NodeFields(Game under, Game over, int id)
+    internal static string NodeFields(Game under, Game over, int id, int? here = null, int? parent = null, bool named = true)
     {
-        var (was, now) = (under.Tree.Maps[id], over.Tree.Maps[id]);
+        var (was, now) = (under.Tree.Maps[here ?? id], over.Tree.Maps[id]);
         var said = new List<string>();
-        Say("Name", was.Name != now.Name, was.Name, now.Name);
-        Say("Place in the tree", was.Parent != now.Parent, Under(under, was), Under(over, now));
+        Say("Name", named && was.Name != now.Name, was.Name, now.Name);
+        Say("Place in the tree", was.Parent != (parent ?? now.Parent), Under(under, was), Under(over, now));
         Say("Encounters", !was.Encounters.SequenceEqual(now.Encounters), Troops(under, was), Troops(over, now));
         Say("Encounter rate", was.EncounterSteps != now.EncounterSteps, $"{was.EncounterSteps}", $"{now.EncounterSteps}");
         Say("BGM", (was.MusicType, was.Bgm) != (now.MusicType, now.Bgm), Music(was, now), Music(now, was));
@@ -290,11 +311,10 @@ public static partial class DeltaFolder
         return new DeltaMetadata(1, Read(delta)?.Id ?? Guid.NewGuid().ToString("N"), under.Title, files, changes, collaborator, Originals: originals.Count > 0 ? originals : null);
 
         DeltaChange Packed(DeltaChange change) =>
-            (change.Section != null ? change.Kind != DeltaKind.Added : change is { Part: DeltaChange.MapPart, Kind: DeltaKind.Changed } or { Part: DeltaChange.StartPart }) && Bytes(under, change, change.Id) is { } was
-                ? change with { Original = StoredOriginal.Pack(was, Bytes(over, change, change.Id) ?? []) } : change;
+            change.HoldsOriginal && Bytes(under, change, change.Id) is { } was ? change with { Original = StoredOriginal.Pack(was, Bytes(over, change, change.Id) ?? []) } : change;
     }
 
-    public static void Write(string delta, DeltaMetadata metadata) => Store(delta, was => metadata with { Project = was?.Project });
+    public static void Write(string delta, DeltaMetadata metadata) => Store(delta, was => metadata with { Id = was?.Id ?? metadata.Id, Project = was?.Project });
 
     public static void WriteProject(string delta, ProjectData? project, string game) =>
         Store(delta, was => (was ?? new DeltaMetadata(1, Guid.NewGuid().ToString("N"), game, [], [])) with { Project = project });
@@ -333,8 +353,9 @@ public static partial class DeltaFolder
                      metadata.Changes.TrueForAll(change => change is { File: not null, Part: not null, Name: not null, Detail: not null });
         return !sound ? null : metadata! with
         {
-            Files = [.. metadata.Files!.Select(file => file with { Path = OnDisk.Shared(file.Path) })],
-            Changes = [.. metadata.Changes!.Select(change => change with { File = OnDisk.Shared(change.File) })],
+            Files = [.. metadata.Files!.Select(file => file with { Path = OnDisk.Shared(file.Path) }).Where(file => !IsForeign(file.Path))],
+            Changes = [.. metadata.Changes!.Select(change => change with { File = OnDisk.Shared(change.File) }).Where(change => !IsForeign(change.File))
+                                           .DistinctBy(change => (change.File, change.Part, change.Id))],
             Originals = metadata.Originals?.FindAll(MapFingerprint.IsSound),
         };
     }

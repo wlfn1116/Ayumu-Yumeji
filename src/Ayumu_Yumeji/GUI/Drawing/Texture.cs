@@ -20,13 +20,19 @@ internal sealed class Texture
         ImGuiP.RegisterUserTexture(_data);
     }
 
-    public Texture(uint[] pixels, int width, int height) : this(width, height) => pixels.AsSpan(0, width * height).CopyTo(Pixels);
+    public Texture(Picture picture) : this(picture.Within(MostSide), picture.Width, picture.Height) { }
 
-    public Texture(Picture picture) : this(picture.Pixels, picture.Width, picture.Height) { }
+    private Texture(Picture fitted, int width, int height) : this(fitted.Width, fitted.Height)
+    {
+        (Width, Height) = (width, height);
+        fitted.Pixels.AsSpan(0, fitted.Width * fitted.Height).CopyTo(Pixels);
+    }
 
     private Texture(uint name, int width, int height) => (_name, Width, Height) = (name, width, height);
 
     public static unsafe Texture OnCard(int width, int height) => new(Card.NewTexture(CardTiles.Gl, width, height), width, height);
+
+    private static int MostSide => ImGui.GetPlatformIO().RendererTextureMaxWidth is > 0 and var side ? side : int.MaxValue;
 
     public uint Name => _name;
 
@@ -39,7 +45,7 @@ internal sealed class Texture
         Changed(x, y, wide, tall);
     }
 
-    public unsafe Span<uint> Pixels => _name != 0 ? throw new InvalidOperationException("A texture on the card has no pixels here.") : new(_data.GetPixels(), Width * Height);
+    public unsafe Span<uint> Pixels => _name != 0 ? throw new InvalidOperationException("A texture on the card has no pixels here.") : new(_data.GetPixels(), _data.Width * _data.Height);
 
     public void Changed(int x, int y, int wide, int tall)
     {

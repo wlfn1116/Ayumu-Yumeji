@@ -22,7 +22,7 @@ internal sealed partial class ResourceManager
             uint pixel = picture.Pixels[i];
             pixels[i] = pixel >> 24 < 128 || (pixel & 0xFFFFFF) == _transparent ? 0u : pixel | 0xFF000000;
         }
-        _shown = new Texture(pixels, picture.Width, picture.Height);
+        _shown = new Texture(new Picture(picture.Width, picture.Height, pixels));
     }
 
     private void DrawColor(Game game, Workspace work, Vector2 grown)

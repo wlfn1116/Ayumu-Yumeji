@@ -149,6 +149,18 @@ public static class RecordFields
         }
     }
 
+    internal static void Check(IEnumerable<FieldDef> fields, ChunkList record, bool is2003)
+    {
+        foreach (var field in fields)
+        {
+            if (record.Get(field.Id) is not { } data) continue;
+            if (field.Kind == FieldKind.Struct) Check(LcfSchema.Struct(field.Of).Fields, LcfIO.ReadStruct(data), is2003);
+            else if (field.Kind == FieldKind.Records)
+                foreach (var (_, row) in LcfIO.ReadItems(data)) Check(LcfSchema.Struct(field.Of).Fields, row, is2003);
+            else Plain(field, new Chunk(field.Id, data), is2003);
+        }
+    }
+
     internal static ChunkList Plain(DbSection section, ChunkList record, bool is2003) =>
         Plain(section == DbSections.System ? record.Except(KeptByTheEditor) : record, LcfSchema.Struct(section.Struct), is2003);
 

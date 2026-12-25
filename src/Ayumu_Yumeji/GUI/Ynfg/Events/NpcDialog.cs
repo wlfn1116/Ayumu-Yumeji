@@ -34,7 +34,7 @@ internal sealed class NpcDialog : SettingsDialog<Npc, NpcPage>
     private NpcPage? _only;
     private bool _onlyMade, _died;
 
-    public NpcDialog(Workspace workspace, Map map, IEnumerable<MapEvent> events) : base(workspace, map)
+    public NpcDialog(Workspace workspace, Map map, IEnumerable<MapEvent> events, NewRecords live) : base(workspace, map, live)
     {
         var db = workspace.Game!.Database;
         _ids = [.. events.Select(ev => NpcEvents.WatchedBy(map, ev, db) is > 0 and var owner ? owner : ev.Id).Distinct()];

@@ -83,6 +83,24 @@ internal sealed partial class CommandListView
         return removed;
     }
 
+    private void MoveList(ParamDef? from, ParamDef? to)
+    {
+        if (from == to) return;
+        if (from != null)
+        {
+            int count = from.Length(_editArgs);
+            _otherwise.List = [.. _editArgs.GetRange(from.Index, count)];
+            _editArgs.RemoveRange(from.Index, count);
+            _editArgs[from.Counted] = _otherwise.Variable;
+        }
+        if (to != null)
+        {
+            _otherwise.Variable = _editArgs[to.Counted];
+            _editArgs.InsertRange(to.Index, _otherwise.List);
+            _editArgs[to.Counted] = _otherwise.List.Length;
+        }
+    }
+
     private void DrawEvents(ParamDef param, float label)
     {
         float inner = InnerGap, remove = ButtonWidth("Remove") + inner;

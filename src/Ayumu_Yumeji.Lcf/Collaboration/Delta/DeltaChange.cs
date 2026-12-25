@@ -36,6 +36,8 @@ public sealed record DeltaChange(string File, string Part, int Id, DeltaKind Kin
 
     internal bool Mergeable => Part == MapPart || Section is { } section && !DbSections.Grows(section);
 
+    internal bool HoldsOriginal => Section != null ? Kind != DeltaKind.Added : this is { Part: MapPart, Kind: DeltaKind.Changed } or { Part: StartPart };
+
     public bool Compares => Kind == DeltaKind.Changed && Detail != DeltaFolder.SavedDifferently && Mergeable;
 }
 

@@ -31,20 +31,21 @@ public sealed class Translation
     {
         (_sources, _plainNeedsNone) = (sources, plainNeedsNone);
         Code = Path.GetFileName(sources[0]);
-        var ini = ReadMeta(PathOf("meta.ini"));
-        Meta = new(ini.Get("Language", "Name", Encoding.UTF8) ?? "", ini.Get("Language", "Description", Encoding.UTF8) ?? "",
-                   ini.Get("Language", "Code", Encoding.UTF8) ?? "");
+        Meta = LcfIO.Readable(ReadMeta) ?? new("", "", "");
     }
 
-    private static IniText ReadMeta(string path)
+    public LanguageMeta ReadMeta()
     {
-        try { return IniText.Of(File.Exists(path) ? File.ReadAllBytes(path) : []); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return IniText.Of([]); }
+        var ini = MetaFile(PathOf("meta.ini"));
+        string Value(string key) => ini.Get("Language", key, Encoding.UTF8) ?? "";
+        return Meta = new(Value("Name"), Value("Description"), Value("Code"));
     }
+
+    private static IniText MetaFile(string path) => IniText.Of(File.Exists(path) ? File.ReadAllBytes(path) : []);
 
     private static void WriteMeta(string folder, string from, LanguageMeta meta)
     {
-        var ini = ReadMeta(from);
+        var ini = MetaFile(from);
         foreach (var (key, value) in (ReadOnlySpan<(string, string)>)[("Name", meta.Name), ("Description", meta.Description), ("Code", meta.Code)])
             if (value.Length > 0 || ini.Get("Language", key, Encoding.UTF8) != null) ini.Set("Language", key, Encoding.UTF8.GetBytes(value));
         Directory.CreateDirectory(folder);
@@ -66,9 +67,15 @@ public sealed class Translation
             .FirstOrDefault();
         if (name == null) return [];
         return [.. game.Layers.Select(layer => OnDisk.Place(layer, name)).Where(Directory.Exists)
-            .SelectMany(Directory.EnumerateDirectories).Where(sub => Directory.EnumerateFiles(sub, "*.po", OnDisk.AnyCase).Any())
+            .SelectMany(Directory.EnumerateDirectories).Where(HoldsFiles)
             .Select(sub => Path.GetFileName(sub)).Distinct(StringComparer.OrdinalIgnoreCase).Order()
             .Select(code => Path.Combine(game.WriteFolder, name, code))];
+    }
+
+    private static bool HoldsFiles(string folder)
+    {
+        try { return Directory.EnumerateFiles(folder, "*.po", OnDisk.AnyCase).Any(); }
+        catch (UnauthorizedAccessException) { return true; }
     }
 
     public static string? FolderProblem(IEnumerable<string> folders, string name)
@@ -88,13 +95,19 @@ public sealed class Translation
         string root = LanguageRoot(game);
         string folder = Directory.Exists(root) ? Directory.EnumerateDirectories(root).FirstOrDefault(dir => Path.GetFileName(dir).Equals(name, StringComparison.OrdinalIgnoreCase))
             ?? Path.Combine(root, name) : Path.Combine(root, name);
-        WriteMeta(folder, "", meta);
-        foreach (var file in files)
-        {
-            file.File = Placed(Path.Combine(folder, file.File.Name), null);
-            file.Save();
-        }
+        if (Directory.Exists(folder)) Fill();
+        else OnDisk.FillFolder(folder, Fill);
         return Of(game, folder);
+
+        void Fill()
+        {
+            WriteMeta(folder, "", meta);
+            foreach (var file in files)
+            {
+                file.File = Placed(Path.Combine(folder, file.File.Name), null);
+                file.Save();
+            }
+        }
     }
 
     public TranslationUpdate Update(IReadOnlyList<PoFile> fresh)
@@ -105,7 +118,7 @@ public sealed class Translation
         {
             string fileName = merged.File.File.Name;
             (added, changed, stale) = (added + merged.Added, changed + merged.Changed, stale + merged.Stale);
-            foreach (var (name, result) in (ReadOnlySpan<(string, PoFile?)>)[(fileName, merged.File), (PoFile.StaleName(fileName), merged.StaleFile)])
+            foreach (var (name, result) in (ReadOnlySpan<(string, PoFile?)>)[(PoFile.StaleName(fileName), merged.StaleFile), (fileName, merged.File)])
                 if (result != null && Saved(name, result)) touched.Add(name);
         }
         return new(touched, added, changed, stale);
@@ -115,12 +128,14 @@ public sealed class Translation
 
     private PoFile? Load(string name)
     {
-        try
-        {
-            var file = Read(name) ?? (name == DatabaseFile ? PoFile.Fresh(name, []) : null);
-            if (file != null) file.File = new StoredFile(Path.Combine(Folder, name), Under(name), file.File.Stamp);
-            return file;
-        }
+        var file = Read(name) ?? (name == DatabaseFile ? PoFile.Fresh(name, []) : null);
+        if (file != null) file.File = new StoredFile(Path.Combine(Folder, name), Under(name), file.File.Stamp);
+        return file;
+    }
+
+    private PoFile? Readable(string name)
+    {
+        try { return Load(name); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
@@ -142,13 +157,15 @@ public sealed class Translation
 
     private string? Find(string name, int skip) => _sources.Skip(skip).Select(source => OnDisk.Place(source, name)).FirstOrDefault(File.Exists);
 
+    private IEnumerable<string> Present => _sources.Where(Directory.Exists).DefaultIfEmpty(Folder);
+
     public IEnumerable<string> FileNames() =>
-        _sources.Where(Directory.Exists).SelectMany(source => Directory.EnumerateFiles(source, "*.po", OnDisk.AnyCase)).Select(f => Path.GetFileName(f))
+        Present.SelectMany(source => Directory.EnumerateFiles(source, "*.po", OnDisk.AnyCase)).Select(f => Path.GetFileName(f))
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
 
     public static string MapFile(int mapId) => $"Map{mapId:0000}.po";
 
-    public PoFile? Po(string name) => _files.GetOrAdd(name, static (name, language) => new(() => language.Load(name)), this).Value;
+    public PoFile? Po(string name) => _files.GetOrAdd(name, static (name, language) => new(() => language.Readable(name)), this).Value;
 
     public List<(string Name, PoFile File)> All()
     {
@@ -162,13 +179,20 @@ public sealed class Translation
 
     public void Reread(string name) => _files.TryRemove(name, out _);
 
+    public PoFile? ReadAgain(string name)
+    {
+        var file = Load(name);
+        _files[name] = new(file);
+        return file;
+    }
+
     public List<(string Name, PoFile? File)> Loaded() =>
         [.. _files.Where(file => file.Value.IsValueCreated).Select(file => (file.Key, file.Value.Value)).OrderBy(file => file.Key, StringComparer.OrdinalIgnoreCase)];
 
     public Dictionary<string, FileStamp> Stamps()
     {
         var stamps = new Dictionary<string, FileStamp>(StringComparer.OrdinalIgnoreCase);
-        foreach (string source in _sources.Where(Directory.Exists))
+        foreach (string source in Present)
             foreach (var file in new DirectoryInfo(source).EnumerateFiles("*.po", OnDisk.AnyCase))
                 stamps.TryAdd(file.Name, new FileStamp(file.Length, file.LastWriteTimeUtc));
         return stamps;

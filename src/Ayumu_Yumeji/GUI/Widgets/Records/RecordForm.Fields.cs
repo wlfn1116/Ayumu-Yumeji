@@ -145,10 +145,10 @@ internal sealed partial class RecordForm
         return picked && Put(c, f, value);
     }
 
-    public bool Radios(StructDef def, ChunkList c, string key, string[] labels, bool down = false)
+    public bool Radios(StructDef def, ChunkList c, string key, string[] labels, bool down = false, int first = 0)
     {
         var f = Field(def, key);
-        int value = LcfValue.Int(c, f, Is2003), to = value;
+        int value = LcfValue.Int(c, f, Is2003) - first, to = value;
         ImGui.PushID(f.Id);
         ImGui.BeginDisabled(Locked);
         if (down)
@@ -159,7 +159,7 @@ internal sealed partial class RecordForm
         else OptionRow.Radios(labels, ref to);
         ImGui.EndDisabled();
         ImGui.PopID();
-        return to != value && Put(c, f, to);
+        return to != value && Put(c, f, to + first);
     }
 
     public bool Pick(StructDef def, ChunkList c, string key, float width = Fill, bool none = false)

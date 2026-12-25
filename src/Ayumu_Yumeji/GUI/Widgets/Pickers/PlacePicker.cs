@@ -333,13 +333,15 @@ internal sealed class PlacePicker
         return done;
     }
 
+    private static (int X, int Y) Nearest(Map map, int x, int y) => (Math.Clamp(x, 0, map.Width - 1), Math.Clamp(y, 0, map.Height - 1));
+
     private void AimLens(Map map, Vector2 size)
     {
         var extent = MapLens.Extent(map);
         if (_moved)
         {
             _moved = false;
-            (X, Y) = (Math.Clamp(X, 0, map.Width - 1), Math.Clamp(Y, 0, map.Height - 1));
+            (X, Y) = Nearest(map, X, Y);
         }
         if (_toSquare && _bounds) (_toSquare, _fitWhole) = (false, true);
         if (_toSquare)
@@ -360,7 +362,7 @@ internal sealed class PlacePicker
     private bool PickBounds(ImDrawListPtr dl, Map map, in MapOnScreen view, bool hovered, bool keys)
     {
         var (x, y) = view.Under(ImGui.GetIO().MousePos);
-        (int X, int Y) on = (Math.Clamp(x, 0, map.Width - 1), Math.Clamp(y, 0, map.Height - 1));
+        var on = Nearest(map, x, y);
         if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) (_dragging, _from, _to) = (true, on, on);
         else if (_dragging && ImGui.IsMouseDown(ImGuiMouseButton.Left)) _to = on;
         else _dragging = false;
@@ -389,7 +391,7 @@ internal sealed class PlacePicker
             if (active && ImGui.IsMouseDown(ImGuiMouseButton.Left)) (X, Y) = under;
             if (under != (X, Y)) dl.AddOutline(view.At(under.X, under.Y), view.At(under.X + 1, under.Y + 1), Rgba(255, 255, 255, 110));
         }
-        if (_cursor.Space || _cursor.Enter) (X, Y) = (_cursor.X, _cursor.Y);
+        if (_cursor.Space || _cursor.Enter && (_cursor.X, _cursor.Y) != Nearest(map, X, Y)) (X, Y) = (_cursor.X, _cursor.Y);
         if (map.Holds(X, Y))
         {
             uint accent = ImGui.GetColorU32(Theme.Mark.OnCanvas);

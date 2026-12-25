@@ -94,7 +94,8 @@ public sealed class MapImport
         }
         foreach (var (from, to, copies) in behind)
             _warnings.Add($"Map {Theirs(from)} {(copies ? "copies an event from" : "teleports to")} map {Theirs(to)}, which isn't imported. " +
-                          (_game.Tree.Maps.TryGetValue(to, out var here) ? $"In this game, map {to:0000} is {here.Name}." : $"This game has no map {to:0000}."));
+                          ((_nodes.Find(n => n.To == to)?.Name ?? _game.Tree.Maps.GetValueOrDefault(to)?.Name) is { } here ? $"In this game, map {to:0000} is {here}."
+                              : $"This game has no map {to:0000}."));
         foreach (int id in chipsets)
         {
             var theirs = _other.Database.Chipsets.GetValueOrDefault(id);
@@ -123,15 +124,16 @@ public sealed class MapImport
 
     private void Needs(List<ResourceUse> uses)
     {
-        foreach (var (folder, name) in uses.Select(use => (use.Folder, use.Name)).Distinct())
+        foreach (var (folder, name) in uses.Select(use => (use.Folder, use.Name)).Distinct(FileKey.Comparer))
         {
-            string? mine = _game.MediaPath(folder, name), theirs = _other.MediaPath(folder, name);
+            string? mine = _game.FilePath(folder, name), theirs = _other.FilePath(folder, name);
             if (mine == null)
             {
                 if (theirs != null && !_other.IsRtpFile(theirs) && Resources.Place(folder, name) is { } place) _files.Add((place.Folder, theirs));
-                else _warnings.Add(theirs == null ? $"{folder}\\{name} is missing in both copies." : $"{folder}\\{name} is in the other copy's RTP, which this game doesn't read.");
+                else if (theirs != null) _warnings.Add($"{folder}\\{name} is in the other copy's RTP, which this game doesn't read.");
+                else if (folder != ResourceUses.FontFolder) _warnings.Add($"{folder}\\{name} is missing in both copies.");
             }
-            else if (theirs != null && !_game.IsRtpFile(mine) && !_other.IsRtpFile(theirs) && !DeltaFiles.SameContents(mine, theirs))
+            else if (theirs != null && !DeltaFiles.SameContents(mine, theirs))
                 _warnings.Add($"{folder}\\{name} differs between the two copies; the maps will use this game's.");
         }
     }
@@ -185,26 +187,8 @@ public sealed class MapImport
             numbers[node.From] = added.Id;
             made.Add(node with { To = added.Id });
         }
-        foreach (var node in made.Where(n => !n.IsArea))
-        {
-            var map = Map.FromBytes(_maps[node.From], "", node.To, _game.Encoding, _game.Database.Is2003);
-            foreach (var ev in map.Events.Values)
-            {
-                bool changed = false;
-                foreach (var page in ev.Pages)
-                    for (int i = 0; i < page.Commands.Length; i++)
-                    {
-                        var command = page.Commands[i];
-                        if (Target(command) is not int at || !numbers.TryGetValue(command.Arg(at), out int now)) continue;
-                        int[] args = [.. command.Args];
-                        args[at] = now;
-                        page.Commands[i] = new EventCommand(command.Code, command.Indent, command.RawText, args);
-                        changed = true;
-                    }
-                if (changed) map.Touch(ev);
-            }
-            files.Create(node.To, map.ToBytes());
-        }
+        var renumbering = new Renumbering(new() { ["map"] = numbers }, _game.Encoding, _game.Database.Is2003);
+        foreach (var node in made.Where(n => !n.IsArea)) files.Create(node.To, renumbering.MapBytes(_maps[node.From], node.To));
         return made;
     }
 }

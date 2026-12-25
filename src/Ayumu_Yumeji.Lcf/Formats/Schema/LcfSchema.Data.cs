@@ -415,8 +415,8 @@ public static partial class LcfSchema
 40|special_flags|F|Terrain_Flags||||1||Battle formation rate
 41|special_back_party|I||15|||1||Preemptive attack
 42|special_back_enemies|I||10|||1||Back attack
-43|special_lateral_party|I||10|||1||Surprise attack
-44|special_lateral_enemies|I||5|||1||Pincer attack
+43|special_lateral_party|I||10|||1||Pincer attack
+44|special_lateral_enemies|I||5|||1||Surprise attack
 45|grid_location|E|Terrain_Depth|0|||1||Field depth
 46|grid_top_y|I||120|||1||+Field depth, top Y
 47|grid_elongation|I||392|||1||+Field depth, elongation
@@ -517,9 +517,9 @@ public static partial class LcfSchema
 =Battle test
 84|battletest_background|T|Backdrop||||||Battle test: Background
 85|battletest_data|A|TestBattler||||||Battle test: Party
-94|battletest_terrain|R|Terrain|0|||||Battle test: Terrain
-95|battletest_formation|E|System_BattleFormation|0|||||Battle test: Formation
-96|battletest_condition|E|System_BattleCondition|0|||||Battle test: Condition
+94|battletest_terrain|R|Terrain|1|||||Battle test: Terrain
+95|battletest_formation|E|System_BattleFormation|0|||||Battle test: Field depth
+96|battletest_condition|E|System_BattleCondition|0|||||Battle test: Battle formation
 98|battletest_alt_terrain|R|Terrain|0|||1||Battle test: Second terrain
 =Kept by the editor
 10|ldb_id|I||2000|||||RPG Maker version
@@ -893,8 +893,9 @@ public static partial class LcfSchema
 0|Battle background
 1|Background
 %Terrain_Depth
-0|Shallow
-1|Deep
+0|Custom
+1|Shallow
+2|Deep
 %Chipset_AnimType
 0|1-2-3-2
 1|1-2-3
@@ -996,13 +997,13 @@ public static partial class LcfSchema
 18|Raster scroll
 19|Cut in
 %System_BattleFormation
-0|Terrain
-1|Loose
-2|Tight
+0|Choose from terrain
+1|Shallow
+2|Deep
 %System_BattleCondition
-0|None
-1|Initiative
-2|Back attack
+0|Normal
+1|Preemptive attack
+2|Surprise attack
 3|Surround attack
 4|Pincer attack
 %System_Experience
@@ -1083,7 +1084,7 @@ Battle command|1
 &Terrain_Flags
 Preemptive attack|1
 Back attack|1
-Surprise attack|1
 Pincer attack|1
+Surprise attack|1
 """;
 }

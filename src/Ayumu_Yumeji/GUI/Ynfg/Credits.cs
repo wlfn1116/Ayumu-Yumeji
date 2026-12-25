@@ -74,13 +74,12 @@ internal static unsafe class Credits
     {
         var pictures = new List<CreditsPicture>();
         if (string.IsNullOrWhiteSpace(text)) return pictures;
-        var folder = FolderOf(game);
         int number = 1;
         foreach (string[] lines in Lines(text).Chunk(LinesInPicture))
         {
             string name;
             do name = number == 1 ? "Credits" : $"Credits {number}";
-            while (number++ > 0 && Resources.Existing(game, folder, name).Count > 0);
+            while (number++ > 0 && game.Asset("Picture", name) != null);
             pictures.Add(new CreditsPicture(name, lines.Length * LineHeight));
         }
         return pictures;
@@ -101,8 +100,8 @@ internal static unsafe class Credits
         }
         catch
         {
-            foreach (string path in saved.SelectMany(name => Resources.Existing(game, folder, name)))
-                try { Resources.Delete(game, path, keepDeleted: false); }
+            foreach (string name in saved)
+                try { Resources.Existing(game, folder, name).ForEach(path => Resources.Delete(game, path, keepDeleted: false)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             throw;
         }

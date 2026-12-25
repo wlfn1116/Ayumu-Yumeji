@@ -54,6 +54,16 @@ public static partial class SafeWrite
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && tries < most) { Thread.Sleep(MoveWaitMs); }
     }
 
+    internal static bool TryMove(Action move)
+    {
+        try
+        {
+            Move(move);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     internal static void Update(string path, byte[] bytes)
     {
         if (!Holds(path, bytes)) Write(path, bytes, keep: 0);
@@ -105,7 +115,7 @@ public static partial class SafeWrite
         return Write(path, bytes, keep: 0);
     }
 
-    private static bool Same(string path, byte[] bytes)
+    internal static bool Same(string path, byte[] bytes)
     {
         var info = new FileInfo(path);
         return info.Exists && info.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes);
@@ -159,12 +169,14 @@ public static partial class SafeWrite
             if (File.Exists(aside)) continue;
             try
             {
-                File.Move(path, aside, overwrite: false);
+                Move(() => File.Move(path, aside, overwrite: false));
                 return aside;
             }
             catch (IOException) when (File.Exists(aside) && n < 1000) { }
         }
     }
+
+    internal static IEnumerable<string> Deleted(string path) => Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileName(path) + "*.deleted");
 
     public static bool IsKept(string path) =>
         Path.GetExtension(path.AsSpan()) is var ext &&

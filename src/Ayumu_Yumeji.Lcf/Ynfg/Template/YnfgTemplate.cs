@@ -88,7 +88,7 @@ public sealed partial class YnfgTemplate(bool is2003)
         var effects = system.Effects;
         _knownSpeed = system.KnownSpeed;
         _toGrayOut = [.. effects.Where(effect => Array.TrueForAll(effect.Items, id => Effects.Usable(db, id))).Select(effect => GrayedOut(db.Name(DbSections.Items, effect.Items[0])))];
-        _toFind = [.. effects.Select(effect => EffectCounter.FoundName(db, effect.Items[0]))];
+        _toFind = [.. system.Single.Where(effect => !EffectCounter.Found.Counts(db, effect.Items)).Select(effect => EffectCounter.FoundName(db, effect.Items))];
         var (count, number, every) = EffectCounter.Found.Names;
         _known =
         [

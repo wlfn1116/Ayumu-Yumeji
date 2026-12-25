@@ -42,7 +42,7 @@ public sealed partial class CommandText
 
     private string Operand(int byVariable, int value) => byVariable == 0 ? value.ToString() : "Variable " + Variable(value);
 
-    private string Percent(int mode, int value) => mode == 1 ? Operand(1, value) : value + "%";
+    private string Percent(int mode, int value) => mode == 0 ? value + "%" : Valued(mode, value);
 
     private static string Sign(int decrease) => decrease == 0 ? "+" : "-";
 
@@ -82,14 +82,16 @@ public sealed partial class CommandText
         return parts.Count == 0 ? "" : ", " + string.Join(", ", parts);
     }
 
-    private string ManiacPictureExtras(EventCommand c, int flagsAt)
+    private string ManiacPictureExtras(EventCommand c, int blendingAt, int heightMode, int heightAt)
     {
         int A(int i) => c.Arg(i);
         var parts = new List<string>();
-        if (A(1) >> 8 != 0) parts.Add("Origin " + Named(CommandForms.Origins.Split(';'), A(1) >> 8));
-        if ((A(flagsAt) >> 8 & 3) != 0) parts.Add(Named(["Normal", "Multiply", "Add", "Overlay"], A(flagsAt) >> 8 & 3));
-        if ((A(flagsAt) >> 12 & 1) != 0) parts.Add("Flip horizontally");
-        if ((A(flagsAt) >> 12 & 2) != 0) parts.Add("Flip vertically");
+        if ((A(1) >> 8 & 255) is > 0 and var origin) parts.Add("Origin " + Named(CommandForms.Origins.Split(';'), origin));
+        if (heightMode >= 0) parts.Add("Zoom height " + Percent(heightMode, A(heightAt)));
+        if ((A(blendingAt) >> 8 & 15) is > 0 and var blending) parts.Add(Named(["Normal", "Multiply", "Add", "Overlay"], blending));
+        var def = CommandForms.Of(c.Code, true)!;
+        foreach (var flag in def.Params)
+            if (flag.Kind == ParamKind.Flag && def.ManiacOnly(flag, c.Args)) parts.Add(flag.Group == "Flip" ? $"Flip {flag.Label.ToLowerInvariant()}" : flag.Label);
         return parts.Count == 0 ? "" : ", " + string.Join(", ", parts);
     }
 

@@ -62,7 +62,7 @@ public static class CommandRules
                     Warn($"{label} is {value}, where RPG Maker's editor writes 0 or 1.");
                     break;
                 case ParamKind.Choice or ParamKind.Options:
-                    if (!Array.Exists(def.Params, other => other.Kind is ParamKind.Choice or ParamKind.Options && other.Slot == param.Slot && Chooses(other, command.Args, is2003)))
+                    if (!Array.Exists(def.Params, other => other.Kind is ParamKind.Choice or ParamKind.Options && other.Slot == param.Slot && other.AppliesTo(args, is2003) && Chooses(other, args, is2003)))
                         Warn($"{label} is {value}, which isn't one of its choices.");
                     break;
                 case ParamKind.Switch:
@@ -91,8 +91,9 @@ public static class CommandRules
                 default:
                     if (RecordOf(param, value) is { } section)
                     {
-                        if (value <= 0) Warn($"{label} is {value}, which is no {section.Label.ToLowerInvariant()} record.");
-                        else if (!db.Table(section).ContainsKey(value)) Warn($"{section.Label} {value:0000} isn't in the database.");
+                        string kind = param.Kind == ParamKind.CommonEvent ? "Common event" : param.Kind.ToString();
+                        Numbered(value, kind, Warn);
+                        if (value > 0 && !db.Table(section).ContainsKey(value)) Warn($"{kind} {value:0000} isn't in the database.");
                     }
                     break;
             }
@@ -173,7 +174,7 @@ public static class CommandRules
     private static bool Inside(int x, int y, int width, int height) => x >= 0 && y >= 0 && x < width && y < height;
 
     private static DbSection? RecordOf(ParamDef param, int value) =>
-        Table(param.Kind) is { } section && (value != 0 || param.Zero.Length == 0) && value != param.ZeroIs ? section : null;
+        Table(param.Kind) is { } section && (param.Zero.Length == 0 || value != 0 && value != param.ZeroIs) ? section : null;
 
     public static IEnumerable<(ParamKind Kind, int Id)> References(EventCommand command, bool is2003)
     {

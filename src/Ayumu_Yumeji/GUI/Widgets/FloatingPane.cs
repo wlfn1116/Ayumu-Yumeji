@@ -23,12 +23,16 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
     private FloatingPane? _beyond;
     private Vector2 _min, _max, _least, _at, _size, _shownAt, _grab;
     private bool _fits, _moving, _keyed;
+    private float _most;
+    private PaneSize _column;
 
     public (Vector2 Min, Vector2 Max) Rect => _fits ? (_at, _at + _size) : default;
 
-    private float Docked => MathF.Max(0f, MathF.Min(MathF.Max(MathF.Round(pane.Width), MathF.Ceiling(_least.X)), DockRoom));
+    private float Width => MathF.Min(pane.Width, MathF.Max(_most, _least.X));
 
-    private float DockRoom => MathF.Floor(_max.X) - MathF.Ceiling(_min.X) - Taken(pane.OnRight);
+    private float Docked => MathF.Max(0f, MathF.Min(MathF.Max(MathF.Round(Width), MathF.Ceiling(_least.X)), DockRoom));
+
+    private float DockRoom => MathF.Min(MathF.Floor(_max.X) - MathF.Ceiling(_min.X) - Taken(pane.OnRight), MathF.Ceiling(MathF.Max(_most, _least.X)));
 
     private FloatingPane? Outer(bool right) => _beyond is { Pane: { Stuck: true } other } && other.OnRight == right && other.Home == other.Side ? _beyond : null;
 
@@ -36,12 +40,12 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
 
     private SidePane Pane => pane;
 
-    public void Follow(Vector2 min, Vector2 max, Vector2 inside)
+    public void Follow(Vector2 min, Vector2 max, Vector2 inside, float most = float.MaxValue)
     {
         float em = Em(1f);
-        (_min, _max, _least) = (min, max, inside + ImGui.GetStyle().WindowPadding * 2f + new Vector2(0f, ImGui.GetFrameHeight()));
+        (_min, _max, _least, _most) = (min, max, inside + ImGui.GetStyle().WindowPadding * 2f + new Vector2(0f, ImGui.GetFrameHeight()), most);
         _window = ImGuiP.FindWindowByName(title);
-        if (!pane.Float.Placed) pane.Float = PanePlace.Freed(pane.OnRight, pane.Width, min, max, em);
+        if (!pane.Float.Placed) pane.Float = First();
         if (_window.IsNull) return;
         var context = ImGui.GetCurrentContext();
         bool dragged = context.MovingWindow == _window;
@@ -80,10 +84,12 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
         _fits = _size.X >= style.WindowMinSize.X && _size.Y >= MathF.Max(style.WindowMinSize.Y, ImGui.GetFrameHeight() + MathF.Max(0f, style.WindowRounding - 1f));
     }
 
-    public void PlaceHere(Vector2 inside)
+    private PanePlace First() => PanePlace.Freed(pane.OnRight, Width, _min, _max, Em(1f));
+
+    public void PlaceHere(Vector2 inside, float most)
     {
         Vector2 min = ImGui.GetCursorScreenPos();
-        Follow(min, min + ImGui.GetContentRegionAvail(), inside);
+        Follow(min, min + ImGui.GetContentRegionAvail(), inside, most);
         Place();
     }
 
@@ -133,8 +139,6 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
             else pane.Float = pane.Float with { Width = First().Width, Height = First().Height };
         }
         ImGui.EndPopup();
-
-        PanePlace First() => PanePlace.Freed(pane.OnRight, pane.Width, _min, _max, Em(1f));
     }
 
     public void End()
@@ -143,10 +147,12 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
         ImGui.End();
     }
 
+    public float FitColumn(float least, float most) => (_column = PaneSize.Of(pane.Width, least, most)).Shown;
+
     public ColumnScope Column(bool last)
     {
         if (pane.OnRight) Split();
-        float width = last ? 0f : pane.Width;
+        float width = last ? 0f : _column.Shown;
         if (rows) BeginRowChild(content, width: width);
         else ImGui.BeginChild(content, new Vector2(width, 0f));
         return new ColumnScope(this);
@@ -165,7 +171,7 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
     {
         ImGui.SameLine();
         float moved = Splitter(_split, new Vector2(SplitterWidth, ImGui.GetContentRegionAvail().Y), sideBySide: true, wholeLine: true);
-        pane.Width += pane.OnRight ? -moved : moved;
+        if (moved != 0f) pane.Width = _column.Moved(pane.OnRight ? -moved : moved);
         ImGui.SameLine();
     }
 

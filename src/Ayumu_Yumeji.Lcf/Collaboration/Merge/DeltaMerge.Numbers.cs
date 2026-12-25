@@ -2,12 +2,13 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class DeltaMerge
 {
-    private readonly Dictionary<int, (Map? Here, Map? There)> _maps = [];
+    private readonly Dictionary<int, (Map? Here, Map? There, Lazy<GameIndex?> Uses)> _maps = [];
+    private readonly Dictionary<(string Group, int Id), List<RangeUse>> _blocks = [];
     private Renumbering? _renumbering;
 
     private bool Free(DeltaChange change) => Group(change) switch
     {
-        Maps => !_game.Tree.Maps.ContainsKey(change.Id) && _game.FileOf(_game.FileNameOf(change.Id)) == null,
+        Maps => _freed.Contains(change.Id) || !_game.Tree.Maps.ContainsKey(change.Id) && _game.FileOf(_game.FileNameOf(change.Id)) == null,
         Switches or Variables or Strings => !Taken(change.Part, change.Id) || Uses(change.Part, change.Id) == Place.Shared,
         _ => true,
     };
@@ -20,10 +21,11 @@ public sealed partial class DeltaMerge
     private Place Uses(string group, int id)
     {
         if (_index == null) return Place.Unknown;
+        if (!UsedSingly(group, id))
+            return Blocks(group, id) is not { Count: > 0 } blocks ? Place.Unknown : blocks.Exists(block => Alike(block.At, group, id) == false) ? Place.Overwritten : Place.Shared;
         var found = Place.Unknown;
-        var section = group switch { Switches => DbSections.Switches, Variables => DbSections.Variables, _ => DbSections.StringVariables };
-        var records = group == Switches ? _turned.Value[id].Select(by => Alike(by.Section, by.Id)) : [];
-        foreach (bool? same in records.Concat((_index.Table(section).GetValueOrDefault(id) ?? []).Select(use => use.At).Distinct().Select(Alike)))
+        var records = group == Switches ? _turned.Value[id].Select(by => Alike(by.Section, by.Id, group, id)) : [];
+        foreach (bool? same in records.Concat((_index.Table(Section(group)).GetValueOrDefault(id) ?? []).Select(use => use.At).Distinct().Select(at => Alike(at, group, id))))
         {
             if (same == true) return Place.Shared;
             if (same == false) found = Place.Overwritten;
@@ -31,17 +33,42 @@ public sealed partial class DeltaMerge
         return found;
     }
 
-    private bool? Alike(CommandPlace at)
+    private static DbSection Section(string group) => group switch { Switches => DbSections.Switches, Variables => DbSections.Variables, _ => DbSections.StringVariables };
+
+    private bool UsedSingly(string group, int id) => _index!.Table(Section(group)).ContainsKey(id) || group == Switches && _turned.Value.Contains(id);
+
+    private List<RangeUse> Blocks(string group, int id)
     {
-        if (at.Map <= 0) return Alike(at.InCommonEvent ? DbSections.CommonEvents : DbSections.Troops, at.Event);
-        if (!File.Exists(OnDisk.Place(_delta, _game.FileNameOf(at.Map)))) return null;
-        if (!_maps.TryGetValue(at.Map, out var pair)) _maps[at.Map] = pair = (MapOf(_game, at.Map), MapOf(_over, at.Map));
-        return pair.Here?.Events.GetValueOrDefault(at.Event) is { } mine && pair.There?.Events.GetValueOrDefault(at.Event) is { } theirs && mine.Same(theirs);
+        if (!_blocks.TryGetValue((group, id), out var blocks))
+            _blocks[(group, id)] = blocks = _index!.Ranges(Section(group)).FindAll(block => Math.Min(block.First, block.Last) <= id && id <= Math.Max(block.First, block.Last));
+        return blocks;
     }
 
-    private bool? Alike(DbSection section, int id) =>
-        !File.Exists(OnDisk.Place(_delta, _over.Database.File.Name)) ? null
-        : DeltaFolder.Record(section, _game.Database, id) is { } here && DeltaFolder.Record(section, _over.Database, id) is { } there && here.AsSpan().SequenceEqual(there);
+    private bool InUse(string group, int id, int from, int to = int.MaxValue) =>
+        _given.Contains((group, id)) || _uses?.Uses(group, id, from, to) == true ||
+        Taken(group, id) && (UsedSingly(group, id) || Blocks(group, id) is not { Count: > 0 } blocks || !blocks.TrueForAll(block => NumberRange.Crosses(block.First, block.Last, from, to)));
+
+    private bool? Alike(CommandPlace at, string group, int id)
+    {
+        if (at.Map <= 0) return Alike(at.InCommonEvent ? DbSections.CommonEvents : DbSections.Troops, at.Event, group, id);
+        if (!Holds(_game.FileNameOf(at.Map))) return null;
+        if (!_maps.TryGetValue(at.Map, out var pair))
+        {
+            var (here, there) = (MapOf(_game, at.Map), MapOf(_over, at.Map));
+            _maps[at.Map] = pair = (here, there, new(() => there == null ? null : LcfIO.Readable(() => GameIndex.UsesIn(_over.Encoding, _over.Database.Is2003, [there]))));
+        }
+        if (pair.There?.Events.GetValueOrDefault(at.Event) is not { } theirs) return false;
+        if (pair.Here?.Events.GetValueOrDefault(at.Event) is { } mine && mine.Same(theirs)) return true;
+        return pair.Uses.Value?.Uses(Section(group), id).Any(use => use.At.Event == at.Event) == false ? false : null;
+    }
+
+    private bool? Alike(DbSection section, int record, string group, int id)
+    {
+        if (!Holds(_over.Database.File.Name)) return null;
+        if (DeltaFolder.Record(section, _over.Database, record) is not { } there) return false;
+        if (DeltaFolder.Record(section, _game.Database, record) is { } here && here.AsSpan().SequenceEqual(there)) return true;
+        return LcfIO.Readable(() => Scanned(section, record))?.Uses(group, id) == false ? false : null;
+    }
 
     private static string Name(Game game, DeltaChange change, int id) =>
         change.Section is { IsTable: true } section ? game.Database.Name(section, id)
@@ -52,8 +79,9 @@ public sealed partial class DeltaMerge
         for (int round = 0; round < 4; round++)
         {
             Question();
+            Entries();
             Assign();
-            string now = string.Join(' ', _items.Concat(_settled).Where(item => Moved(item) || Doing(item) && item.Change.Part == Commons)
+            string now = string.Join(' ', _items.Concat(_settled).Where(item => Moved(item) || Doing(item) && (item.Change.Part == Commons || Names(item)))
                                                 .Select(item => $"{Key(item.Change)}>{item.To}"));
             if (now == _numbered) return;
             _numbered = now;
@@ -89,14 +117,24 @@ public sealed partial class DeltaMerge
         foreach (var item in _items)
             if (item.Action == DeltaAction.Renumber && Group(item.Change) is { } group) item.To = Fresh(group, next);
         _renumbering = null;
+        foreach (var (item, own) in _translations) FollowMap(item, own.Options, own.Why);
+    }
+
+    private void FollowMap(DeltaItem translation, IReadOnlyList<DeltaAction> options, string why)
+    {
+        int map = DeltaFolder.TranslatedMap(translation.Change), to = Renumbering().Get(Maps, map);
+        translation.To = to == map ? translation.Match : to;
+        if (translation.To == translation.Match) translation.Turn(options, why);
+        else if (_game.FileOf(DeltaFolder.FileFor(translation.Change.File, to)) == null) translation.Turn([DeltaAction.Renumber], "");
+        else translation.Turn([DeltaAction.Keep, DeltaAction.Renumber], AnotherFile);
     }
 
     private int Fresh(string group, Dictionary<string, int> next)
     {
         if (_range is { } range && group is Switches or Variables && InRange(range, group) is > 0 and int own) return own;
-        int id = next[group];
+        int id = next[group], from = id + 1;
         do id++;
-        while (Taken(group, id) || _given.Contains((group, id)));
+        while (InUse(group, id, from));
         if (group == Maps && id > MapTree.MostId)
             id = Enumerable.Range(1, MapTree.MostId).FirstOrDefault(map => _game.Tree.IsFree(map) && _over.Tree.IsFree(map) && !_given.Contains((group, map)), id);
         else next[group] = id;
@@ -109,7 +147,7 @@ public sealed partial class DeltaMerge
         bool switches = group == Switches;
         var (from, to) = range.Of(switches);
         for (int id = Math.Max(1, from); id <= to; id++)
-            if (Named(_game, switches, id).Length == 0 && Named(_over, switches, id).Length == 0 && !Taken(group, id) && _given.Add((group, id)))
+            if (Named(_game, switches, id).Length == 0 && Named(_over, switches, id).Length == 0 && !InUse(group, id, from, to) && _given.Add((group, id)))
                 return id;
         return 0;
     }
@@ -117,6 +155,8 @@ public sealed partial class DeltaMerge
     private static string Named(Game game, bool switches, int id) => switches ? game.Database.SwitchName(id) : game.Database.VariableName(id);
 
     private bool Moved(DeltaItem item) => item.Action != DeltaAction.Remove && item.To != item.Change.Id && Group(item.Change) != null;
+
+    private bool Names(DeltaItem item) => item.Change.Section is { } section && _game.NameOf(section.Struct, item.To).Length == 0;
 
     private Renumbering Renumbering() => _renumbering ??= new(
         _items.Concat(_settled).Where(Moved)
@@ -137,6 +177,7 @@ public sealed partial class DeltaMerge
             _items.RemoveAll(broken.Contains);
             _notes.Add($"{Words.Listed(broken.Select(item => item.Change.Section == null ? item.Change.File : item.Change.What))} can't be read, so {(broken.Count == 1 ? "it was" : "they were")} left out.");
         }
+        _uses = ScanOf(_items);
         _guessing = guessing && _index != null;
         _sure = [.. _items.Where(i => i.Action is DeltaAction.Renumber or DeltaAction.Update && !i.Choice && !i.Known).Select(i => (i, i.Action))];
         if (!_guessing) return;
@@ -146,17 +187,24 @@ public sealed partial class DeltaMerge
 
     private Renumbering.Unsure Scanned(DeltaChange change)
     {
-        var scan = new Renumbering.Unsure(_over.Encoding, _over.Database.Is2003);
-        if (change.Section is { } section && DeltaFolder.Record(_over, section, change.Id) is { } record) scan.Scan(section, record);
-        else if (change.Part == DeltaChange.MapPart && Load(_over, change.Id) is { } map) scan.Scan(map);
+        if (change.Section is { } section) return Scanned(section, change.Id);
+        var scan = ScanOf([]);
+        if (Load(_over, change.Id) is { } map) scan.Scan(map);
+        return scan;
+    }
+
+    private Renumbering.Unsure Scanned(DbSection section, int id)
+    {
+        var scan = ScanOf([]);
+        if (DeltaFolder.Record(_over, section, id) is { } record) scan.Scan(section, record);
         return scan;
     }
 
     private void Question()
     {
         if (!_guessing && _sure.Count == 0) return;
-        var unsure = ScanOfChosen();
-        while (Doubted(unsure)) unsure = ScanOfChosen();
+        var unsure = ScanOf(_items.Where(Doing));
+        while (Doubted(unsure)) unsure = ScanOf(_items.Where(Doing));
         if (!_guessing) return;
         var before = _items.FindAll(item => item.Unnamed);
         var now = Unnamed(unsure);
@@ -166,10 +214,10 @@ public sealed partial class DeltaMerge
         Version++;
     }
 
-    private Renumbering.Unsure ScanOfChosen()
+    private Renumbering.Unsure ScanOf(IEnumerable<DeltaItem> items)
     {
         var unsure = new Renumbering.Unsure(_over.Encoding, _over.Database.Is2003);
-        foreach (var item in _items.Where(Doing))
+        foreach (var item in items)
             if (_scans.TryGetValue(item, out var scan)) unsure.Add(scan);
         return unsure;
     }

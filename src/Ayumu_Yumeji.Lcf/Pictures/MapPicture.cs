@@ -74,7 +74,7 @@ public static class MapPicture
                 for (int y = 0; y < tall; y++)
                 {
                     int from = Map.Wrapped(top + y, back.Height) * back.Width;
-                    for (int x = 0; x < wide; x++) canvas[y * wide + x] = back.Pixels[from + Map.Wrapped(left + x, back.Width)] | 0xFF000000;
+                    for (int x = 0; x < wide; x++) canvas[y * wide + x] = back.Pixels[from + Map.Wrapped(left + x, back.Width)];
                 }
             else Array.Fill(canvas, 0xFF000000, 0, wide * tall);
 

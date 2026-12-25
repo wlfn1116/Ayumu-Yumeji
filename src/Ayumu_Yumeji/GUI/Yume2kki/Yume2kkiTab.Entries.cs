@@ -18,18 +18,17 @@ internal sealed partial class Yume2kkiTab
         float natural = name + count + (Viewing ? 0f : TextWidth("100%")) + (Unlocking ? Toggle(named: false) : 0f) +
                         GroupColumns * (style.CellPadding.X * 2f + 1f) + style.ScrollbarSize;
         float most = MathF.Max(Em(10f), ImGui.GetContentRegionAvail().X - Em(24f));
-        float width = Math.Clamp(natural + _wider, MathF.Min(natural, most), most);
-        _wider = width - natural;
+        var width = PaneSize.Of(natural + _wider, MathF.Min(natural, most), most);
         ImGui.BeginGroup();
-        DrawGroups(new Vector2(width, MathF.Max(ImGui.GetFrameHeightWithSpacing() * 4f, height - (Unlocking ? _quick + style.ItemSpacing.Y : 0f))), name);
+        DrawGroups(new Vector2(width.Shown, MathF.Max(ImGui.GetFrameHeightWithSpacing() * 4f, height - (Unlocking ? _quick + style.ItemSpacing.Y : 0f))), name);
         if (Unlocking && work.Save is { } save)
         {
-            DrawQuick(game, save, width);
+            DrawQuick(game, save, width.Shown);
             _quick = ImGui.GetItemRectSize().Y;
         }
         ImGui.EndGroup();
         ImGui.SameLine();
-        _wider += Splitter("##y2_split", new Vector2(6f, height), sideBySide: true, wholeLine: true);
+        if (Splitter("##y2_split", new Vector2(6f, height), sideBySide: true, wholeLine: true) is var moved and not 0f) _wider = width.Moved(moved) - natural;
         ImGui.SameLine();
         DrawEntries(game, height);
     }
@@ -229,7 +228,7 @@ internal sealed partial class Yume2kkiTab
     }
 
     private List<Texture> Loaded(Game game, IReadOnlyList<Art> pictures) =>
-        [.. pictures.Select(p => work.Previews.Get(game, p.Folder, p.Name, p.Keyed)).OfType<Texture>()];
+        [.. pictures.Select(p => work.Previews.Get(game, p.Folder, p.Name, p.Keyed, solid: p is { Folder: "Picture", Keyed: false })).OfType<Texture>()];
 
     private static Vector2 PeekSize(int pictures)
     {

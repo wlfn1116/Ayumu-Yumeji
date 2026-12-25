@@ -6,7 +6,7 @@ public sealed partial class EffectSystem
 
     private readonly GameIndex? _index;
     private List<int>? _items, _withSwitch;
-    private List<Effect>? _combined;
+    private List<Effect>? _single, _combined;
     private EffectActions? _actions;
     private Abilities? _abilities;
     private ILookup<Ability, int>? _withAbility;
@@ -15,11 +15,12 @@ public sealed partial class EffectSystem
 
     public EffectSystem(Database db, GameIndex? index = null)
     {
+        db.Refresh();
         (Database, _index, _weather) = (db, index, new(() => GameWeather.In(db)));
         Effects = Lcf.Effects.Find(db);
         var known = Known;
         Shared = [.. known.SelectMany(effect => Calls([.. effect.On, .. effect.Off])).CountBy(id => id)
-                          .Where(called => called.Value == known.Count && known.Count >= FewestToShare || EndsMost(known, called.Key)).Select(called => called.Key)];
+                          .Where(called => called.Value == known.Count && known.Count >= FewestToShare || !IsEffect(called.Key) && EndsMost(known, db.Commands(called.Key))).Select(called => called.Key)];
         Walking = SharedEvent.Walk.In(db);
         KnownSpeed = WalkingSpeed.After(Runs(db.Commands(Walking))) is > 0 and var set ? set : known.Select(SpeedAfter).Where(speed => speed > 0)
                            .CountBy(speed => speed).OrderByDescending(speed => speed.Value).ThenBy(speed => Math.Abs(speed.Key - UsualSpeed)).Select(speed => speed.Key).FirstOrDefault();
@@ -57,6 +58,8 @@ public sealed partial class EffectSystem
 
     public List<int> WithSwitch => _withSwitch ??= Items.FindAll(item => SwitchOf(item) > 0);
 
+    public List<Effect> Single => _single ??= [.. Effects.ExceptBy(Combined.Select(effect => effect.Key), effect => effect.Key)];
+
     public List<Effect> Combined => _combined ??= Lcf.Effects.Combined(Database, Known);
 
     private HashSet<int> Equipped => [.. Known.Select(effect => effect.Parts.Equipped.OnSwitch).Where(id => id > 0)];
@@ -87,8 +90,10 @@ public sealed partial class EffectSystem
     public ILookup<Ability, int> WithAbility => _withAbility ??=
         Effects.SelectMany(effect => new EffectDetails(this, effect).Abilities.Select(ability => (Ability: ability, Item: effect.Items[0]))).ToLookup(does => does.Ability, does => does.Item);
 
-    private bool EndsMost(List<KnownEffect> known, int commonEvent) =>
-        known.Count(effect => Does(Database.Commands(commonEvent), c => Ends(c, effect))) * 2 >= known.Count;
+    private bool EndsMost(List<KnownEffect> known, EventCommand[] commands) =>
+        !TakesAway(commands) && known.Count(effect => Does(commands, c => Ends(c, effect))) * 2 >= known.Count;
+
+    private static bool TakesAway(EventCommand[] commands) => Array.Exists(commands, c => c.PartyTarget != null || c.PartyMapVariable > 0);
 
     private bool IsEffect(int commonEvent) => Effects.Exists(effect => effect.CommonEvent == commonEvent);
 
@@ -109,7 +114,7 @@ public sealed partial class EffectSystem
     private static int LastEnding(EventCommand[] list, List<KnownEffect> known) => Array.FindLastIndex(list, c => SetsSomething(c) && known.Exists(effect => Ends(c, effect)));
 
     internal int[] Waking(Test equipped) =>
-        [.. Database.CommonEvents.Values.Where(common => !IsEffect(common.Id) && !Shared.Contains(common.Id) && Array.Exists(common.Commands, c => c.PartyTarget != null || c.PartyMapVariable > 0) &&
+        [.. Database.CommonEvents.Values.Where(common => !IsEffect(common.Id) && !Shared.Contains(common.Id) && TakesAway(common.Commands) &&
                                                          Does(common.Commands, c => EffectParts.Sets(c, equipped, on: false))).Select(common => common.Id)];
 
     internal static int[] Calls(ReadOnlySpan<EventCommand> lines)

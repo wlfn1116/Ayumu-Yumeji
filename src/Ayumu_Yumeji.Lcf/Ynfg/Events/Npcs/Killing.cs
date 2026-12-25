@@ -82,8 +82,14 @@ internal sealed class Killing
     public static Killing Plain(NewRecords records) =>
         new([new(Part.Before, Lines(records.Database, to => to.Call(SharedEvent.Attack.Of(records))), Own: true)], new NpcDeath { Money = 0 });
 
-    private Killing Hit(params IEnumerable<Killing?> held) =>
-        new(_steps.Where(step => step.Part <= Part.Between || (step.Own ? !held.Any(other => other?.Holds(step) == true) : step.Part == Part.After)), new NpcDeath { Animation = Death.Animation, Sound = Death.Sound, Money = 0 });
+    private Killing Hit(params IEnumerable<Killing?> held)
+    {
+        bool Stays(Step step) => step.Part <= Part.Between || (step.Own ? !held.Any(other => other?.Holds(step) == true) : step.Part == Part.After);
+        Step[] steps = [.. _steps.Select(step => step is { Part: Part.Earns, Own: false } ? new Step(Part.Earns, Unpaid(held), Own: true) : step).Where(step => step.Lines.Length > 0)];
+        bool rolls = _rolled > 0 && Array.Exists(steps, step => step.Own && Stays(step) && Array.Exists(step.Lines, c => Test.Of(c)?.Variable == _rolled));
+        return new(steps.Where(step => Stays(step) || rolls && step.Part == Part.Rolls).Select(step => rolls && step.Part is Part.Rolls or Part.Earns ? step with { Part = Part.Fades, Own = true } : step),
+            new NpcDeath { Animation = Death.Animation, Sound = Death.Sound, Money = 0 });
+    }
 
     private Killing Dying(Killing like) =>
         new([.. _steps.Concat(like._steps.Where(step => step.Part > Part.Between && (step.Own || step.Part != Part.After))).OrderBy(step => step.Part)], like.Death with { Animation = Death.Animation, Sound = Death.Sound }, like._rolled, like._wins, like._leaves)
@@ -140,7 +146,7 @@ internal sealed class Killing
 
     public EventCommand[] Kill(NewRecords records, NpcDeath death, int dead, int hostile, Killing? usual, Killing? kills)
     {
-        if (Provokes && Hit(usual, kills) is var hit) return (kills is { Kills: true } ? hit.Dying(kills) : hit).Kill(records, death, dead, hostile, usual, null);
+        if (Provokes) return (kills is { Kills: true } ? Hit(usual, kills).Dying(kills) : Hit(usual)).Kill(records, death, dead, hostile, usual, null);
         var db = records.Database;
         bool pays = death.Money > 0 ? (death.Money, death.OneIn, death.MoneyAnimation) == (Death.Money, Death.OneIn, Death.MoneyAnimation) : Death.Money == 0;
         return Write(part => part switch
@@ -160,13 +166,14 @@ internal sealed class Killing
         });
     }
 
-    private EventCommand[] Unpaid(Killing? usual)
+    private EventCommand[] Unpaid(params IEnumerable<Killing?> held)
     {
-        EventCommand[] block = Own(Part.Earns), known = usual?.Own(Part.Earns) ?? [];
+        EventCommand[] block = Own(Part.Earns), known = [.. held.SelectMany(other => other?.Own(Part.Earns) ?? [])];
         if (block is not [{ Code: Cmd.Branch }, ..]) return [];
         var (then, otherwise) = CommandPart.Of(block, 0);
-        CommandPart[] steps = [.. then.Steps(block)], stay = Array.FindAll(steps, step => block[step.From] is var c && c.EarnedMoney == 0 && !c.Animates(MapEvent.This) && !Array.Exists(known, c.Same));
-        return stay.Length == 0 && otherwise == null ? [] : [.. block[..then.From], .. stay.SelectMany(step => block[step.From..step.To]), .. block[then.To..]];
+        bool Known(CommandPart step) => Array.Exists(known, block[step.From].Same);
+        CommandPart[] stay = [.. then.Steps(block).Where(step => block[step.From] is var c && c.EarnedMoney == 0 && !c.Animates(MapEvent.This) && !Known(step))];
+        return stay.Length == 0 && otherwise?.Steps(block).All(Known) != false ? [] : [.. block[..then.From], .. stay.SelectMany(step => block[step.From..step.To]), .. block[then.To..]];
     }
 
     private int Rolled(NewRecords records) => _rolled > 0 ? _rolled : records.SharedVariable("Random number");

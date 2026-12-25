@@ -56,7 +56,7 @@ public sealed class RarePage
             int told = Array.FindIndex(list, to, c => c.Indent == 0 && Test.Of(c) == Test.AtLeast(roll.Variable, roll.Highest));
             if (told < 0 || CommandPart.Of(list, told) is not (var then, { } otherwise)) continue;
             int start = roll.Done > 0 && from > 0 && list[from - 1].SetsVariableToNumber && list[from - 1].Arg(1) == roll.Variable ? from - 1 : from;
-            int inside = otherwise.From + (roll.CountsMiss(list[otherwise.From]) ? 1 : 0);
+            int inside = otherwise.From + (otherwise.In(list) is [var first, ..] && roll.CountsMiss(first) ? 1 : 0);
             var own = list[inside..otherwise.To];
             return new(ev, page)
             {

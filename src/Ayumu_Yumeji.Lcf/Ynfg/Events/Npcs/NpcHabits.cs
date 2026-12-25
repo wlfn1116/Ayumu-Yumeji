@@ -11,14 +11,13 @@ public sealed class NpcHabits
         int attack = SharedEvent.Attack.In(db);
         foreach (int armed in abilities.Known(Ability.Kill))
         {
-            var kills = records.Uses(index => index.Switches, armed).Where(use => use.Kind == UseKind.PageCondition && use.Op == (int)Ability.Kill && use.At.Map > 0)
-                               .Select(use => (use.At.Map, use.At.Event, use.At.Page)).Distinct().ToList();
-            if ((Most(records.On(map)?.Map, armed) ?? (kills is [.., var last] ? Most(records.On(last.Map)?.Map, armed) : null)) is not var (on, ev, page)) continue;
+            var kills = records.Uses(DbSections.Switches, armed).Where(use => use.Kind == UseKind.PageCondition && use.Op == (int)Ability.Kill && use.At.Map > 0).Select(PageOf).ToHashSet();
+            if ((Most(records.On(map)?.Map, armed) ?? (kills.Count > 0 ? Most(records.On(kills.Max(kill => kill.Map))?.Map, armed) : null)) is not var (on, ev, page)) continue;
             var commands = RarePage.Answering(ev, page)?.Own ?? page.Commands;
             commands = commands[new SetOffs(on, db).In(commands)..];
             if (!Array.Exists(commands, c => c.Calls(attack)))
                 foreach (int called in commands.Where(c => c.Code == Cmd.CallEvent && c.Arg(0) == 0).Select(c => c.Arg(1)).Distinct())
-                    if (records.Uses(index => index.CommonEventCalls, called).Select(use => (use.At.Map, use.At.Event, use.At.Page)).Intersect(kills).Count() * 2 >= kills.Count) _calls.Add(called);
+                    if (records.Uses(DbSections.CommonEvents, called).Select(PageOf).Where(kills.Contains).Distinct().Count() * 2 >= kills.Count) _calls.Add(called);
             var found = new Killing(db, commands, new NpcMarks { Alarm = db.Find(DbSections.Switches, NpcMarks.AlarmOn(on.Id)) }, _calls);
             var usual = found.Usual();
             if (_usual.Count == 0) (Usual.Death, Usual.FearsWeapons) = (usual.Death with { }, page.MoveType == EventPage.Fleeing);
@@ -34,6 +33,8 @@ public sealed class NpcHabits
     internal IReadOnlySet<int> Calls => _calls;
 
     internal (Killing? Found, Killing? Usual) Killing(int armed) => _usual.GetValueOrDefault(armed);
+
+    private static (int Map, int Event, int Page) PageOf(Use use) => (use.At.Map, use.At.Event, use.At.Page);
 
     private static (Map Map, MapEvent Event, EventPage Page)? Most(Map? map, int armed) =>
         map?.Events.Values.SelectMany(ev => ev.Pages, (ev, page) => (map, ev, page)).Where(at => at.page.Trigger == EventPage.ActionButton && at.page.Shows() == Ability.Kill && at.page.Condition.Switches.Contains(armed))

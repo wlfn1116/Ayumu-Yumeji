@@ -20,15 +20,9 @@ internal sealed class ProblemsTab(Workspace work) : ITab
     private readonly List<int> _rows = [];
     private readonly int[] _counts = new int[Kinds.Length];
     private readonly Background<List<GameProblem>> _looking = new();
-    private Game? _shownFor;
     private bool _looked, _refilter = true;
     private string _filter = "", _filtered = "";
     private int _lookedAt = -1;
-
-    public void Frame()
-    {
-        if (!ReferenceEquals(_shownFor, work.Game)) Forget(work.Game);
-    }
 
     public void Draw()
     {
@@ -183,10 +177,9 @@ internal sealed class ProblemsTab(Workspace work) : ITab
         _ => Gray,
     };
 
-    private void Forget(Game? game)
+    public void ForgetGame()
     {
         _looking.Cancel();
-        _shownFor = game;
         _problems = [];
         Array.Clear(_counts);
         _rows.Clear();

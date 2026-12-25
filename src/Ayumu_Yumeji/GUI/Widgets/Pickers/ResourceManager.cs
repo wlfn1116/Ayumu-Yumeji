@@ -160,7 +160,7 @@ internal sealed partial class ResourceManager
     {
         if (_folder.IsPicture)
         {
-            if (entry != null && work.Previews.File(game, entry.Path, keyed: Keyed.Contains(_folder.Name)) is { } texture)
+            if (entry != null && work.Previews.File(game, _folder.Name, entry.Path, keyed: Keyed.Contains(_folder.Name)) is { } texture)
                 GameArt.PictureBox("##res_picture", texture, size);
         }
         else if (_folder.Kind != ResourceKind.Movie)

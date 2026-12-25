@@ -42,7 +42,7 @@ internal sealed partial class ExplorerTab
             work.Log.LogError($"Could not compare with {path}: it is not a game folder.");
             return;
         }
-        if (string.Equals(Path.GetFullPath(path).TrimEnd('\\', '/'), Path.GetFullPath(game.Folder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+        if (DeltaFolder.SameFolder(path, game.Folder))
         {
             work.Log.LogError("Could not compare with the game that is open. Pick another version's folder.");
             return;

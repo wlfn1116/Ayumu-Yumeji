@@ -87,7 +87,7 @@ internal sealed class GraphicPicker
         _keys.Begin(rows.Count, row => _files[rows[row]], () => rows.FindIndex(i => string.Equals(_files[i], _name, StringComparison.OrdinalIgnoreCase)));
         if (filter.Length == 0)
         {
-            if (ImGui.Selectable(Words.None, _name.Length == 0)) _name = "";
+            if (ImGui.Selectable(Words.None, _name.Length == 0) || (ImGui.IsItemFocused() && ImGui.GetIO().NavVisible && _files.Contains(_name, StringComparer.OrdinalIgnoreCase))) _name = "";
             ImGui.SetItemDefaultFocus();
             if (ItemOpened()) accept = true;
         }

@@ -40,9 +40,10 @@ public sealed class DeltaItem(DeltaChange change, DeltaAction action, DeltaActio
     public int To { get; internal set; } = change.Id;
     public IReadOnlyList<DeltaAction> Options { get; internal set; } = options;
     public string Why { get; internal set; } = why;
-    public DeltaAction Theirs => Options.FirstOrDefault(option => option is DeltaAction.Take or DeltaAction.Update or DeltaAction.Remove, Options.Contains(DeltaAction.Merge) ? DeltaAction.Merge : Options[0]);
+    public DeltaAction Theirs => Options.FirstOrDefault(option => option is DeltaAction.Take or DeltaAction.Update or DeltaAction.Remove,
+        Options.Contains(DeltaAction.Merge) ? DeltaAction.Merge : Unnamed ? Options[0] : Options.FirstOrDefault(option => option == DeltaAction.Renumber, Options[0]));
     public bool Choice => Options.Count > 1;
-    public bool Asks => Choice && !(Options[0] == DeltaAction.Merge && Merge is { Conflicts: 0 }) && LeftOut == 0;
+    public bool Asks => Choice && !(Options[0] == DeltaAction.Merge && Merge is { Conflicts: 0 }) && LeftOut == 0 && !KeptBefore;
     public bool Waits => Action == DeltaAction.Merge && Merge != null ? Open > 0 : Asks && !_picked;
     public IReadOnlyList<MergeProblem> Warnings => Action == DeltaAction.Merge && Merge is { Open: 0 } merge ? merge.Problems : [];
     public int LeftOut => Merge is { Again: true, News: false } merge ? merge.LeftBefore : 0;
@@ -54,9 +55,12 @@ public sealed class DeltaItem(DeltaChange change, DeltaAction action, DeltaActio
     internal bool Known { get; init; }
     internal bool Exact { get; set; }
     internal bool Unnamed { get; init; }
+    internal int Place { get; set; } = int.MaxValue;
     internal bool Afresh { get; set; }
     internal string? Clash { get; set; }
     internal bool Stale { get; set; }
+    internal bool Refused => Action == DeltaAction.Keep && _picked;
+    internal bool KeptBefore { get; private set; }
 
     private bool _picked;
     private Dictionary<string, MergeChoice>? _combined;
@@ -113,12 +117,18 @@ public sealed class DeltaItem(DeltaChange change, DeltaAction action, DeltaActio
         if (!_picked) Action = options[0];
     }
 
-    internal bool Doubt(DeltaAction sure, string? why)
+    internal bool Doubt(DeltaAction sure, string? why) => !KeptBefore && Turn(why == null ? [sure] : [sure, DeltaAction.Take, DeltaAction.Keep], why ?? "");
+
+    internal void KeepAgain() =>
+        (Action, Options, Why, Clash, KeptBefore) =
+        (DeltaAction.Keep, [DeltaAction.Keep, .. Options.Where(option => option != DeltaAction.Keep)], "You kept this game's when you merged it before.", null, true);
+
+    internal bool Turn(IReadOnlyList<DeltaAction> options, string why)
     {
-        Options = why == null ? [sure] : [sure, DeltaAction.Take, DeltaAction.Keep];
-        Why = why ?? "";
-        if (Options.Contains(Action)) return false;
-        (Action, _picked) = (sure, false);
-        return true;
+        (Options, Why) = (options, why);
+        if (_picked && options.Contains(Action)) return false;
+        bool turned = Action != options[0];
+        (Action, _picked) = (options[0], false);
+        return turned;
     }
 }

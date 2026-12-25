@@ -17,13 +17,20 @@ public sealed class DeltaFiles
         if (game.Layers.Append(baseFolder).Any(folder => folder != null && DeltaFolder.Overlaps(folder, delta)))
             throw new IOException($"Pick a {Words.Delta} folder that is outside the game folder and outside its own {Words.Delta} folder.");
         if (!DeltaFolder.Fits(delta)) throw new IOException($"That folder doesn't look like a {Words.Delta} folder.");
-        if (Holds(delta, easy: !game.IsEasyRpg) && !Holds(delta, easy: game.IsEasyRpg))
-            throw new IOException(game.IsEasyRpg ? "That folder holds RPG Maker's files and this game is an EasyRPG Editor project. You can import its maps under Another copy of the game."
-                                                 : "That folder is an EasyRPG Editor project and this game isn't. You can import its maps under Another copy of the game.");
+        if (OtherKind(game, delta) is { } other) throw new IOException(other);
+        var under = baseFolder == null ? null : Game.Open(baseFolder, game.CodePage, readOnly: true);
+        if (under != null && under.IsEasyRpg != game.IsEasyRpg)
+            throw new IOException(game.IsEasyRpg ? "The base game holds RPG Maker's files and this game is an EasyRPG Editor project, so they can't be compared."
+                                                 : "The base game is an EasyRPG Editor project and this game isn't, so they can't be compared.");
         var read = Read(game.Layers, delta, baseFolder == null ? null : [baseFolder], before, cancel);
-        if (baseFolder != null && read.Changed.Count > 0) DeltaFolder.BaseIndex(Game.Open(baseFolder, game.CodePage, readOnly: true), cancel);
+        if (under != null && read.Changed.Count > 0) DeltaFolder.BaseIndex(under, cancel);
         return read;
     }
+
+    public static string? OtherKind(Game game, string delta) =>
+        !Holds(delta, easy: !game.IsEasyRpg) || Holds(delta, easy: game.IsEasyRpg) ? null
+        : game.IsEasyRpg ? "That folder holds RPG Maker's files and this game is an EasyRPG Editor project. You can import its maps under Another copy of the game."
+        : "That folder is an EasyRPG Editor project and this game isn't. You can import its maps under Another copy of the game.";
 
     private static bool Holds(string folder, bool easy) =>
         Directory.EnumerateFiles(folder).Any(file => easy ? ProjectFiles.IsEasyRpg(file) : Path.GetExtension(file).ToLowerInvariant() is ".ldb" or ".lmt" or ".lmu");

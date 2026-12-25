@@ -43,7 +43,7 @@ public abstract class ItemMerge
     {
         get
         {
-            if (_problems is not { } kept || kept.Version != Version) _problems = kept = (Version, Found());
+            if (_problems is not { } kept || kept.Version != Version) _problems = kept = (Version, LcfIO.Readable(Found) ?? []);
             return kept.Found;
         }
     }

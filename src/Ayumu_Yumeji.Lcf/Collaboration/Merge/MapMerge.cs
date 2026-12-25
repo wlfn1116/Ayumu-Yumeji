@@ -239,7 +239,8 @@ public sealed partial class MapMerge : ItemMerge
             : Why(was == null ? "Both sides added an event here."
                   : byHere == byDelta ? $"It was {MapEventChange.Did(byHere!.Value)} both here and in {Theirs}."
                   : $"It was {MapEventChange.Did(byHere!.Value)} here and {MapEventChange.Did(byDelta!.Value)} in {Theirs}.", again);
-        var sides = new EventSides(was, was == null ? null : Original?.Events[was.Id], Again ? null : Made.Events.GetValueOrDefault(DeltaId(id)));
+        var named = Made.Events.GetValueOrDefault(DeltaId(id));
+        var sides = new EventSides(was, was == null ? null : Original?.Events[was.Id], Again ? null : named, named);
         var change = Change(side);
         switch (side == MergeSide.Both ? MergePart.SideOf(change.Parts.Select(part => part.Side)) : null)
         {
@@ -248,7 +249,7 @@ public sealed partial class MapMerge : ItemMerge
             default: Add(by => by == side ? change : Change(by), side, left); break;
         }
 
-        MapEventChange Change(MergeSide by) => new(here, there, by == side || here == null ? sides : new EventSides(EventPrint.Of(here), here, null), by, Conflicting(by), why)
+        MapEventChange Change(MergeSide by) => new(here, there, by == side || here == null ? sides : new EventSides(EventPrint.Of(here), here, null, named), by, Conflicting(by), why)
         {
             Id = to > 0 ? to : id, ThereId = id, DeltaId = DeltaId(id), ByHere = byHere, ByDelta = by == side ? byDelta : Deed(here, there), AsksAgain = again,
         };

@@ -11,7 +11,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
     public string Title => "Translation";
 
     private List<string> _folders = [];
-    private (int Game, int Translation) _followed = (-1, -1);
+    private (int Game, int Translation, int Files) _followed = (-1, -1, -1);
     private Translation? _language;
     private readonly List<FileRow> _files = [];
     private readonly List<FileRow> _listed = [];
@@ -78,6 +78,17 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
 
     private const string EntrySort = "translation_entries";
 
+    public void ForgetGame()
+    {
+        if (work.Game is not { } game) return;
+        TakeReading(game);
+        if (_language == null || DeltaFolder.SameFolder(Path.GetDirectoryName(Path.GetDirectoryName(_language.Folder))!, game.WriteFolder)) return;
+        Choose(null);
+        (_stateFor, _spotsFor, _spots) = (default, default, []);
+        _files.Clear();
+        _listed.Clear();
+    }
+
     public void Draw()
     {
         var game = work.Game;
@@ -87,12 +98,18 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
             return;
         }
         TakeReading(game);
-        if (_followed != (work.GameVersion, work.TranslationVersion)) Follow(game);
+        if (_followed != (work.GameVersion, work.TranslationVersion, game.FilesVersion)) Follow(game);
         if (_language == null)
         {
             ImGui.BeginDisabled(work.ReadOnly || _reading.Running);
             if (Theme.PrimaryButton("New translation...")) AskNew();
             ImGui.EndDisabled();
+            if (MapsRead is { } read)
+            {
+                ImGui.SameLine();
+                ImGui.AlignTextToFramePadding();
+                ColoredText(Gray, read);
+            }
             DrawDialogs(game);
             return;
         }
@@ -105,12 +122,12 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
 
         float avail = ImGui.GetContentRegionAvail().X;
         if (_listWidth <= 0f) _listWidth = MathF.Max(Em(19f), avail * 0.32f);
-        _listWidth = Math.Clamp(_listWidth, Em(12f), MathF.Max(Em(12f), avail - Em(19f)));
-        ImGui.BeginChild("##tr_files", new Vector2(_listWidth, 0));
+        var width = PaneSize.Of(_listWidth, Em(12f), avail - Em(19f));
+        ImGui.BeginChild("##tr_files", new Vector2(width.Shown, 0));
         DrawFiles(game);
         ImGui.EndChild();
         ImGui.SameLine();
-        _listWidth += Splitter("##tr_split", new Vector2(6f, ImGui.GetContentRegionAvail().Y), sideBySide: true, wholeLine: true);
+        if (Splitter("##tr_split", new Vector2(6f, ImGui.GetContentRegionAvail().Y), sideBySide: true, wholeLine: true) is var moved and not 0f) _listWidth = width.Moved(moved);
         ImGui.SameLine();
         ImGui.BeginChild("##tr_entries", new Vector2(0, 0), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar);
         DrawEntries();
@@ -119,20 +136,19 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
 
     private void Follow(Game game)
     {
-        _followed = (work.GameVersion, work.TranslationVersion);
-        try { _folders = Translation.Folders(game); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _folders = [];
-            work.Log.LogError($"Could not read the game's translations: {ex.Message}");
-        }
+        _followed = (work.GameVersion, work.TranslationVersion, game.FilesVersion);
+        _folders = work.TryRead("the game's translations", () => Translation.Folders(game), toldOnceFor: game.Folder) ?? [];
         if (_language == null || Unsaved == 0)
         {
             var shown = work.Translation is { } mounted && _folders.Contains(mounted.Folder) ? mounted : null;
             if (_language == null || !_folders.Contains(_language.Folder)) Choose(shown ?? (_folders.Count > 0 ? Translation.Of(game, _folders[0]) : null));
             else if (shown?.Folder == _language.Folder) _language = shown;
         }
+        if (_language is { } language) LcfIO.Readable(language.ReadMeta);
+        var (before, picked) = (_po, _po?.Entries.ElementAtOrDefault(_entry));
         (_po, _editFor, _filesListed) = (_file.Length > 0 ? _language?.Po(_file) : null, -1, false);
+        if (picked != null && !ReferenceEquals(_po, before))
+            _entry = _po?.Entries.FindIndex(e => e.Original == picked.Original && e.Context == picked.Context) ?? -1;
         _version++;
     }
 
@@ -203,12 +219,14 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
         Tip(work.ReadOnly ? "The game is open read-only." : "Adds the game's new text to every file, keeps the translations that still fit, flags the ones whose original changed, and moves the ones the game no longer has to .stale.po files.", disabled: true);
         if (update) work.Guard(Update, Title);
 
-        string progress = _reading.Progress is var (done, total) ? $"Reading maps {done} of {total}" : _filesListed ? _totals : "";
+        string progress = MapsRead ?? (_filesListed ? _totals : "");
         if (progress.Length == 0) return;
         row.Place(TextWidth(progress));
         ImGui.AlignTextToFramePadding();
         ColoredText(Gray, progress);
     }
+
+    private string? MapsRead => _reading.Progress is var (done, total) ? $"Reading maps {done} of {total}" : null;
 
     private static string Label(Translation language) =>
         language.Name == language.Code ? language.Code : $"{language.Code} ({language.Name})";

@@ -5,11 +5,14 @@ namespace Ayumu_Yumeji.Lcf;
 
 public static class PictureFile
 {
-    // keyed makes palette entry 0 transparent, as the engine does for chipsets, charsets and keyed pictures.
-    public static Picture? Load(string path, bool keyed) => LcfIO.Readable(() => File.ReadAllBytes(path)) is { } data ? Decode(data, keyed) : null;
+    private const int MostDeflated = 1032;
 
-    public static Picture? Decode(byte[] data, bool keyed) => LcfIO.Readable(() =>
-        data is [0x89, (byte)'P', (byte)'N', (byte)'G', ..] && data.Length > 8 ? PngReader.Read(data, keyed)
+    // keyed makes palette entry 0 transparent, as the engine does for chipsets, charsets and keyed pictures.
+    public static Picture? Load(string path, bool keyed, bool ownAlpha = false) =>
+        LcfIO.Readable(() => File.ReadAllBytes(path)) is { } data ? Decode(data, keyed, ownAlpha) : null;
+
+    public static Picture? Decode(byte[] data, bool keyed, bool ownAlpha = false) => LcfIO.Readable(() =>
+        data is [0x89, (byte)'P', (byte)'N', (byte)'G', ..] && data.Length > 8 ? PngReader.Read(data, keyed, ownAlpha)
         : IsXyz(data) && data.Length > 8 ? Xyz(data, keyed)
         : data is [(byte)'B', (byte)'M', ..] && data.Length > 26 ? Bmp(data, keyed)
         : null);
@@ -18,8 +21,13 @@ public static class PictureFile
 
     internal static void CheckSize(int width, int height)
     {
-        if (width <= 0 || height <= 0 || width > FileLimits.PictureSide || height > FileLimits.PictureSide)
+        if (width <= 0 || height <= 0 || (long)width * height > FileLimits.PicturePixels)
             throw new InvalidDataException("The picture's size is out of range.");
+    }
+
+    internal static void CheckDeflated(long packed, long raw)
+    {
+        if (raw > packed * MostDeflated) throw new InvalidDataException("The picture file is incomplete.");
     }
 
     private static (int Width, int Height, byte[] Raw) XyzParts(byte[] data)
@@ -66,6 +74,7 @@ public static class PictureFile
 
     private static byte[] Inflate(byte[] data, int from, int expected)
     {
+        CheckDeflated(data.Length - from, expected);
         using var inflate = new ZLibStream(new MemoryStream(data, from, data.Length - from), CompressionMode.Decompress);
         byte[] raw = new byte[expected];
         if (inflate.ReadAtLeast(raw, expected, throwOnEndOfStream: false) < expected) throw new InvalidDataException("The picture file is incomplete.");
@@ -105,11 +114,12 @@ public static class PictureFile
             if (keyed) palette[0] &= 0x00FFFFFF;
         }
 
-        int stride = (width * bits + 31) / 32 * 4;
+        long stride = ((long)width * bits + 31) / 32 * 4;
+        if (offset + (height - 1) * stride >= data.Length) throw new InvalidDataException("The picture file is incomplete.");
         var pixels = new uint[width * height];
         for (int y = 0; y < height; y++)
         {
-            var row = data.AsSpan(offset + (topDown ? y : height - 1 - y) * stride);
+            var row = data.AsSpan((int)(offset + (topDown ? y : height - 1 - y) * stride));
             var line = pixels.AsSpan(y * width, width);
             switch (bits)
             {

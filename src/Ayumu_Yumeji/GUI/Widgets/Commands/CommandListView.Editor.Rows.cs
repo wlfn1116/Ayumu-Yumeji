@@ -18,7 +18,7 @@ internal sealed partial class CommandListView
                 DrawText(game, work, def, label, ref focus);
                 (group, text) = (null, false);
             }
-            DrawRow(game, work, def, row, label, is2003, ref group, ref focus);
+            if (Shown(def.Params[row.First], is2003)) DrawRow(game, work, def, row, label, is2003, ref group, ref focus);
         }
         if (text) DrawText(game, work, def, label, ref focus);
     }
@@ -54,8 +54,10 @@ internal sealed partial class CommandListView
             int previous = value;
             if (DrawParam(game, work, def, param, ref value, natural < 0f ? share : natural, alone, is2003))
             {
-                var waiting = Array.FindAll(def.Params, other => other.Kind == ParamKind.Number && other.Absent != 0 && !other.Used(_editArgs));
+                var waiting = Array.FindAll(def.Params, other => other.Kind is ParamKind.Number or ParamKind.Terrain && other.Absent != 0 && !other.Used(_editArgs));
+                var list = def.List(_editArgs);
                 _editArgs[at] = param.Slot.Written(_editArgs[at], value);
+                MoveList(list, def.List(_editArgs));
                 foreach (var other in waiting)
                     if (other.Used(_editArgs) && other.Index < _editArgs.Count && _editArgs[other.Index] == 0) _editArgs[other.Index] = other.Absent;
                 if (param.Kind == ParamKind.Number) Follow(def, param.Index, previous, value);

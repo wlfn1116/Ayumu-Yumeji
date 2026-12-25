@@ -41,6 +41,12 @@ internal sealed class CommandRun(Database db, Effect effect) : IPageState
                 case Cmd.JumpToLabel when jumps.Add(i) && Array.FindIndex(list, at => at.Code == Cmd.Label && at.Arg(0) == c.Arg(0)) is >= 0 and var label:
                     next = label;
                     break;
+                case Cmd.Loop:
+                    next = i + 1;
+                    break;
+                case Cmd.BreakLoop when Array.FindIndex(list, i, at => at.Code == Cmd.EndLoop) is >= 0 and var ends:
+                    next = ends + 1;
+                    break;
                 case Cmd.EndEvent:
                     return;
             }
@@ -49,6 +55,9 @@ internal sealed class CommandRun(Database db, Effect effect) : IPageState
 
     public EffectLook? Last(Func<int, EventCommand, bool> which) =>
         Played.FindLast(line => which(line.CommonEvent, line.Command)) is { Command: { } c } line ? EffectLook.At(db, line.CommonEvent, line.Line, c) : null;
+
+    public EffectLook? Face(int commonEvent) =>
+        Last((_, c) => c.Code == Cmd.HeroFace) is var last && last == Last((_, c) => EffectLook.Changes(db, c, Cmd.HeroFace)) ? last : Last((id, c) => id == commonEvent && c.Code == Cmd.HeroFace);
 
     public bool Equips(KnownEffect known) =>
         known.Parts.Equipped.Exactly is var (variable, value) ? Variable(variable) == value : Switch(known.Parts.Equipped.OnSwitch);

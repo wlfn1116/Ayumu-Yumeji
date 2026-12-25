@@ -23,6 +23,13 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         "Switch" => "switches", "Variable" => "variables", "StringVariable" => "strings", "Item" => "items", "Actor" => "actors", "CommonEvent" => "common", _ => null,
     };
 
+    private static string? Named(int data) => data switch
+    {
+        0 => "actors", 2 => "items", 10 => "switches", 11 => "variables", 12 => "strings", 13 => "common", 16 => "map", _ => null,
+    };
+
+    private static string Result(int type) => type switch { 0 or 1 => "switches", 4 or 5 => "strings", _ => "variables" };
+
     private static string? Listed(FieldDef field) =>
         field.Kind == FieldKind.Equipment ? "items" : field.Kind == FieldKind.Numbers && field.Index == "Actor" ? "actors" : null;
 
@@ -66,9 +73,13 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         var def = CommandForms.Of(c.Code, c.Args, is2003);
         if (def != null)
             foreach (var param in def.Params)
-                if (param.Used(args) && Group(param.Kind) is { } group && param.At(args) is >= 0 and var at && at < args.Length)
+                if (param is { Until: < 0, Ends: false } && param.Used(args) && Group(param.Kind) is { } group && param.At(args) is >= 0 and var at && at < args.Length)
                     Set(at, Get(group, args[at]));
         if (c.Code == Cmd.CloneMapEvent && c.Arg(0) == 0) Set(1, Get("map", c.Arg(1)));
+        if (c.Code == Cmd.ControlStrings && (c.Arg(3) & 0xFF) < 2 && (c.Arg(3) >> 8 & 0xFF) is 3 or 4 && (c.Arg(0) >> 8 & 15) == 0 && Named(c.Arg(4)) is { } named)
+            Set(5, Get(named, c.Arg(5)));
+        if (c.Code == Cmd.Script)
+            foreach (var (result, (type, id)) in CommandWrites.ScriptResults(c).Index()) Set(6 + result * 2, Get(type is 1 or 3 or 5 ? "variables" : Result(type), id));
         if (c.Code is Cmd.Switch or Cmd.Variable && c.Arg(0) == 0) Set(2, Get(c.Code == Cmd.Switch ? "switches" : "variables", c.Arg(2)));
         if (c.Code == Cmd.OpenShop)
             for (int at = 4; at < args.Length; at++) Set(at, Get("items", args[at]));
@@ -272,6 +283,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         private const string MapNumbers = "stores map numbers in variables";
         private readonly Dictionary<string, string> _all = [];
         private readonly List<(string Group, int From, int To, string Why)> _ranges = [];
+        private readonly HashSet<(string Group, int From, int To)> _runs = [];
         public HashSet<int> Switches { get; } = [];
         public HashSet<int> Variables { get; } = [];
         public HashSet<int> Strings { get; } = [];
@@ -282,6 +294,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         {
             foreach (var (group, why) in other._all) _all.TryAdd(group, why);
             _ranges.AddRange(other._ranges);
+            _runs.UnionWith(other._runs);
             Switches.UnionWith(other.Switches);
             Variables.UnionWith(other.Variables);
             Strings.UnionWith(other.Strings);
@@ -307,9 +320,18 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
 
         private void Take(GameIndex uses)
         {
-            foreach (var (into, section) in new[] { (Switches, DbSections.Switches), (Variables, DbSections.Variables), (Strings, DbSections.StringVariables) })
-                into.UnionWith([.. uses.Table(section).Keys, .. uses.Ranges(section).SelectMany(range => (int[])[range.First, range.Last])]);
+            foreach (var section in new[] { DbSections.Switches, DbSections.Variables, DbSections.StringVariables })
+            {
+                var ranges = uses.Ranges(section);
+                Single(section.Key).UnionWith([.. uses.Table(section).Keys, .. ranges.SelectMany(range => (int[])[range.First, range.Last])]);
+                _runs.UnionWith(ranges.Select(range => (section.Key, Math.Min(range.First, range.Last), Math.Max(range.First, range.Last))));
+            }
         }
+
+        private HashSet<int> Single(string group) => group switch { "switches" => Switches, "variables" => Variables, "strings" => Strings, _ => [] };
+
+        public bool Uses(string group, int id, int from = 0, int to = int.MaxValue) =>
+            Single(group).Contains(id) || _runs.Any(run => run.Group == group && run.From <= id && id <= run.To && !NumberRange.Crosses(run.From, run.To, from, to));
 
         public void Scan(Map map)
         {
@@ -340,6 +362,8 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
                         if (param.Kind == ParamKind.Variable && Array.Exists(def.Params, other => other.Kind == ParamKind.Actor && Alternative(other, param)))
                             _all.TryAdd("actors", "picks actors by a number held in a variable");
                     }
+                foreach (var (type, _) in c.Code == Cmd.Script ? CommandWrites.ScriptResults(c) : [])
+                    if (type is 1 or 3 or 5) Reaches(Result(type));
                 foreach (var kind in CommandExpressions.Of(c).SelectMany(uses => uses.ByNumber))
                     if (Group(kind) is { } group) _all.TryAdd(group, $"reaches {Plural(group)} through a number worked out in an expression");
                 foreach (Match nested in TextCodes.Nested().Matches(TextCodes.Expanded(c, encoding) ?? ""))

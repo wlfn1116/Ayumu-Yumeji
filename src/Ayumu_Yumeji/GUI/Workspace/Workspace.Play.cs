@@ -62,10 +62,9 @@ internal sealed partial class Workspace
         if (game.Database.Is2003)
         {
             var system = game.Database.Single(DbSections.System);
-            var def = LcfSchema.Struct("System");
-            if (LcfValue.Int(system, def.Field("battletest_terrain")!, true) > 0)
-                foreach (string key in (string[])["battletest_formation", "battletest_condition", "battletest_terrain"])
-                    arguments.Add(LcfValue.Int(system, def.Field(key)!, true).ToString());
+            int Chosen(string key) => LcfValue.Int(system, LcfSchema.Struct("System").Field(key)!, true);
+            int depth = Chosen("battletest_formation"), terrain = depth == 0 ? Math.Max(1, Chosen("battletest_terrain")) : 0;
+            foreach (int value in (int[])[depth, Chosen("battletest_condition"), terrain]) arguments.Add(value.ToString());
         }
         if (easy) arguments.Add(Settings.PlayFullscreen ? "--fullscreen" : "--window");
         if (easy && Translation is { } language) arguments.AddRange(["--language", language.Code]);

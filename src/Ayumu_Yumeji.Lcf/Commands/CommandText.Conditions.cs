@@ -39,7 +39,7 @@ public sealed partial class CommandText
             case 12: return Named(SystemChecks, A(1));
             case 13: return $"Switch ID {Variable(A(1))} is {(A(2) == 0 ? "ON" : "OFF")}";
             case 14: return $"Variable ID {Variable(A(1))} {Named(Compares, A(4))} {Valued(A(2), A(3))}";
-            case 15: return $"{StringSide((A(1) & 15) + 1, A(2), "")} {Named(StringChecks, A(4) & 3)} {StringSide(A(1) >> 4 & 15, A(3), s)}";
+            case 15: return $"{StringSide((A(1) & 15) + 1, A(2), "")} {Named(StringChecks, A(4) & 15)} {StringSide(A(1) >> 4 & 15, A(3), s)}{((A(4) >> 8 & 1) != 0 ? ", Ignore case" : "")}";
             case 16: return Expression(c.Args, 6, c.Args.Length - 6);
             default: return string.Join(", ", c.Args.Take(5));
         }

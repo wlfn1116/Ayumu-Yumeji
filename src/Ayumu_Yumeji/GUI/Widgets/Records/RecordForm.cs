@@ -44,7 +44,7 @@ internal sealed partial class RecordForm(Workspace work)
 
     public RecordText Said => new((table, id) => work.Records(table).Name(id), Db.Encoding, Is2003);
 
-    public void Bind(Game game)
+    public void Bind(Game? game)
     {
         if (ReferenceEquals(_game, game)) return;
         _game = game;

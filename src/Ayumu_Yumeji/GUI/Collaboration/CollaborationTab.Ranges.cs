@@ -9,15 +9,12 @@ internal sealed partial class CollaborationTab
 {
     private List<NumberRange> _ranges = [];
     private string _mine = "";
-    private Game? _rangesFor;
+    private bool _renamesMine;
+
+    private void ReadRanges() => (_ranges, _mine, _outside) = ([.. work.Data.Ranges], work.Data.Collaborator, default);
 
     private void DrawRanges(Game game, float width)
     {
-        if (!ReferenceEquals(_rangesFor, game))
-        {
-            _rangesFor = game;
-            (_ranges, _mine, _outside) = ([.. work.Data.Ranges], work.Data.Collaborator, default);
-        }
         BeginCard("##number_ranges", width, "Number ranges");
         ImGui.BeginDisabled(work.Data.SharedLocked);
         string? mine = null;
@@ -57,20 +54,22 @@ internal sealed partial class CollaborationTab
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             string name = range.Name;
+            bool yours = _mine.Length > 0 && name == _mine;
             ImGui.SetNextItemWidth(-1f);
-            if (InputHint("##name", "Name", ref name))
+            bool renamed = InputHint("##name", "Name", ref name);
+            if (ImGui.IsItemActivated()) _renamesMine = yours;
+            if (renamed)
             {
-                if (_mine.Length > 0 && range.Name == _mine) mine = name;
+                if (_renamesMine) mine = name;
                 (range, changed) = (range with { Name = name }, true);
             }
             bool remove = DeleteOnItem();
-            if (NumbersBox("##switches", range.SwitchFrom, range.SwitchTo) is [int switchFrom, int switchTo])
+            if (NumbersBox("##switches", DbSections.Switches, range.SwitchFrom, range.SwitchTo) is [int switchFrom, int switchTo])
                 (range, changed) = (range with { SwitchFrom = switchFrom, SwitchTo = switchTo }, true);
-            if (NumbersBox("##variables", range.VariableFrom, range.VariableTo) is [int variableFrom, int variableTo])
+            if (NumbersBox("##variables", DbSections.Variables, range.VariableFrom, range.VariableTo) is [int variableFrom, int variableTo])
                 (range, changed) = (range with { VariableFrom = variableFrom, VariableTo = variableTo }, true);
             _ranges[i] = range;
             ImGui.TableNextColumn();
-            bool yours = _mine.Length > 0 && range.Name == _mine;
             ImGui.BeginDisabled(range.Name.Length == 0);
             if (ImGui.RadioButton("##yours", yours)) mine = yours ? "" : range.Name;
             ImGui.EndDisabled();
@@ -88,17 +87,17 @@ internal sealed partial class CollaborationTab
         return changed;
     }
 
-    private static int[]? NumbersBox(string id, int from, int to)
+    private static int[]? NumbersBox(string id, DbSection section, int from, int to)
     {
         ImGui.TableNextColumn();
         int[] numbers = [from, to];
         ImGui.SetNextItemWidth(-1f);
-        return ImGui.InputInt2(id, ref numbers[0]) ? numbers : null;
+        return ImGui.InputInt2(id, ref numbers[0]) ? Array.ConvertAll(numbers, number => Math.Clamp(number, 0, DbSections.Most(section))) : null;
     }
 
     private static void DrawClash(NumberRange x, NumberRange y, string what, (int From, int To) here, (int From, int To) there)
     {
-        if (here.From <= there.To && there.From <= here.To && here.To > 0 && there.To > 0)
+        if (x.Name.Length > 0 && y.Name.Length > 0 && here.From <= there.To && there.From <= here.To && here.To > 0 && there.To > 0)
             ColoredText(Yellow, $"{x.Name} and {y.Name} both use {what} {Math.Max(here.From, there.From)} to {Math.Min(here.To, there.To)}.");
     }
 
@@ -109,7 +108,7 @@ internal sealed partial class CollaborationTab
             if (mine != null) work.Data.Collaborator = _mine = mine;
             if (changed) work.Data.SetRanges([.. _ranges]);
             _outside = default;
-            if (mine != null) _describedFor = null;
+            if (mine != null) _stamp = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -141,7 +140,7 @@ internal sealed partial class CollaborationTab
         {
             if (shared) data.Share();
             else data.Unshare(work.Settings.KeepDeleted);
-            _rangesFor = null;
+            ReadRanges();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

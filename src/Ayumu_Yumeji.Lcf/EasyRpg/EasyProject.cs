@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -90,8 +91,18 @@ public static class EasyProject
                 OnDisk.CopyWritable(file, to);
                 files++;
             }
+            StateEncoding(OnDisk.Place(target, "RPG_RT.ini"), game.Encoding);
         });
         return new Result(maps.Length, files, pictures, failed);
+    }
+
+    private static void StateEncoding(string path, Encoding encoding)
+    {
+        var ini = IniText.Of(File.Exists(path) ? File.ReadAllBytes(path) : []);
+        string page = encoding.CodePage.ToString(CultureInfo.InvariantCulture);
+        if (ini.Get("EasyRPG", "Encoding", Encoding.ASCII) == page) return;
+        ini.Set("EasyRPG", "Encoding", Encoding.ASCII.GetBytes(page));
+        File.WriteAllBytes(path, ini.ToBytes());
     }
 
     private static string MapFile(int id) => $"Map{id:0000}.emu";

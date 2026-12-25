@@ -100,8 +100,8 @@ internal static class ConfigToml
     internal static double? AsDouble(object? v) => v switch
     {
         long l => l,
-        double d => d,
-        string s when double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double r) => r,
+        double d when double.IsFinite(d) => d,
+        string s when double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double r) && double.IsFinite(r) => r,
         _ => null
     };
 

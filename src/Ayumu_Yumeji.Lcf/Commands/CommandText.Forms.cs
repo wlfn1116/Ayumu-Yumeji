@@ -1,3 +1,4 @@
+using System.Globalization;
 using static Ayumu_Yumeji.Lcf.Words;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -18,9 +19,10 @@ public sealed partial class CommandText
             if (k == def.TextAfter && def.TextUsed(c.Args) && text.Length > 0) parts.Add($"\"{text}\"");
             if (k == def.Params.Length) break;
             var param = def.Params[k];
+            if (!param.AppliesTo(c.Args, db.Is2003)) continue;
             if ((!param.SameRow || param.Label.Length > 0) && (param.Kind == ParamKind.Flag ? param.Group : param.Name) is { Length: > 0 } heading) row = heading;
             bool selects = param.Kind == ParamKind.Choice && !param.SameRow && k + 1 < def.Params.Length && def.Params[k + 1].SameRow;
-            if (!param.AppliesTo(c.Args, db.Is2003) || param.Plain || param.IsMode || selects || param.Kind is ParamKind.TintSample or ParamKind.FlashSample) continue;
+            if (param.Plain || param.IsMode || selects || param.Kind is ParamKind.TintSample or ParamKind.FlashSample) continue;
             int value = param.Read(c.Args);
             if (param.Kind == ParamKind.Flag)
             {
@@ -34,6 +36,7 @@ public sealed partial class CommandText
                 ParamKind.Events => string.Join(" ", Enumerable.Range(param.At(c.Args), param.Length(c.Args)).Select(at => EventName(c.Arg(at)))),
                 ParamKind.Part => cut[pieces.IndexOf(param)].Length > 0 ? $"\"{cut[pieces.IndexOf(param)]}\"" : "",
                 ParamKind.Segment => Segment(param, c.Args, text),
+                ParamKind.Square => Square(value, c.Arg(param.At(c.Args) + 1)),
                 _ => Shown(param, value),
             };
             if (shown.Length > 0) parts.Add(row.Length > 0 ? $"{row}: {shown}" : shown);
@@ -65,16 +68,17 @@ public sealed partial class CommandText
 
     private string Shown(ParamDef param, int value) => param.Kind switch
     {
-        ParamKind.Choice or ParamKind.Options => Named(param.Choices, value - param.First),
+        ParamKind.Choice or ParamKind.Options => param.Choices.ElementAtOrDefault(value - param.First) ?? value.ToString(),
         _ when param.Zero.Length > 0 && value == param.ZeroIs && param.Kind != ParamKind.Actor => Words.None,
         ParamKind.CommonEvent => Record(DbSections.CommonEvents, value),
         ParamKind.Tileset => Record(DbSections.Tilesets, value),
+        ParamKind.Animation => Record(DbSections.Animations, value),
         ParamKind.Variable => (param.Writes ? "" : param.Points || param.Through ? "Variable ID " : "Variable ") + Variable(value),
         ParamKind.Switch => (param.Writes ? "" : "Switch ") + Switch(value),
         ParamKind.StringVariable => "String " + Record(DbSections.StringVariables, value),
         ParamKind.Target or ParamKind.Event => EventName(value),
         ParamKind.Actor => Actor(value),
-        _ => $"{value} {param.After}".TrimEnd(),
+        _ => $"{(value / (double)param.Scale).ToString("0.###", CultureInfo.InvariantCulture)} {param.After}".TrimEnd(),
     };
 
     private string LoopText(EventCommand c)

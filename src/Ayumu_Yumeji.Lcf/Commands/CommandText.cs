@@ -98,7 +98,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
                 if (bits == -1 && !whole.Add(index) || index >= said.Args.Length || !param.Used(other.Args)) continue;
                 if (param.Kind == ParamKind.Flag ? here != 0 == (there != 0) : here == there) continue;
                 int[] args = [.. said.Args];
-                args[index] = args[index] & ~bits | there;
+                args[index] = args[index] & ~bits | ((args[index] & bits) == there ? here : there);
                 if (Describe(new EventCommand(said.Code, said.Indent, said.RawText, args), text) == line)
                     parts.Add(param.Kind == ParamKind.Flag ? $"{label}: {value}" : $"{label} {value.Replace(" %", "%")}");
             }
@@ -164,13 +164,16 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
         shown[head] = string.Join("/", cases.Select(k => shown[k] ?? commands[k].Text(encoding)));
     }
 
+    private static bool WordsManiac(int code) =>
+        code is Cmd.Variable or Cmd.Branch or Cmd.Loop or Cmd.EraseEvent or Cmd.CallEvent or Cmd.ShowPicture or Cmd.MovePicture or Cmd.ErasePicture;
+
     private string Describe(EventCommand c, string s)
     {
         int[] p = c.Args;
         int A(int i) => c.Arg(i);
         string name = CommandEdit.Name(c.Code);
         string Line(string detail) => $"{name}: {detail}";
-        if (!CommandEdit.Extended(c.Code) && CommandForms.Of(c.Code, p, true) is { } form && form.HoldsManiac(p))
+        if (!CommandEdit.Extended(c.Code) && !WordsManiac(c.Code) && CommandForms.Of(c.Code, p, true) is { } form && form.HoldsManiac(p))
             return FormLine(c, s, name);
         switch (c.Code)
         {
@@ -273,10 +276,11 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
             case Cmd.ShowPicture:
                 return Line($"{Valued(A(17) & 15, A(0))}, {((A(17) >> 8 & 15) == 0 ? File(s) : StringSide(A(17) >> 8 & 15, A(30), s))}, " +
                             $"{Coordinates(A(1) & 255, A(2), A(3))}, Zoom {Percent(A(20) & 15, A(5))}, " +
-                            $"Transparency {Percent(A(21), A(6))}{PictureExtras(c)}{ManiacPictureExtras(c, 14)}");
+                            $"Transparency {Percent(A(21), A(6))}{PictureExtras(c)}{ManiacPictureExtras(c, 14, (A(20) >> 4 & 1) != 0 ? A(20) >> 5 & 7 : -1, 31)}");
             case Cmd.MovePicture:
                 return Line($"{Valued(A(17) & 15, A(0))}, {Coordinates(A(1) & 255, A(2), A(3))}, Zoom {Percent(A(20) & 15, A(5))}, " +
-                            $"Transparency {Percent(A(21), A(6))}, {Seconds(A(14))}{Wait(A(15) & 1)}{ManiacPictureExtras(c, 16)}");
+                            $"Transparency {Percent(A(21), A(6))}, {((A(17) >> 8 & 15) is > 0 and var mode ? Valued(mode, A(14)) : Seconds(A(14)))}{Wait(A(15) & 1)}" +
+                            ManiacPictureExtras(c, 16, (A(20) >> 4 & 15) - 1, 18));
             case Cmd.ErasePicture:
                 return Line(A(1) switch
                 {
@@ -319,7 +323,8 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
                 {
                     0 => Record(DbSections.CommonEvents, A(1)),
                     1 => $"{EventName(A(1))}, Page {A(2)}",
-                    _ => $"Variable {Variable(A(1))}, Page {Variable(A(2))}",
+                    2 => $"Variable {Variable(A(1))}, Page {Variable(A(2))}",
+                    _ => "Common event " + Valued(A(0) - 2, A(1)),
                 });
 
             case Cmd.ChangeEnemyHp:
@@ -381,9 +386,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
             20 => $"{Part(10, 0, 6)} {Named(Compares, A(5))} {Part(10, 1, 7)} ? {Part(10, 2, 8)} : {Part(10, 3, 9)}",
             21 => Expression(c.Args, 6, A(5)),
             22 => $"lerp({Part(5, 0, 6)}, {Part(5, 1, 7)}, {Part(5, 2, 8)}, {Part(5, 3, 9)})",
-            23 => $"sum({Part(5, 0, 6)}, {Part(5, 1, 7)})",
-            24 => $"amin({Part(5, 0, 6)}, {Part(5, 1, 7)})",
-            25 => $"amax({Part(5, 0, 6)}, {Part(5, 1, 7)})",
+            >= 23 and <= 25 => $"{Named(["sum", "amin", "amax"], A(4) - 23)}({((A(5) & 15) == 0 ? Variable(A(6)) : Part(5, 0, 6))}, {Part(5, 1, 7)})",
             _ => $"{A(4)}, {A(5)}, {A(6)}",
         };
     }

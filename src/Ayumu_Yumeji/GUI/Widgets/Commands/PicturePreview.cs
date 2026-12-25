@@ -127,7 +127,7 @@ internal sealed class PicturePreview
 
     private void Drag(ShownPicture shown, List<int> args, in Stage stage)
     {
-        bool known = stage.Pixels.X > 0f;
+        bool known = stage.Pixels is { X: > 0f, Y: > 0f };
         Vector2 mouse = ImGui.GetIO().MousePos, at = stage.Straight(mouse - stage.Middle), origin = shown.OriginFollowsZoom ? new(shown.Origin.X, shown.Origin.Y) : stage.Pivot / stage.Pixels;
         var grip = known && shown.Zoom != null ? FrameGrip.Under(at, stage.Min, stage.Max, origin) : default;
         Vector2 reach = known ? default : new(Em(0.6f));

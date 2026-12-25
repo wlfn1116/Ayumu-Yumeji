@@ -54,7 +54,7 @@ internal sealed class Watcher
                 if (ev != MapEvent.Player) Owner = ev;
                 if (c.Arg(6) is Operand.ScreenX or Operand.ScreenY) Notices = ChaseNotices.OnScreen;
             }
-            else if (EffectParts.Switches(c, Chases, on: true) && list[i + 1].Code == Cmd.PlaySound) Noticing = Sound.Of(list[i + 1], encoding);
+            else if (EffectParts.Switches(c, Chases, on: true) && i + 1 < end && list[i + 1] is { Code: Cmd.PlaySound } heard) Noticing = Sound.Of(heard, encoding);
             else if (Test.Of(c) is { } test)
                 if (test.Turned > 0) (Facing, Owner) = (true, test.Turned);
                 else if (Loses(i) && test.Variable != 0 && test.Variable == Distance)

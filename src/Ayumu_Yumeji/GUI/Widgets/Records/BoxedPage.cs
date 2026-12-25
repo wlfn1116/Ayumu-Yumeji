@@ -30,6 +30,8 @@ internal abstract class BoxedPage(Workspace workspace)
     protected string _page = "";
     private int _boxLine = -1;
 
+    public virtual void ForgetGame() => _form.Bind(null);
+
     protected void BeginPage(float least, params ReadOnlySpan<float> panels)
     {
         var style = ImGui.GetStyle();

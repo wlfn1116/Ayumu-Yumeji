@@ -17,6 +17,8 @@ public sealed partial class GameWeather
 
     private static bool Sets(EventCommand c, int variable) => c.SetsVariableToNumber && c.Arg(1) == variable;
 
+    private bool TakesArea(EventCommand c) => c.CopiedVariable == Area && c.Arg(1) == _now;
+
     private bool Notes(EventCommand c) => Sets(c, Area) || Made > 0 && Sets(c, Made);
 
     internal bool Notes(EventCommand[] step) => Array.TrueForAll(step, Notes);
@@ -44,7 +46,7 @@ public sealed partial class GameWeather
             var list = _db.Commands(id);
             if (!Array.Exists(list, c => c.Code == Cmd.Weather || weather.SaysEnd(c))) continue;
             var made = weather.Beside(list, effects.Find(effect => effect.CommonEvent == id), Ends(system, effects, list));
-            if (!Same(list, made)) _db.SetCommands(id, made);
+            if (!CommandEdit.Same(list, made)) _db.SetCommands(id, made);
         }
         var ending = weather.EndingPages(system, effects, records.Uses);
         foreach (var (map, at, number) in records.Weathers.Where(use => use.At.Map > 0 && weather.Lacks(use, ending.Contains(PageOf(use.At)))).Select(use => PageOf(use.At)).Distinct().ToList())
@@ -60,14 +62,12 @@ public sealed partial class GameWeather
     private static bool Ends(EffectSystem system, List<WeatherEffect> effects, EventCommand[] list) =>
         system.Does(list, c => effects.Exists(effect => EffectParts.Switches(c, effect.Equipped, on: false)));
 
-    private static bool Same(EventCommand[] list, EventCommand[] made) => list.Length == made.Length && list.Zip(made).All(pair => pair.First.Same(pair.Second));
-
     private static (int Map, int Event, int Page) PageOf(CommandPlace at) => (at.Map, at.Event, at.Page);
 
-    private HashSet<(int, int, int)> EndingPages(EffectSystem system, List<WeatherEffect> effects, Func<Func<GameIndex, Dictionary<int, List<Use>>>, int, IEnumerable<Use>> uses) =>
+    private HashSet<(int, int, int)> EndingPages(EffectSystem system, List<WeatherEffect> effects, Func<DbSection, int, IEnumerable<Use>> uses) =>
     [
-        .. effects.SelectMany(effect => uses(index => index.Switches, effect.Equipped)).Where(use => use is { Kind: UseKind.Write, Op: 1 }).Select(use => PageOf(use.At)),
-        .. system.Enders.Append(SharedEvent.Unequip.In(_db)).SelectMany(id => uses(index => index.CommonEventCalls, id)).Select(use => PageOf(use.At)),
+        .. effects.SelectMany(effect => uses(DbSections.Switches, effect.Equipped)).Where(use => use is { Kind: UseKind.Write, Op: 1 }).Select(use => PageOf(use.At)),
+        .. system.Enders.Append(SharedEvent.Unequip.In(_db)).SelectMany(id => uses(DbSections.CommonEvents, id)).Select(use => PageOf(use.At)),
     ];
 
     private bool Lacks(WeatherUse use, bool ends) =>
@@ -77,7 +77,7 @@ public sealed partial class GameWeather
     {
         if (system.Weather is not { Area: > 0 } weather) return [];
         var (db, effects) = (system.Database, EffectsIn(system));
-        var ending = weather.EndingPages(system, effects, (kind, id) => kind(index).GetValueOrDefault(id) ?? []);
+        var ending = weather.EndingPages(system, effects, index.Uses);
         bool Ending(CommandPlace at) => at.InCommonEvent ? Ends(system, effects, db.Commands(at.Event)) : ending.Contains(PageOf(at));
         bool Own(CommandPlace at) => at.InCommonEvent && (at.Event == weather._event || effects.Exists(effect => effect.CommonEvent == at.Event));
         string what = $"Events that react to the weather don't notice it, because the variable \"{db.VariableName(weather.Area)}\" isn't set after it. To fix it, open the command and click OK.";
@@ -86,11 +86,14 @@ public sealed partial class GameWeather
 
     public static (EventCommand[] List, int Line, int Last) Kept(EffectSystem system, EventCommand[] list, int line)
     {
-        if (system.Weather is not { Area: > 0 } weather) return (list, line, line);
+        if (system.Weather is not { Area: > 0 } weather || Array.Exists(list, weather.TakesArea)) return (list, line, line);
         var effects = EffectsIn(system);
-        var own = EffectParts.Of(list) is { } parts ? effects.Find(effect => effect.Equipped == parts.Equipped.OnSwitch) : default;
-        if (own.CommonEvent > 0) own = own with { Does = own.Does with { Weather = Weather.Of(list[line]) } };
-        var (command, made) = (list[line], weather.Beside(list, own, Ends(system, effects, list)));
+        var parts = EffectParts.Of(list);
+        var own = parts != null ? effects.Find(effect => effect.Equipped == parts.Equipped.OnSwitch) : default;
+        bool ends = Ends(system, effects, list);
+        var (command, made) = (list[line], weather.Beside(list, own, ends));
+        if (own.CommonEvent > 0 && parts!.Equipping.Holds(line) && !CommandEdit.Same(made, list))
+            made = weather.Beside(list, own with { Does = own.Does with { Weather = Weather.Of(command) } }, ends);
         int at = Array.IndexOf(made, command), last = at;
         while (last + 1 < made.Length && weather.Notes(made[last + 1])) last++;
         return (made, at, last);
@@ -112,16 +115,15 @@ public sealed partial class GameWeather
         {
             while (at < list.Length && Notes(list[at])) at++;
         }
-        static bool Holds(CommandPart? part, int line) => part is { } inside && line >= inside.From && line < inside.To;
         while (at < list.Length)
         {
             if (parts?.Unequipping is { } off && at == off.From) Set(Made, Made100(effect.Does.Unequipped, effect.Does.Weather.Code), off.Depth);
             var c = list[at++];
             made.Add(c);
-            if (c.Code != Cmd.Weather || Holds(parts?.Unequipping, at - 1)) continue;
+            if (c.Code != Cmd.Weather || parts?.Unequipping?.Holds(at - 1) == true) continue;
             Skip();
             int code = Weather.Of(c).Code;
-            if (Holds(parts?.Equipping, at - 1)) Set(Made, Made100(effect.Does.Switched, code), c.Indent);
+            if (parts?.Equipping.Holds(at - 1) == true) Set(Made, Made100(effect.Does.Switched, code), c.Indent);
             else
             {
                 Set(Area, code, c.Indent);
@@ -187,6 +189,6 @@ public sealed partial class GameWeather
             if (!(Test.Of(_list[step.From])?.OnSwitch > 0 && CommandPart.Of(_list, step.From) is (var then, null) && then.In(_list) is [var only] && Sets(only, _now))) to.Add([.. step.In(_list).ToArray().Select(c => c.Moved(-1))]);
         foreach (var effect in effects) to.If(Test.On(effect.Equipped), () => to.Set(_now, 1));
         EventCommand[] made = [.. _list[..from], .. to.Lines.Select(c => c.Moved(1)), .. _list[end..]];
-        if (!Same(_list, made)) _db.SetCommands(_event, made);
+        if (!CommandEdit.Same(_list, made)) _db.SetCommands(_event, made);
     }
 }

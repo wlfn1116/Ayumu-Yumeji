@@ -2,16 +2,17 @@ namespace Ayumu_Yumeji.Lcf;
 
 internal static class UsedNumbers
 {
-    public static HashSet<int> Of(GameIndex index, DatabaseLists db, bool switches)
+    public static HashSet<int> Of(GameIndex index, DatabaseLists db, bool switches, int from = 0, int to = int.MaxValue)
     {
         var taken = new HashSet<int>(switches ? index.Switches.Keys : index.Variables.Keys);
         if (switches) taken.UnionWith(RecordUses.Switches(db).Select(use => use.Switch));
-        foreach (var range in switches ? index.SwitchRanges : index.VariableRanges) AddRange(taken, range.First, range.Last);
-        Pointed(index, taken, Math.Max(switches ? db.SwitchCount : db.VariableCount, taken.Count > 0 ? taken.Max() : 0));
+        foreach (var range in switches ? index.SwitchRanges : index.VariableRanges)
+            if (!NumberRange.Crosses(range.First, range.Last, from, to)) AddRange(taken, range.First, range.Last);
+        Pointed(index, taken, Math.Max(switches ? db.SwitchCount : db.VariableCount, taken.Count > 0 ? taken.Max() : 0), from, to);
         return taken;
     }
 
-    private static void Pointed(GameIndex index, HashSet<int> taken, int reach)
+    private static void Pointed(GameIndex index, HashSet<int> taken, int reach, int from, int to)
     {
         var pointers = new HashSet<int>();
         foreach (var (variable, uses) in index.Variables)
@@ -27,7 +28,7 @@ internal static class UsedNumbers
             else points = pointers.Any(p => first <= p && p <= last);
             if (!points) continue;
             int low = Math.Min(a.X, a.Operand == 3 ? a.Y : a.X), high = Math.Max(a.X, a.Operand == 3 ? a.Y : a.X);
-            if (low <= reach) AddRange(taken, low, Math.Min(high, reach));
+            if (low <= reach && !NumberRange.Crosses(low, high, from, to)) AddRange(taken, low, Math.Min(high, reach));
         }
     }
 

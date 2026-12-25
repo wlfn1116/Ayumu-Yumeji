@@ -16,10 +16,19 @@ internal sealed class SearchTab(Workspace work) : ITab
     private List<(TextEntry Entry, string Text)>? _orderOf;
     private readonly List<int> _order = [];
     private int _found;
-    private volatile bool _searching;
-    private int _generation;
+    private readonly Background<Found> _searching = new();
     private bool _focus = true;
     private int _drawn = -2;
+
+    private sealed record Found(List<(TextEntry Entry, string Text)> Results, int Count);
+
+    public void ForgetGame() => Forget();
+
+    private void Forget()
+    {
+        _searching.Cancel();
+        (_results, _found) = ([], 0);
+    }
 
     public void Draw()
     {
@@ -41,15 +50,20 @@ internal sealed class SearchTab(Workspace work) : ITab
             return;
         }
         var wanted = (_query.Trim(), _messages, _comments, _names, _events, work.Settings.SearchResults, work.GameVersion, work.TranslationVersion);
-        if (wanted != _searched && !_searching)
+        if (wanted != _searched)
         {
             _searched = wanted;
             Start(game, index, wanted.Item1);
         }
+        if (_searching.TryTake(out var found, out var error))
+        {
+            (_results, _found) = found != null ? (found.Results, found.Count) : ([], 0);
+            if (error != null) work.Log.LogError("Could not search the maps: " + error.Message);
+        }
 
         string query = _searched.Query;
         ColoredText(Gray, query.Length == 0 ? $"{index.CommandTexts} commands carry text."
-            : _searching ? "Searching..."
+            : _searching.Running ? "Searching..."
             : _found > _results.Count ? $"{_found} found; {_found - _results.Count} left out. Double-click or press Enter to open one."
             : $"{_found} found. Double-click or press Enter to open one.");
         if (ImGui.BeginTable("##search_results", 3, Grid | ImGuiTableFlags.ScrollY)) DrawResults(_results);
@@ -136,59 +150,47 @@ internal sealed class SearchTab(Workspace work) : ITab
 
     private void Start(Game game, GameIndex index, string query)
     {
-        int generation = ++_generation;
         if (query.Length == 0)
         {
-            _results = [];
-            _found = 0;
+            Forget();
             return;
         }
-        _searching = true;
         bool messages = _messages, comments = _comments, names = _names, events = _events;
         int most = work.Settings.SearchResults;
         var text = work.Translation != null ? work.Text : null;
         var snapshot = text != null ? GameSnapshot.Take(game) : null;
-        _ = Task.Run(() =>
+        _searching.Start((cancel, _) =>
         {
             var results = new List<(TextEntry, string)>();
             int found = 0;
-            try
+            var search = new TextSearch(query, game.Encoding);
+            bool Wanted(int code, ReadOnlySpan<byte> line) => search.In(line) && code switch
             {
-                var search = new TextSearch(query, game.Encoding);
-                bool Wanted(int code, ReadOnlySpan<byte> line) => search.In(line) && code switch
-                {
-                    GameIndex.EventName => events,
-                    Cmd.ShowMessage or Cmd.MessageLine or Cmd.ShowChoice or Cmd.ChoiceCase => messages,
-                    Cmd.Comment or Cmd.CommentLine => comments,
-                    _ => names,
-                };
-                foreach (var (entry, part) in index.FindTexts(Wanted))
-                {
-                    found++;
-                    if (results.Count < most) results.Add((entry, game.Encoding.GetString(part.Of(entry))));
-                }
-                if (text != null && snapshot != null) Translate(results, snapshot, text, generation);
-            }
-            finally
+                GameIndex.EventName => events,
+                Cmd.ShowMessage or Cmd.MessageLine or Cmd.ShowChoice or Cmd.ChoiceCase => messages,
+                Cmd.Comment or Cmd.CommentLine => comments,
+                _ => names,
+            };
+            foreach (var (entry, part) in index.FindTexts(Wanted))
             {
-                if (generation == _generation)
-                {
-                    _results = results;
-                    _found = found;
-                }
-                _searching = false;
+                cancel.ThrowIfCancellationRequested();
+                found++;
+                if (results.Count < most) results.Add((entry, game.Encoding.GetString(part.Of(entry))));
             }
+            if (text != null && snapshot != null) Translate(results, snapshot, text, cancel);
+            return new Found(results, found);
         });
     }
 
-    private void Translate(List<(TextEntry Entry, string Text)> results, GameSnapshot game, CommandText text, int generation)
+    private static void Translate(List<(TextEntry Entry, string Text)> results, GameSnapshot game, CommandText text, CancellationToken cancel)
     {
         Map? map = null;
         (int Map, int Event, int Page) of = (-1, 0, 0);
         EventCommand[]? commands = null;
         string?[] shown = [];
-        for (int i = 0; i < results.Count && generation == Volatile.Read(ref _generation); i++)
+        for (int i = 0; i < results.Count; i++)
         {
+            cancel.ThrowIfCancellationRequested();
             var (entry, original) = results[i];
             var at = entry.At;
             if (!CommandText.Translatable(entry.Code)) continue;

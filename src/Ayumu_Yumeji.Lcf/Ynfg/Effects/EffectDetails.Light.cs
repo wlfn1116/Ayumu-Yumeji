@@ -2,7 +2,9 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed record EffectLight(string Picture, int Number, int Transparency)
 {
-    internal static bool Erases(EventCommand c, int picture) => c.Code == Cmd.ErasePicture && c.Arg(0) == picture;
+    internal static bool ErasesOne(EventCommand c) => c.Code == Cmd.ErasePicture && c.Arg(1) == 0;
+
+    internal static bool Erases(EventCommand c, int picture) => ErasesOne(c) && c.Arg(0) == picture;
 }
 
 public sealed partial class EffectDetails

@@ -106,28 +106,20 @@ public static partial class EasyXml
         foreach (var s in Structs.Values)
             foreach (var f in s.Fields)
                 if (f.Kind == 'A') Structs[f.Of].HasId = true;
-        Structs["MapInfo"].HasId = true;
     }
 
     private sealed class SV(XStruct def)
     {
         public XStruct Def { get; } = def;
         public int Id;
-        public readonly object?[] V = new object?[def.Fields.Length];
+        public object?[] V { get; init; } = new object?[def.Fields.Length];
+        public ChunkList Unlisted = [];
         public object? this[string name] => V[Def.ByName[name]];
     }
 
     private sealed record XCommand(int Code, int Indent, string Text, int[] Args);
 
-    private sealed class TreeV
-    {
-        public List<SV> Maps = [];
-        public int[] Order = [];
-        public int Active;
-        public SV Start = null!;
-    }
-
-    private const int SystemField = 0x16, EngineField = 0x0A;
+    private const int SystemField = 0x16, EngineField = 0x0A, UnlistedField = int.MaxValue;
 
     public static bool IsDatabase2003(byte[] lcf)
     {
@@ -220,19 +212,20 @@ public static partial class EasyXml
     {
         foreach (var f in a.Def.Fields)
             if (!Same(f, a.V[f.Index], b.V[f.Index])) return false;
-        return true;
+        return a.Unlisted.Same(b.Unlisted);
     }
 
     private static string HeaderOf(LcfPart part) => part switch { LcfPart.Database => "LcfDataBase", LcfPart.Tree => "LcfMapTree", _ => "LcfMapUnit" };
 
+    private static XStruct StructOf(LcfPart part) => Structs[part switch { LcfPart.Database => "Database", LcfPart.Tree => "TreeMap", _ => "Map" }];
+
     public static string ToXml(LcfPart part, byte[] lcf, Encoding encoding, bool is2003)
     {
-        if (part == LcfPart.Tree) return WriteXml(ReadTree(lcf, is2003, encoding), is2003);
         int pos = 0;
         string header = LcfIO.ReadHeader(lcf, ref pos);
         if (header != HeaderOf(part)) throw new InvalidDataException($"The file does not start with {HeaderOf(part)}.");
         bool k3 = part == LcfPart.Database ? IsDatabase2003(lcf) : is2003;
-        var root = ReadStruct(Structs[part == LcfPart.Database ? "Database" : "Map"], lcf, ref pos, k3, encoding);
+        var root = part == LcfPart.Tree ? ReadTree(lcf, pos, k3, encoding) : ReadStruct(StructOf(part), lcf, ref pos, k3, encoding);
         if (part == LcfPart.Database) SetupActors(root, k3);
         return WriteXml(part, root, k3);
     }
@@ -244,20 +237,15 @@ public static partial class EasyXml
 
     public static byte[] ToLcf(LcfPart part, string xml, Encoding encoding, bool is2003)
     {
-        var root = ParseXml(xml);
-        if (part == LcfPart.Tree)
-        {
-            var tree = ReadTreeXml(root, is2003);
-            return WriteTree(tree, is2003, encoding);
-        }
-        var def = Structs[part == LcfPart.Database ? "Database" : "Map"];
-        var node = Child(root, def.Name) ?? throw new InvalidDataException($"The XML has no {def.Name} element.");
+        var def = StructOf(part);
+        var node = Child(ParseXml(xml), def.Name) ?? throw new InvalidDataException($"The XML has no {def.Name} element.");
         bool k3 = part == LcfPart.Database ? DatabaseIs2003(node) : is2003;
         var v = ReadNode(def, node, k3);
         if (part == LcfPart.Database) SetupActors(v, k3);
         using var ms = new MemoryStream();
         LcfIO.WriteHeader(ms, HeaderOf(part));
-        WriteStruct(def, v, ms, k3, encoding, terminate: part == LcfPart.Map);
+        if (part == LcfPart.Tree) WriteTree(v, ms, k3, encoding);
+        else WriteStruct(def, v, ms, k3, encoding, terminate: part == LcfPart.Map);
         return ms.ToArray();
     }
 

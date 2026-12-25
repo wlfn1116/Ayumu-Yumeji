@@ -2,33 +2,59 @@ using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
 
+public sealed record CopyChange(int Map, string Part, string What, bool Inside = false);
+
 public static class GameCompare
 {
-    public static List<(int Map, string What)> Changes(GameSnapshot mine, GameSnapshot theirs, CancellationToken cancel = default)
+    public static List<CopyChange> Changes(Game mine, Game theirs, CancellationToken cancel = default)
     {
-        var changes = new List<(int, string)>();
-        bool moved = !Transcode.Same(theirs.Encoding, mine.Encoding);
+        var changes = new List<CopyChange>();
+        var (here, there) = (GameSnapshot.Take(mine), GameSnapshot.Take(theirs));
         foreach (var section in DbSections.All)
-            if (!Same(section, mine, theirs)) changes.Add((0, section.Label + (section.Label.EndsWith('s') ? " differ" : " differs")));
-        foreach (int id in mine.MapFiles.Keys.Union(theirs.MapFiles.Keys).Order())
+            if (!Same(section, here, there)) changes.Add(new(0, "Database", section.Label + (section.Label.EndsWith('s') ? " differ" : " differs")));
+        if (DeltaFolder.StartFields(mine.Tree, theirs.Tree) is { Length: > 0 } starts) changes.Add(new(0, "Start position", starts));
+        foreach (int id in mine.MapFiles.Keys.Union(theirs.MapFiles.Keys).Union(mine.Tree.Maps.Keys).Union(theirs.Tree.Maps.Keys).Where(id => id > 0).Order())
         {
             cancel.ThrowIfCancellationRequested();
-            if (!theirs.MapFiles.ContainsKey(id)) { changes.Add((id, "Only in this copy")); continue; }
-            if (!mine.MapFiles.ContainsKey(id)) { changes.Add((id, "Only in the other copy")); continue; }
-            Map here, there;
-            try { (here, there) = (mine.LoadMap(id), theirs.LoadMap(id)); }
-            catch (Exception ex) when (LcfIO.Failed(ex)) { continue; }
-            if (moved)
+            var (area, other) = (IsArea(mine, id), IsArea(theirs, id));
+            if (area != other)
             {
-                here.Reencode(Encoding.UTF8, null);
-                there.Reencode(Encoding.UTF8, null);
+                changes.Add(new(id, "", area == null ? "Only in the other copy" : other == null ? "Only in this copy"
+                    : area == true ? "An area in this copy, a map in the other copy" : "A map in this copy, an area in the other copy"));
+                continue;
             }
-            var said = new List<string>();
-            if (mine.Tree.Name(id) != theirs.Tree.Name(id)) said.Add($"named {theirs.Tree.Name(id)} in the other copy");
-            said.AddRange(MapChanges(here, there, mine.Database.ChipsetName, theirs.Database.ChipsetName, " in the other copy"));
-            if (said.Count > 0) changes.Add((id, Words.Capital(string.Join(", ", said))));
+            var (contents, inside) = area == false ? Contents(mine, theirs, id) : ([], false);
+            List<string> said = [.. Entry(mine, theirs, id), .. contents];
+            if (said.Count > 0) changes.Add(new(id, "", Words.Capital(string.Join(", ", said)), inside));
         }
         return changes;
+    }
+
+    private static bool? IsArea(Game copy, int id) => DeltaFolder.HasMap(copy, id) ? false : copy.Tree.Maps.TryGetValue(id, out var node) && node.IsArea ? true : null;
+
+    private static List<string> Entry(Game mine, Game theirs, int id)
+    {
+        if (!mine.Tree.Maps.TryGetValue(id, out var here)) return theirs.Tree.Maps.ContainsKey(id) ? ["only in the other copy's map tree"] : [];
+        if (!theirs.Tree.Maps.TryGetValue(id, out var there)) return ["only in this copy's map tree"];
+        List<string> said = here.Name == there.Name ? [] : [$"named {there.Name} in the other copy"];
+        if (DeltaFolder.NodeFields(mine, theirs, id, named: false) is not DeltaFolder.SavedDifferently and var fields) said.Add(fields);
+        return said;
+    }
+
+    private static (List<string> Said, bool Inside) Contents(Game mine, Game theirs, int id)
+    {
+        var (here, there) = (Read(mine), Read(theirs));
+        if (here == null && there == null && DeltaFiles.SameContents(mine.MapFiles[id], theirs.MapFiles[id])) return ([], false);
+        if (here == null || there == null) return ([$"can't be read in {(here != null ? "the other copy" : there != null ? "this copy" : "either copy")}"], false);
+        var said = MapChanges(here, there, mine.Database.ChipsetName, theirs.Database.ChipsetName, " in the other copy");
+        return (said, said.Count > 0);
+
+        Map? Read(Game copy) => LcfIO.Readable(() =>
+        {
+            var map = copy.LoadMap(id);
+            if (!Transcode.Same(theirs.Encoding, mine.Encoding)) map.Reencode(Encoding.UTF8, null);
+            return map;
+        });
     }
 
     internal static List<string> MapChanges(Map here, Map there, Func<int, string> ours, Func<int, string> theirs, string where = "")

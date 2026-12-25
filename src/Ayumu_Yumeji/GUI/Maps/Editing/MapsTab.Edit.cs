@@ -404,28 +404,22 @@ internal sealed partial class MapsTab
 
     private void Revert(Game game)
     {
-        if (Reread(game) is { } id) work.Log.Log($"Map {id:0000} was reverted to its saved file.");
+        if (_doc is not { } doc) return;
+        int id = doc.Map.Id;
+        if (work.TryRead($"map {id:0000} again", () => game.LoadMap(id)) is not { } map) return;
+        Replace(game, doc, map);
+        work.Log.Log($"Map {id:0000} was reverted to its saved file.");
     }
 
-    private int? Reread(Game game)
+    private void Replace(Game game, Doc doc, Map map)
     {
-        if (_doc is not { } doc) return null;
-        int id = doc.Map.Id;
-        Map map;
-        try { map = game.LoadMap(id); }
-        catch (Exception ex) when (LcfIO.Failed(ex))
-        {
-            work.Log.LogError($"Could not read map {id:0000} again: {ex.Message}");
-            return null;
-        }
-        Drop(id);
+        Drop(map.Id);
         TakeBackStarts(game, doc);
         Deselect();
         _doc = new Doc(map);
         _stroking = false;
         _strokeOld.Clear();
         Rebuild(game, map);
-        return id;
     }
 
     public void Frame()
@@ -433,11 +427,9 @@ internal sealed partial class MapsTab
         if (!work.Looking || work.Game is not { } game || !ReferenceEquals(_sceneGame, game)) return;
         foreach (var doc in _unsaved.Values)
             if (!ReferenceEquals(doc, _doc)) work.ChangedOutside(doc.Map.File, doc.Map.File.Now, dirty: true);
-        if (_doc is not { } open || !work.ChangedOutside(open.Map.File, open.Map.File.Now, open.Map.Dirty)) return;
-        string path = open.Map.File.Path;
-        if (Reread(game) is not { } id) return;
-        work.LogReloaded(path);
-        work.Reindex([id]);
+        if (_doc is not { } open || work.ReadChanged(open.Map.File, open.Map.File.Now, open.Map.Dirty, () => game.LoadMap(open.Map.Id)) is not { } map) return;
+        Replace(game, open, map);
+        work.Reindex([map.Id]);
     }
 
     private static bool UpToDate(Doc doc) => doc.Map.File.Now == doc.Map.File.Stamp;

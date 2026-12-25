@@ -8,7 +8,7 @@ public sealed partial class Game
     public Encoding Encoding { get; private set; } = Encoding.UTF8;
     public Encoding IniEncoding { get; private init; } = Encoding.UTF8;
     public bool IsEasyRpg { get; private init; }
-    public int CodePage => IsEasyRpg ? 0 : Encoding.CodePage;
+    public int CodePage => Encoding is ProjectEncoding project ? project.NamesCodePage : IsEasyRpg ? 0 : Encoding.CodePage;
     public Database Database { get; private set; } = null!;
     public MapTree Tree { get; private set; } = null!;
     public string Title { get; private set; } = "";
@@ -20,6 +20,7 @@ public sealed partial class Game
     private Players? _players;
     private bool _readOnly;
     private Encoding? _stored;
+    private bool _encodingKnown;
     private readonly HashSet<string> _lost = [];
     private readonly MapPaths _mapFiles = new();
 
@@ -40,16 +41,20 @@ public sealed partial class Game
         {
             if (_runtime is { } known && _runtimeVersion == Database.Version) return known;
             int[] settings = RuntimeLimits.Settings(Database);
-            if (_runtime == null || !settings.AsSpan().SequenceEqual(_runtimeSettings)) (_runtime, _runtimeSettings) = (RuntimeLimits.Detect(this), settings);
+            if (_runtime is not { } runtime || !settings.AsSpan().SequenceEqual(_runtimeSettings)) (_runtime, _runtimeSettings) = (runtime = RuntimeLimits.Detect(this), settings);
             _runtimeVersion = Database.Version;
-            return _runtime;
+            return runtime;
         }
     }
 
     public Players? Players
     {
         get => _players;
-        set => (_players, _runtime) = (value, null);
+        set
+        {
+            _players = value;
+            RefreshFiles();
+        }
     }
 
     internal bool Converted => _stored != null;
@@ -83,16 +88,17 @@ public sealed partial class Game
             lmt = Layered("EASY_RT.emt") ?? throw new FileNotFoundException("The folder has no RPG_RT.lmt.");
         }
         var ini = ReadIni(Layered("RPG_RT.ini"), out bool utf8);
-        if (codePage == 0 && ini.TryGetValue("encoding", out string? named) && int.TryParse(named, out int fromIni))
-            codePage = fromIni;
+        if (!ini.TryGetValue("encoding", out string? named) || !int.TryParse(named, out int stated) || Transcode.Known(stated) == null) stated = 0;
+        if (codePage == 0) codePage = stated;
+        if (Transcode.Known(codePage) == null) codePage = 0;
         byte[] sample = codePage != 0 || easy ? [] : Sample(lmt!, ldb!);
         Encoding iniEncoding = codePage != 0 ? Encoding.GetEncoding(codePage) : Guess(sample);
-        Encoding encoding = easy ? Encoding.UTF8 : iniEncoding;
+        Encoding encoding = easy ? ProjectEncoding.Of(stated != 0 ? stated : codePage) : iniEncoding;
 
+        bool known = codePage != 0 || !Ascii.IsValid(sample);
         string title = Path.GetFileName(folder.TrimEnd('\\', '/'));
         if (ini.TryGetValue("gametitle", out string? raw) && raw.Length > 0)
         {
-            bool known = codePage != 0 || !Ascii.IsValid(sample);
             byte[] bytes = Encoding.Latin1.GetBytes(raw);
             title = (utf8 ? Encoding.UTF8 : known ? iniEncoding : Guess(bytes)).GetString(bytes);
         }
@@ -111,6 +117,7 @@ public sealed partial class Game
             FullPackage = ini.TryGetValue("fullpackageflag", out string? full) && full == "1",
         };
         game.ReadOnly = readOnly;
+        game._encodingKnown = known;
         game._mapFiles.Layers = layers;
         game.FindMapFiles();
         if (deltas.Count > 0)
@@ -125,7 +132,7 @@ public sealed partial class Game
     public static Game OpenCopy(string folder, GameSnapshot of, int codePage = 0)
     {
         var copy = Open(folder, codePage, readOnly: true);
-        return Transcode.Same(copy.Encoding, of.Encoding) || !SharesNames(copy, of) ? copy : Open(folder, of.CodePage, readOnly: true);
+        return Transcode.Same(copy.Encoding, of.Encoding) || copy._encodingKnown && !SharesNames(copy, of) ? copy : Open(folder, of.CodePage, readOnly: true);
     }
 
     private static bool SharesNames(Game copy, GameSnapshot of)
@@ -179,7 +186,7 @@ public sealed partial class Game
     {
         if (keepDeleted && Delta == null) return SafeWrite.SetAside(path);
         if (IsBaseFile(path)) throw new IOException($"{Path.GetFileName(path)} is part of the base game, which collaboration mode leaves as it is.");
-        File.Delete(path);
+        SafeWrite.Move(() => File.Delete(path));
         return null;
     }
 

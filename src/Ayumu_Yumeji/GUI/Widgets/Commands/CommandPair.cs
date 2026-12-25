@@ -31,6 +31,7 @@ internal sealed class CommandPair
 
     public bool Any => _places.Count > 0;
     public bool Steps => _places.Count > 1;
+    public int At => _at;
 
     public void Show(EventCommand[] here, EventCommand[] there, CommandText ours, CommandText theirs)
     {
@@ -68,7 +69,7 @@ internal sealed class CommandPair
 
     public void GoToOpen()
     {
-        if (_places.Count > 0) Go(Math.Max(0, _places.Select(place => place.Part.Pick).ToList().IndexOf(MergePick.None)));
+        Go(Math.Max(0, _places.Select(place => place.Part.Pick).ToList().IndexOf(MergePick.None)));
     }
 
     public void Step(int by)
@@ -85,8 +86,9 @@ internal sealed class CommandPair
         else _thereList.Focus(place.There);
     }
 
-    private void Go(int at)
+    public void Go(int at)
     {
+        if (at >= _places.Count) return;
         _at = at;
         _pair.Reveal(_places[at].Row);
     }

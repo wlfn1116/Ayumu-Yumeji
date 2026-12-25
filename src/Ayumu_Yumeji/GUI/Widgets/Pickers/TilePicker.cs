@@ -54,15 +54,16 @@ internal sealed class TilePicker
         bool scrolls = high < size.Y;
         float wide = size.X + (scrolls ? bar : 0f), left = ImGui.GetCursorPosX() + MathF.Floor(MathF.Max(0f, space.X - wide) * 0.5f);
         ImGui.SetCursorPosX(left);
-        ImGui.BeginChild("##tiles", new Vector2(wide, high), ImGuiChildFlags.None,
+        ImGui.BeginChild("##tiles", new Vector2(wide, high), ImGuiChildFlags.NavFlattened,
                          scrolls ? ImGuiWindowFlags.AlwaysVerticalScrollbar : ImGuiWindowFlags.None);
+        Vector2 origin = ImGui.GetCursorScreenPos();
+        ImGui.InvisibleButton("##sheet", size, ImGuiButtonFlags.EnableNav);
+        ImGui.SetItemDefaultFocus();
         if (_scroll)
         {
             _scroll = false;
             ImGui.SetScrollY(MathF.Max(0f, _tile / Columns * cell - MathF.Floor((high - cell) * 0.5f / cell) * cell));
         }
-        Vector2 origin = ImGui.GetCursorScreenPos();
-        ImGui.InvisibleButton("##sheet", size, ImGuiButtonFlags.EnableNav);
         bool keys = _cursor.Update(Columns, Count / Columns);
         var dl = ImGui.GetWindowDrawList();
         dl.AddRectFilled(origin, origin + size, GameArt.Back);

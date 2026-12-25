@@ -14,7 +14,15 @@ public sealed record CommandDef(int Code, string TextLabel, string TextFolder, b
         Array.Exists(Params, other => !other.Maniac && other.Used(args) && other.Index <= param.Index && param.Index < other.Index + other.Span);
 
     public bool ManiacOnly(ParamDef param, IReadOnlyList<int> args) =>
-        param.Maniac && (param.Nibble > 0 || param.Mask != 0 || !Covered(param, args)) && param.ManiacHeld(args);
+        param.ManiacHeld(args) && (param.Mask != 0 ? OnlyKnownFlags(param, args) : param.Nibble > 0 || !Covered(param, args));
+
+    private bool OnlyKnownFlags(ParamDef param, IReadOnlyList<int> args)
+    {
+        int known = 0;
+        foreach (var other in Params)
+            if (other.Kind == ParamKind.Flag && other.Slot == param.Slot) known |= other.Mask == 0 ? 1 : other.Mask;
+        return (param.Read(args) & ~known) == 0;
+    }
 
     public bool HoldsManiac(IReadOnlyList<int> args) =>
         Array.Exists(Params, param => param.Used(args) &&
@@ -34,13 +42,11 @@ public sealed record CommandDef(int Code, string TextLabel, string TextFolder, b
     public string[] PieceTexts(string text, IReadOnlyList<int> args) =>
         TextPieces.Cut(text, [.. Pieces(args).Select(param => param.Reference >= 0 && param.Reference < args.Count ? args[param.Reference] : 0)]);
 
-    public int Count(IReadOnlyList<int> args)
-    {
-        int count = TextIndex + 1;
-        foreach (var param in Params)
-            if (param.Used(args)) count = Math.Max(count, param.At(args) + param.Length(args));
-        return count;
-    }
+    public ParamDef? List(IReadOnlyList<int> args) => Array.Find(Params, param => param.Counted >= 0 && param.Counted < args.Count && param.Used(args));
+
+    public int Count => End(param => !param.Maniac);
+
+    private int End(Func<ParamDef, bool> counts) => Params.Where(counts).Select(param => param.Index + param.Span).Append(TextIndex + 1).Max();
 
     public int Absent(IReadOnlyList<int> args, int index)
     {
@@ -56,8 +62,7 @@ public sealed record CommandDef(int Code, string TextLabel, string TextFolder, b
 
     public int Kept(IReadOnlyList<int> args, int original)
     {
-        int end = Params.Select(param => param.Index + param.Span).Append(TextIndex + 1).Max();
-        if (args.Count > end || original >= args.Count || HoldsManiac(args)) return args.Count;
+        if (args.Count > End(_ => true) || original >= args.Count || HoldsManiac(args)) return args.Count;
         for (int index = original; index < args.Count; index++)
             if (args[index] != Absent(args, index)) return args.Count;
         return original;

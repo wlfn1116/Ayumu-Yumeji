@@ -9,7 +9,7 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed partial class CollaborationTab
 {
     private string _incoming = "", _base = "", _planProblem = "";
-    private DeltaMerge? _merge;
+    private DeltaMerge? _merge, _earlier;
     private (Game? Game, string Delta, string? Base) _asked;
     private readonly Background<Listing> _listing = new();
     private DeltaFiles? _files;
@@ -32,21 +32,30 @@ internal sealed partial class CollaborationTab
     {
         (_incoming, _base) = (OnDisk.Typed(_incoming, Parent(game)), OnDisk.Typed(_base, Parent(game)));
         var asked = (Game: game, Delta: _incoming, Base: _base.Length > 0 ? _base : null);
-        if (asked != _asked) _merge = null;
+        if (asked != _asked) _merge = _earlier = null;
         if ((asked.Delta, asked.Base) != (_asked.Delta, _asked.Base)) _files = null;
         (_asked, _planProblem, _awaitsIndex) = (asked, "", asked.Delta.Length > 0 && work.IndexBuilding);
         _listing.Cancel();
         if (asked.Delta.Length == 0 || _awaitsIndex) return;
-        var (before, shown, plan) = (_files, _merge, Planner());
+        _earlier = _merge ?? _earlier;
+        var (before, shown, plan) = (_files, _earlier, Planner());
         _merge = null;
         _listing.Start((cancel, _) =>
         {
-            var own = Game.Open(game.Folder, game.CodePage, readOnly: true, game.Deltas);
+            var own = Saved(game);
             var files = DeltaFiles.Read(own, asked.Delta, asked.Base, before, cancel);
             var merge = plan(own, files);
             if (shown != null) merge.Follow(shown);
             return new Listing(files, merge);
         });
+    }
+
+    private void ForgetMerge()
+    {
+        _listing.Cancel();
+        (_merge, _earlier, _lastPicked, _asked.Game, _mergeRowsFor) = (null, null, null, null, default);
+        _mergeOrder.Clear();
+        _mergeRows.Clear();
     }
 
     private static string Why(Exception failed) => (failed is AggregateException { InnerException: { } inner } ? inner : failed).Message;
@@ -120,7 +129,11 @@ internal sealed partial class CollaborationTab
     private void DrawMerge(Game game, float width)
     {
         if (!ReferenceEquals(_asked.Game, game) || _awaitsIndex && !work.IndexBuilding) Plan(game);
-        if (_listing.TryTake(out var listing, out var failed)) (_merge, _files, _planProblem) = (listing?.Merge, listing?.Files ?? _files, failed == null ? "" : Why(failed));
+        if (_listing.TryTake(out var listing, out var failed))
+        {
+            (_merge, _files, _planProblem) = (listing?.Merge, listing?.Files ?? _files, failed == null ? "" : Why(failed));
+            if (_merge != null) _earlier = null;
+        }
         if (_showMerge) ImGui.SetScrollHereY(0f);
         _showMerge = false;
         BeginCard("##merge", width, "Merge");
@@ -259,10 +272,11 @@ internal sealed partial class CollaborationTab
             ImGui.PopID();
         }
         EndGrid();
+        if (!refreshed) merge.Refresh();
         if (picked is var (chosen, action)) Pick(merge, chosen, action);
         if (compared == null) return;
         var all = _mergeRows.Select(i => items[i]).Where(item => item.Compares).ToList();
-        Open(game, [.. all.Select(item => Compared(game, merge, item))], all.IndexOf(compared));
+        Open([.. all.Select(item => Compared(game, merge, item))], all.IndexOf(compared));
     }
 
     private static DeltaAction? DrawMergeAs(DeltaMerge merge, DeltaItem item, bool framed)
@@ -312,6 +326,8 @@ internal sealed partial class CollaborationTab
     private void Apply(Game game, DeltaMerge shown)
     {
         if (work.ReadOnly || !ReferenceEquals(work.Game, game)) return;
+        while (shown.Refresh()) { }
+        if (shown.Items.Any(item => item.Open > 0)) return;
         var (asked, before, plan, data) = (_asked, _files, Planner(), work.Data);
         var (backups, keepDeleted) = (work.Settings.SaveBackups, work.Settings.KeepDeleted);
         _merging.Start((_, _) =>
@@ -325,6 +341,12 @@ internal sealed partial class CollaborationTab
             return new Merged(new Listing(files, merge), Done: true);
         });
         _openMerging = !_merging.Wait(QuietMergeMs);
+        if (!_openMerging) TakeMerged();
+    }
+
+    private void TakeMerged()
+    {
+        if (_merging.TryTake(out var merged, out var failed)) Finish(merged, failed);
     }
 
     private void Remember(DeltaMerge merge, GameData data)

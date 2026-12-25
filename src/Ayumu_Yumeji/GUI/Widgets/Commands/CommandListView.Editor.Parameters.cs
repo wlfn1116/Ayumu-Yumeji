@@ -121,7 +121,6 @@ internal sealed partial class CommandListView
 
     private static void DrawRecord(Workspace work, ParamDef param, ref int value, float width)
     {
-        if (param.Kind == ParamKind.Terrain && value < 1) value = 1;
         if (CommandRules.NamesOf(param.Kind) is not { } table)
         {
             ImGui.SetNextItemWidth(NumberWidth);

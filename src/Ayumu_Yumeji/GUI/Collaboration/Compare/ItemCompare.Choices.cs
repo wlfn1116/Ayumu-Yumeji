@@ -58,7 +58,7 @@ internal sealed partial class ItemCompare
         if (Undoable(again) is not { } step) return;
         var merge = _of!.TakeBack!(again);
         if (step.About != _of.Item!.Change) (_next, _nextChange) = (_all.First(other => other.Item?.Change == step.About), step.Change);
-        else if (merge != null && merge != _merge) (_chosen, _selected, _reveal) = (merge, (step.Change ?? _selected) is { } was ? merge.Find(was) : null, true);
+        else if (merge != null && merge != _merge) (_chosen, _nextChange) = (merge, step.Change ?? _selected);
         else
         {
             Changed();

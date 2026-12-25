@@ -120,6 +120,11 @@ internal static partial class UI
 
     private static readonly Dictionary<string, Order> Orders = [];
 
+    public static void ForgetRows()
+    {
+        foreach (var order in Orders.Values) (order.Built, order.Shown) = (null, null);
+    }
+
     public static void HeadersRow<T>(string sort, List<T> rows, bool fresh, Func<string, Comparison<T>?> compare)
     {
         HeadersRow(sort);

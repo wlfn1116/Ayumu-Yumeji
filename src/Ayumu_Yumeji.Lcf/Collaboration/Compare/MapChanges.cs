@@ -35,7 +35,7 @@ public sealed class MapTileChange(IReadOnlyList<(int X, int Y)> squares, MergeSi
     internal override bool Like(MergeChange other) => base.Like(other) && other is MapTileChange same && same.Squares.SequenceEqual(Squares);
 }
 
-internal sealed record EventSides(EventPrint? Was, MapEvent? Original, MapEvent? Made);
+internal sealed record EventSides(EventPrint? Was, MapEvent? Original, MapEvent? Made, MapEvent? Named);
 
 public sealed class MapEventChange : MergeChange
 {
@@ -72,7 +72,7 @@ public sealed class MapEventChange : MergeChange
 
     public PageMerge Pages => _pages ??= Here != null && There != null
         ? new PageMerge(_sides.Original?.Pages.ConvertAll(PageSide.Of) ?? _sides.Was?.Pages.ConvertAll(PageSide.Known), Here.Pages.ConvertAll(PageSide.Of), There.Pages.ConvertAll(PageSide.Of),
-                        (_sides.Made ?? There).Pages.ConvertAll(PageSide.Of))
+                        [.. (_sides.Made ?? There).Pages.Zip(_sides.Named!.Pages, (made, named) => PageSide.Of(made) with { Named = EventCommand.Ended(named.Commands) })])
         : new PageMerge(null, Here?.Pages.ConvertAll(PageSide.Of) ?? [], There?.Pages.ConvertAll(PageSide.Of) ?? [], []);
 
     private protected override IEnumerable<MergePart> Cut()

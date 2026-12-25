@@ -14,7 +14,7 @@ internal sealed partial class TranslationTab
         _files.Clear();
         _listedVersion = -1;
         _foundFor = ("\0", -1);
-        foreach (var (name, po) in language.All())
+        foreach (var (name, po) in work.TryRead($"the translation {language.Code}", language.All, toldOnceFor: language.Folder) ?? [])
         {
             var file = new FileRow { Name = name, Stale = name.EndsWith(".stale.po", StringComparison.OrdinalIgnoreCase) };
             file.Count(po);
@@ -27,7 +27,7 @@ internal sealed partial class TranslationTab
     {
         var counted = _files.Where(f => !f.Stale).ToList();
         int entries = counted.Sum(f => f.Entries), done = counted.Sum(f => f.Done), spare = counted.Sum(f => f.Spare), changed = counted.Sum(f => f.Changed);
-        _totals = entries + spare == 0 ? "No entries"
+        _totals = _files.Count == 0 ? "" : entries + spare == 0 ? "No entries"
             : $"{done} of {entries} entries translated ({(entries == 0 ? 100.0 : done * 100.0 / entries):0.#}%)" + (changed > 0 ? $", {changed} changed" : "")
               + (spare > 0 ? $", {spare} more need none" : "");
     }

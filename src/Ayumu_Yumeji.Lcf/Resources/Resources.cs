@@ -55,17 +55,35 @@ public static class Resources
 
     public static string Importable(ResourceFolder folder, Players players) => players != Players.EasyRpg ? folder.Extensions : folder.Name switch
     {
-        "Music" => folder.Extensions + ";*.ogg;*.oga;*.opus;*.flac",
-        "Sound" => folder.Extensions + ";*.mp3;*.ogg;*.oga;*.opus;*.flac",
+        "Music" => folder.Extensions + ";*.ogg;*.oga;*.opus",
+        "Sound" => folder.Extensions + ";*.mp3;*.ogg;*.oga;*.opus",
         _ => folder.Extensions,
     };
 
     public sealed record Entry(string File, string Path, bool Rtp);
 
-    public static bool IsSound(string folder) => folder is "Music" or "Sound" or "Movie";
+    public static ResourceKind KindOf(string folder) =>
+        folder switch { "Music" => ResourceKind.Music, "Sound" => ResourceKind.Sound, "Movie" => ResourceKind.Movie, _ => ResourceKind.Picture };
 
-    public static bool Counts(bool picture, string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".png" or ".bmp" or ".xyz" ? picture : !picture && !SafeWrite.IsKept(path);
+    public static bool IsSound(string folder) => KindOf(folder) != ResourceKind.Picture;
+
+    private static readonly string[] EasyRpgMusic = [".opus", ".oga", ".ogg", ".wav", ".mid", ".midi", ".mp3", ".mod", ".xm", ".s3m", ".it", ".wma"];
+    private static readonly string[] EasyRpgSound = [.. EasyRpgMusic.Except([".mid", ".midi"])];
+
+    private static readonly Dictionary<ResourceKind, string[]> Types = new()
+    {
+        [ResourceKind.Picture] = [".bmp", ".png", ".xyz"],
+        [ResourceKind.Music] = [".mid", ".wav", ".mp3", .. EasyRpgMusic.Except([".mid", ".wav", ".mp3"])],
+        [ResourceKind.Sound] = [".wav", .. EasyRpgSound.Except([".wav"])],
+        [ResourceKind.Movie] = [".avi", ".mpg"],
+    };
+
+    internal static string[] InOrder(ResourceKind kind, bool easyRpg) =>
+        !easyRpg ? Types[kind] : kind switch { ResourceKind.Music => EasyRpgMusic, ResourceKind.Sound => EasyRpgSound, _ => Types[kind] };
+
+    internal static int Rank(string[] types, string path) => Array.IndexOf(types, Path.GetExtension(path).ToLowerInvariant());
+
+    public static bool Counts(ResourceKind kind, string path) => Rank(Types[kind], path) >= 0;
 
     private static readonly char[] Separators = ['/', '\\'];
 
@@ -86,20 +104,24 @@ public static class Resources
     }
 
     public static List<Entry> List(Game game, ResourceFolder folder) =>
-        [.. game.ReadAll(folder.Name, folder.IsPicture).Values.Select(path => new Entry(Path.GetFileName(path), path, game.IsRtpFile(path)))
+        [.. game.ReadAll(folder.Name, folder.Kind).Values.Select(path => new Entry(Path.GetFileName(path), path, game.IsRtpFile(path)))
                 .OrderBy(entry => entry.File, StringComparer.OrdinalIgnoreCase)];
 
     public static List<string> Existing(Game game, ResourceFolder folder, string name)
     {
-        return [.. Dirs(game, folder).SelectMany(Directory.EnumerateFiles).Where(f => Counts(folder.IsPicture, f) &&
+        return [.. Dirs(game, folder).SelectMany(Directory.EnumerateFiles).Where(f => Counts(folder.Kind, f) &&
                 string.Equals(OnDisk.NameOf(f), name, StringComparison.OrdinalIgnoreCase))];
     }
 
     private static IEnumerable<string> Dirs(Game game, ResourceFolder folder) =>
         game.Layers.Select(root => OnDisk.Place(root, folder.Name)).Where(Directory.Exists);
 
-    public static void ImportFile(Game game, ResourceFolder folder, string source, bool replace, int keep, bool keepDeleted) =>
-        Write(game, folder, Path.GetFileNameWithoutExtension(source), Path.GetFileName(source), File.ReadAllBytes(source), replace, keep, keepDeleted);
+    public static void ImportFile(Game game, ResourceFolder folder, string source, bool replace, int keep, bool keepDeleted)
+    {
+        string name = Path.GetFileNameWithoutExtension(source), type = Path.GetExtension(source);
+        if (type.Equals(".midi", StringComparison.OrdinalIgnoreCase)) type = ".mid";
+        Write(game, folder, name, name + type, File.ReadAllBytes(source), replace, keep, keepDeleted);
+    }
 
     public static void ImportPicture(Game game, ResourceFolder folder, string name, byte[] bytes, bool xyz, bool replace, int keep, bool keepDeleted) =>
         Write(game, folder, name, name + (xyz ? ".xyz" : ".png"), bytes, replace, keep, keepDeleted);
@@ -112,9 +134,19 @@ public static class Resources
         if (old.Find(path => game.IsBaseFile(path) && !string.Equals(Path.GetExtension(path), Path.GetExtension(file), StringComparison.OrdinalIgnoreCase)) is { } shadowed)
             throw new IOException($"The game folder has {Path.GetFileName(shadowed)}. To replace it in collaboration mode, import a {Path.GetExtension(shadowed)} file.");
         string target = OnDisk.Place(game.WriteFolder, Path.Combine(folder.Name, file));
-        game.Put(Path.Combine(folder.Name, file), bytes, keep);
-        foreach (string path in old)
-            if (!string.Equals(path, target, StringComparison.OrdinalIgnoreCase) && !game.IsBaseFile(path)) game.Discard(path, keepDeleted);
+        var aside = new FilesAside();
+        try
+        {
+            foreach (string path in old)
+                if (!string.Equals(path, target, StringComparison.OrdinalIgnoreCase) && !game.IsBaseFile(path)) aside.Take(path);
+            game.Put(Path.Combine(folder.Name, file), bytes, keep);
+        }
+        catch (Exception ex)
+        {
+            aside.PutBack(ex);
+            throw;
+        }
+        if (!keepDeleted || game.Delta != null) aside.Delete();
         game.RefreshFiles();
     }
 
@@ -141,7 +173,7 @@ public static class Resources
     public static Prepared? Prepare(byte[] data, string file, ResourceFolder folder, Players players, out string error)
     {
         error = "";
-        if (PictureFile.Decode(data, keyed: false) is not { } picture)
+        if (PictureFile.Decode(data, keyed: false, ownAlpha: true) is not { } picture)
         {
             error = $"{file} is not a PNG, BMP, or XYZ picture, or cannot be read.";
             return null;
@@ -172,7 +204,7 @@ public static class Resources
     {
         foreach (uint pixel in picture.Pixels)
             if (pixel >> 24 < 128) return pixel & 0xFFFFFF;
-        if (PictureFile.Decode(data, keyed: true) is { } keyed)
+        if (PictureFile.Decode(data, keyed: true, ownAlpha: true) is { } keyed)
             for (int i = 0; i < keyed.Pixels.Length; i++)
                 if (keyed.Pixels[i] >> 24 == 0 && picture.Pixels[i] >> 24 == 255) return picture.Pixels[i] & 0xFFFFFF;
         return picture.Pixels[0] & 0xFFFFFF;

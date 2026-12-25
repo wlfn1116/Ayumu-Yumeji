@@ -252,7 +252,7 @@ public static partial class ManiacExpression
             Op.BitAnd => x & y,
             Op.BitXor => x ^ y,
             Op.BitShiftLeft => y is >= 0 and < 32 ? x << y : null,
-            Op.BitShiftRight => y is >= 0 and < 32 ? x >> y : null,
+            Op.BitShiftRight => x >= 0 && y is >= 0 and < 32 ? x >> y : null,
             Op.Equal => x == y ? 1 : 0,
             Op.NotEqual => x != y ? 1 : 0,
             Op.GreaterEqual => x >= y ? 1 : 0,
@@ -281,7 +281,7 @@ public static partial class ManiacExpression
             (MaxFunction, [var a, var b]) => Both(a, b, state, (x, y) => Math.Max(x, y)),
             (AbsFunction, [var a]) => Value(a, state) is int x ? (int)Math.Abs((long)x) : null,
             (ClampFunction, [var a, var low, var high]) =>
-                Value(a, state) is int x && Value(low, state) is int least && Value(high, state) is int most ? Math.Min(Math.Max(x, least), most) : null,
+                Value(a, state) is int x && Value(low, state) is int least && Value(high, state) is int most && least <= most ? Math.Clamp(x, least, most) : null,
             _ => null,
         };
 

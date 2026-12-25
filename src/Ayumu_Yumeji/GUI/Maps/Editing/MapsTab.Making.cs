@@ -19,7 +19,11 @@ internal sealed partial class MapsTab
         {
             List<MapEvent> chosen = _chosen.Count > 1 ? Chosen(map) : [ev];
             bool pages = ev.Pages.Count > 0, any = chosen.Exists(one => one.Pages.Count > 0), several = chosen.Count > 1;
-            if (any && !Locked && work.FullIndex != null) _asMade ??= (new RareDialog(work, map, chosen), new NpcDialog(work, map, chosen));
+            if (any && !Locked && _asMade == null && work.FullIndex is { } index)
+            {
+                var live = work.NewRecords(index);
+                _asMade = (new RareDialog(work, map, chosen, live), new NpcDialog(work, map, chosen, live));
+            }
             if (MakeItem($"{_asMade?.Rare.Title ?? RareDialog.TitleFor(several)}...###make_rare", "Lets chance decide when the event appears or what it does.", any)) _making = _asMade?.Rare;
             if (MakeItem($"{_asMade?.Npc.Title ?? NpcDialog.TitleFor(several)}...###make_npc", "You pick how it answers, what effects can do to it, and if it chases the player.", any)) _making = _asMade?.Npc;
             if (MakeItem("Make the event react...", $"Changes what the event does while a switch is ON{(work.EffectsOn ? ", an item is held, or an effect is equipped" : " or an item is held")}.", pages))

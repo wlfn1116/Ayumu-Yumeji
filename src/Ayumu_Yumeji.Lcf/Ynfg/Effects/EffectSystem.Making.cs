@@ -50,7 +50,7 @@ public sealed partial class EffectSystem
         var (face, place) = EffectLook.Own(Database, "face");
         if (Left(c => c.Code == Cmd.HeroFace)) to.Face(face, place);
         if (Left(WalkingSpeed.Sets)) WalkNormally(to);
-        foreach (int picture in known.SelectMany(other => Runs(other.Off)).Where(c => c.Code == Cmd.ErasePicture).Select(c => c.Arg(0)).Distinct())
+        foreach (int picture in known.SelectMany(other => Runs(other.Off)).Where(EffectLight.ErasesOne).Select(c => c.Arg(0)).Distinct())
             if (Left(c => EffectLight.Erases(c, picture))) to.Add(Cmd.ErasePicture, picture);
         return to.Lines;
     }

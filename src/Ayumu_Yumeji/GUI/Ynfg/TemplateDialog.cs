@@ -17,12 +17,12 @@ internal sealed class TemplateDialog(Workspace work)
     private static readonly string[] Endings = ["(nothing)", "The bedroom door opens", "A stepladder is on the balcony"], WithoutBalcony = Endings[..2];
 
     private YnfgTemplate _template = new(is2003: true);
-    private string _credits = "";
+    private string _folder = "", _credits = "";
     private bool _open, _added;
 
     public void Ask(Game game)
     {
-        if (game.Database.Is2003 != _template.Is2003) _template = new YnfgTemplate(game.Database.Is2003);
+        if (game.Folder != _folder || game.Database.Is2003 != _template.Is2003) (_folder, _template, _credits) = (game.Folder, new YnfgTemplate(game.Database.Is2003), "");
         _template.WithEffects = work.EffectsOn;
         _template.FitTo(game.Database);
         _open = true;

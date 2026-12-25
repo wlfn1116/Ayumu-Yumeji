@@ -11,19 +11,19 @@ internal sealed partial class TranslationTab
 
     private readonly Background<List<PoFile>> _reading = new();
     private (Game Game, Action<List<PoFile>> Write)? _asked;
-    private string _folder = "", _name = "", _description = "", _code = "";
+    private string _folder = "", _name = "", _description = "", _code = "", _detailsOf = "";
     private bool _openNew, _openDetails;
 
     private void AskNew()
     {
         (_folder, _name, _description, _code) = ("", "", "", "");
-        (_openNew, _followed) = (true, (-1, -1));
+        (_openNew, _followed) = (true, (-1, -1, -1));
     }
 
     private void AskDetails()
     {
-        if (_language is not { } language) return;
-        (_name, _description, _code) = (language.Meta.Name, language.Meta.Description, language.Meta.Code);
+        if (_language is not { } language || work.TryRead($"the details of {language.Code}", language.ReadMeta) is not { } meta) return;
+        (_name, _description, _code, _detailsOf) = (meta.Name, meta.Description, meta.Code, language.Folder);
         _openDetails = true;
     }
 
@@ -38,6 +38,12 @@ internal sealed partial class TranslationTab
     private void DrawDialog(Game game, string title, bool creating)
     {
         if (!BeginDialog(title)) return;
+        if (!creating && _language?.Folder != _detailsOf)
+        {
+            ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+            return;
+        }
         var style = ImGui.GetStyle();
         float label = LabelWidth("Folder", "Name", "Description", "Language code"), width = Em(22f);
         FormLabel("Folder", label);
@@ -50,7 +56,7 @@ internal sealed partial class TranslationTab
         else
         {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(Path.GetFileName(_language!.Folder));
+            ImGui.TextUnformatted(Path.GetFileName(_detailsOf));
         }
         FormLabel("Name", label);
         ImGui.SetNextItemWidth(width);
@@ -168,8 +174,9 @@ internal sealed partial class TranslationTab
     private void UpdateWith(Translation language, List<PoFile> files)
     {
         if (_language?.Folder == language.Folder) language = _language;
-        var report = language.Update(files);
-        work.TranslationChanged();
+        TranslationUpdate report;
+        try { report = language.Update(files); }
+        finally { work.TranslationChanged(); }
         work.Log.Log(report.Files.Count == 0 ? $"{language.Code} is up to date."
             : $"Updated {language.Code}: {Words.Counted(report.Files.Count, "file")} written, {report.Added} new, {report.Changed} changed, {report.Stale} moved to .stale.po files.");
     }

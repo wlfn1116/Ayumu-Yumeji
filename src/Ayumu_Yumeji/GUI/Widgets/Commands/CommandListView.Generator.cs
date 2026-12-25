@@ -186,7 +186,7 @@ internal sealed partial class CommandListView
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _made.Show([new CommandProblem(-1, false, $"Could not open {Path.GetFileName(path)}: {ex.Message}")]);
+            _made.Tell($"Could not open {Path.GetFileName(path)}: {ex.Message}");
         }
     }
 
@@ -194,13 +194,15 @@ internal sealed partial class CommandListView
     {
         try
         {
-            File.WriteAllBytes(path, encoding.GetBytes(_memo.ReplaceLineEndings("\r\n") + "\r\n"));
+            string text = _memo.ReplaceLineEndings("\r\n") + "\r\n";
+            byte[] bytes = encoding.GetBytes(text);
+            SafeWrite.Write(path, Decode(bytes, encoding) == text ? bytes : Encoding.UTF8.GetBytes(text), keep: 0);
             _memoFile = path;
             settings.ScriptFolder = Path.GetDirectoryName(path) ?? "";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _made.Show([new CommandProblem(-1, false, $"Could not save {Path.GetFileName(path)}: {ex.Message}")]);
+            _made.Tell($"Could not save {Path.GetFileName(path)}: {ex.Message}");
         }
     }
 
@@ -209,7 +211,7 @@ internal sealed partial class CommandListView
         foreach (string? folder in (string?[])[_memoFile == null ? null : Path.GetDirectoryName(_memoFile), game.Folder])
         {
             if (folder == null) continue;
-            string path = Path.Combine(folder, name);
+            string path = OnDisk.Place(folder, name);
             try
             {
                 if (File.Exists(path)) return Decode(File.ReadAllBytes(path), game.Encoding);

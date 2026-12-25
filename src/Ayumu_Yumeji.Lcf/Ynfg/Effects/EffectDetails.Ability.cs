@@ -8,7 +8,7 @@ public sealed partial class EffectDetails
 
     public Ability ActionAbility => Action == null ? Ability.None
         : _system.Actions.SwitchesOf(Equipped).Prepend(Action.AbilitySwitch).Select(_system.Abilities.Of).FirstOrDefault(ability => ability != Ability.None);
-    public bool TakesActionAbility => Action != null && Action.Ability == ActionAbility;
+    public bool TakesActionAbility => Action is { ActsDirectly: true } && Action.Ability == ActionAbility;
 
     internal IEnumerable<Ability> Abilities => Switches.Select(_system.Abilities.Of).Where(ability => ability != Ability.None).Distinct();
 
@@ -22,10 +22,13 @@ public sealed partial class EffectDetails
     private void SetAbility(NewRecords records, EffectPart? part, Ability ability, Action<EffectPart, int> put)
     {
         if (part == null) return;
-        int Switch(Ability of) => of == Ability.None ? 0 : _system.Abilities.For(records, of);
-        int old = Switch(part.Ability), id = Switch(ability);
+        int old = part.AbilitySwitch, id = ability == Ability.None ? 0 : _system.Abilities.For(records, ability);
         put(part, id);
         if (id > 0) MakeSure(c => EffectParts.Switches(c, id, on: false), to => to.Turn(id, false));
-        if (old > 0 && !_db.CommonEvents.Values.Any(common => Array.Exists(common.Commands, c => c.Code == Cmd.Switch && c.Arg(1) == old && !c.TurnsOff))) StopResetting(c => EffectParts.Switches(c, old, on: false));
+        if (old > 0 && !TurnedOn(records, old)) StopResetting(c => EffectParts.Switches(c, old, on: false));
     }
+
+    private bool TurnedOn(NewRecords records, int id) =>
+        _db.CommonEvents.Keys.Any(common => Array.Exists(_db.Commands(common), c => EffectParts.Switches(c, id, on: true) || EffectActions.TurnedOn(c).Contains(id))) ||
+        records.Uses(DbSections.Switches, id).Any(use => use is { At.InCommonEvent: false, Kind: UseKind.Write, Op: not 1 });
 }
