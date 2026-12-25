@@ -18,28 +18,31 @@ internal static partial class UI
         MathF.Max(width, MathF.Max(TextWidth(least.ToString()), TextWidth(most.ToString())) + ImGui.GetStyle().FramePadding.X * 2f);
 
     // ImGui.InputInt turns numbers that don't fit into other ones.
-    public static unsafe bool WholeNumber(string id, ref int value)
+    // While a box shows another number than its value, ImGui calls it changed in every frame.
+    public static unsafe bool WholeNumber(string id, ref int value, int least = int.MinValue, int most = int.MaxValue)
     {
         long read = value;
-        if (!ImGui.InputScalar(id, ImGuiDataType.S64, &read, null, null, "%lld")) return false;
-        value = AsInt(read);
-        return true;
+        return ImGui.InputScalar(id, ImGuiDataType.S64, &read, null, null, "%lld") && Changes(ref value, (int)Math.Clamp(read, least, most));
     }
 
-    public static unsafe bool TwoNumbers(string id, ref int first, ref int second)
+    public static unsafe bool TwoNumbers(string id, ref int first, ref int second, int least, int most)
     {
         long* read = stackalloc long[] { first, second };
-        if (!ImGui.InputScalarN(id, ImGuiDataType.S64, read, 2, null, null, "%lld")) return false;
-        (first, second) = (AsInt(read[0]), AsInt(read[1]));
+        return ImGui.InputScalarN(id, ImGuiDataType.S64, read, 2, null, null, "%lld") &&
+               Changes(ref first, (int)Math.Clamp(read[0], least, most)) | Changes(ref second, (int)Math.Clamp(read[1], least, most));
+    }
+
+    public static bool Changes(ref int value, int now)
+    {
+        if (value == now) return false;
+        value = now;
         return true;
     }
 
-    private static int AsInt(long number) => (int)Math.Clamp(number, int.MinValue, int.MaxValue);
-
-    public static bool NumberInput(string id, ref int value, string? note)
+    public static bool NumberInput(string id, ref int value, string? note, int least = int.MinValue, int most = int.MaxValue)
     {
         BeginNote(note);
-        bool typed = WholeNumber(id, ref value);
+        bool typed = WholeNumber(id, ref value, least, most);
         EndNote(note);
         return typed;
     }

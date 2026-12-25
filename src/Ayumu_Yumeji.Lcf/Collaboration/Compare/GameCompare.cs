@@ -36,7 +36,7 @@ public static class GameCompare
     {
         if (!mine.Tree.Maps.TryGetValue(id, out var here)) return theirs.Tree.Maps.ContainsKey(id) ? ["only in the other copy's map tree"] : [];
         if (!theirs.Tree.Maps.TryGetValue(id, out var there)) return ["only in this copy's map tree"];
-        List<string> said = here.Name == there.Name ? [] : [$"named {there.Name} in the other copy"];
+        List<string> said = here.Name == there.Name ? [] : [$"{(there.Name.Length > 0 ? $"named {there.Name}" : "without a name")} in the other copy"];
         if (DeltaFolder.NodeFields(mine, theirs, id, named: false) is not DeltaFolder.SavedDifferently and var fields) said.Add(fields);
         return said;
     }

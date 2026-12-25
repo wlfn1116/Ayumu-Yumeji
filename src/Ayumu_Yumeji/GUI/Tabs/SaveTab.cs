@@ -117,7 +117,7 @@ internal sealed class SaveTab(Workspace work) : ITab
             ImGui.SetNextItemWidth(NumberWidth);
             int gold = save.Gold;
             ImGui.BeginDisabled(work.ReadOnly);
-            bool goldTyped = NumberInput("##gold", ref gold, game.Runtime.Note(Measure.Money, gold));
+            bool goldTyped = NumberInput("##gold", ref gold, game.Runtime.Note(Measure.Money, gold), least: 0);
             ImGui.EndDisabled();
             if (goldTyped)
             {
@@ -209,11 +209,11 @@ internal sealed class SaveTab(Workspace work) : ITab
                 int level = actor.Level;
                 ImGui.SetNextItemWidth(-1f);
                 ImGui.BeginDisabled(work.ReadOnly);
-                bool levelTyped = NumberInput("##level", ref level, game.Runtime.Note(Measure.Level, level));
+                bool levelTyped = NumberInput("##level", ref level, game.Runtime.Note(Measure.Level, level), least: 0);
                 ImGui.EndDisabled();
                 if (levelTyped)
                 {
-                    save.SetActorLevel(game.Database, id, Math.Max(0, level));
+                    save.SetActorLevel(game.Database, id, level);
                     work.SaveChanged();
                 }
                 ImGui.TableNextColumn();
@@ -271,7 +271,7 @@ internal sealed class SaveTab(Workspace work) : ITab
                 ImGui.TableNextColumn();
                 ImGui.SetNextItemWidth(-1f);
                 ImGui.BeginDisabled(work.ReadOnly);
-                bool heldTyped = NumberInput("##held", ref count, game.Runtime.Note(Measure.Items, count));
+                bool heldTyped = NumberInput("##held", ref count, game.Runtime.Note(Measure.Items, count), 0, PlayerLimits.MostByte);
                 ImGui.EndDisabled();
                 if (heldTyped)
                 {

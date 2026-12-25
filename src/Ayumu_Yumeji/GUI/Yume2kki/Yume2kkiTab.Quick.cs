@@ -54,9 +54,9 @@ internal sealed partial class Yume2kkiTab
     {
         Number(ref row, label);
         int count = save.Variable(variable);
-        if (NumberInput(id, ref count, game.Runtime.Note(Measure.Variable, count)))
+        if (NumberInput(id, ref count, game.Runtime.Note(Measure.Variable, count), least: 0))
         {
-            save.SetVariable(variable, Math.Max(0, count));
+            save.SetVariable(variable, count);
             work.SaveChanged();
         }
         HelpMarker(help);
@@ -73,9 +73,9 @@ internal sealed partial class Yume2kkiTab
             if (part > 0) ImGui.SameLine();
             ImGui.SetNextItemWidth(part == 0 ? hours : box);
             int value = save.Variable(ids[part]);
-            if (NumberInput(Id("##", Units[part]), ref value, game.Runtime.Note(Measure.Variable, value)))
+            if (NumberInput(Id("##", Units[part]), ref value, game.Runtime.Note(Measure.Variable, value), 0, part == 0 ? PlayerLimits.MostInt : 59))
             {
-                save.SetVariable(ids[part], Math.Clamp(value, 0, part == 0 ? PlayerLimits.MostInt : 59));
+                save.SetVariable(ids[part], value);
                 work.SaveChanged();
             }
             ImGui.SameLine(0, style.ItemInnerSpacing.X);
@@ -110,14 +110,14 @@ internal sealed partial class Yume2kkiTab
     {
         const long most = PlayerLimits.MostInt * 1000000L + 999999;
         Number(ref row, "Steps taken", NumberFits(0f, 0, most));
-        double steps = save.Variable(millions) * 1000000d + save.Variable(rest);
+        double was = save.Variable(millions) * 1000000d + save.Variable(rest), steps = was;
         string? note = game.Runtime.Note(Measure.Variable, save.Variable(millions));
         BeginNote(note);
         bool typed = ImGui.InputDouble("##steps", ref steps, 0d, 0d, "%.0f");
         EndNote(note);
-        if (typed)
+        long taken = (long)Math.Clamp(Math.Round(steps), 0d, most);
+        if (typed && taken != was)
         {
-            long taken = (long)Math.Clamp(Math.Round(steps), 0d, most);
             save.SetVariable(millions, (int)(taken / 1000000));
             save.SetVariable(rest, (int)(taken % 1000000));
             work.SaveChanged();
@@ -129,7 +129,7 @@ internal sealed partial class Yume2kkiTab
     {
         Number(ref row, "Money");
         int gold = save.Gold;
-        if (NumberInput("##gold", ref gold, game.Runtime.Note(Measure.Money, gold)))
+        if (NumberInput("##gold", ref gold, game.Runtime.Note(Measure.Money, gold), least: 0))
         {
             save.SetGold(gold);
             work.SaveChanged();

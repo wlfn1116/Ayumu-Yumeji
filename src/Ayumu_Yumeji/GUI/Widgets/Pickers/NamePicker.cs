@@ -131,12 +131,12 @@ internal static class NamePicker
     public static bool Number(string id, ref int value, RecordNames names, float width, Func<int, Texture?>? picture = null, string zero = "")
     {
         ImGui.PushID(id);
-        int typed = value, before = value, least = zero.Length > 0 ? 0 : 1;
+        int before = value, least = zero.Length > 0 ? 0 : 1;
         float inner = InnerGap;
         var row = new OptionRow(inner);
         row.Place(NumberWidth);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (WholeNumber("##number", ref typed)) value = Math.Clamp(typed, least, Math.Max(1, names.Most));
+        WholeNumber("##number", ref value, least, Math.Max(1, names.Most));
         if (width > 0f) ImGui.SameLine(0, inner);
         else row.Place(NumberWidth - width);
         ImGui.SetNextItemWidth(width);

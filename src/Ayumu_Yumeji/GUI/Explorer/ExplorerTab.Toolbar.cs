@@ -90,7 +90,6 @@ internal sealed partial class ExplorerTab
         FormLabel("Not reached from the Start/Center", label);
         Pick("##unreached", ref settings.ExplorerUnreached, Unreached, UnreachedKeys, combo);
         Tip("Maps no link reaches from the Start/Center. Teleports whose map comes from variables may still reach them.");
-        ImGui.Checkbox("Maps with no links", ref settings.ExplorerUnlinked);
         ImGui.Checkbox("Bookmarks and notes", ref settings.ExplorerShowMarks);
         Tip("Marks the bookmarked maps on the graph, and shows a map's note where the mouse rests on it.");
         ImGui.Checkbox("Hide spoilers", ref settings.ExplorerHideSpoilers);
@@ -115,11 +114,11 @@ internal sealed partial class ExplorerTab
         var settings = work.Settings;
         float inner = InnerGap;
         bool limited = settings.ExplorerDepthLimit;
-        int depth = settings.ExplorerDepth, typed = depth;
+        int depth = settings.ExplorerDepth;
         ImGui.Checkbox("Only maps up to", ref settings.ExplorerDepthLimit);
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (WholeNumber("##depth", ref typed)) settings.ExplorerDepth = Math.Clamp(typed, 0, Config.AppSettings.MostDepth);
+        WholeNumber("##depth", ref settings.ExplorerDepth, 0, Config.AppSettings.MostDepth);
         ImGui.SameLine(0, inner);
         ImGui.TextUnformatted("teleports from the Start/Center");
         if (limited != settings.ExplorerDepthLimit || (limited && depth != settings.ExplorerDepth)) (_fit, _fitGlides) = (true, true);

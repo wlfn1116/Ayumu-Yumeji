@@ -85,7 +85,7 @@ internal sealed partial class CommandListView
         Tip(repeats);
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(count);
-        if (WholeNumber("##repeat", ref settings.ScriptRepeat)) settings.ScriptRepeat = Math.Clamp(settings.ScriptRepeat, 1, MostRepeat);
+        WholeNumber("##repeat", ref settings.ScriptRepeat, 1, MostRepeat);
         Tip(repeats);
         Step(ref row, one, widths[5], first: false);
         bool nothing = _generated.Length <= 1;

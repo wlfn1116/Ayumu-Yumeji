@@ -77,8 +77,7 @@ internal sealed partial class EffectsTab
         string text = details.Text(key);
         FormLabel(label, _label);
         ImGui.SetNextItemWidth(Fill);
-        bool typed = Input(Id("##", key), ref text);
-        if (typed) details.SetText(key, text, Terms);
+        bool typed = Input(Id("##", key), ref text) && details.SetText(key, text, Terms);
         if (work.Translation is not { Terms: { } terms } language) return;
         var term = details.Term(key, terms);
         string translated = term?.Text ?? "";
@@ -180,7 +179,8 @@ internal sealed partial class EffectsTab
         NumberInput("##number", ref number, game.Runtime.Note(Measure.Picture, number));
         if (TypedIn(out bool left)) work.Edits.WhenLeft(game.Database, left, _ => Set(now => now with { Number = Math.Max(1, number) }));
         FormLabel("Transparency", _label);
-        if (SliderBox("##transparency", ref transparency, 0, 100, Inner - TextWidth("%") - InnerGap)) Set(now => now with { Transparency = Math.Clamp(transparency, 0, 100) });
+        if (SliderBox("##transparency", ref transparency, 0, 100, Inner - TextWidth("%") - InnerGap) && Math.Clamp(transparency, 0, 100) is var shown && shown != light.Transparency)
+            Set(now => now with { Transparency = shown });
         Unit("%");
         ImGui.EndDisabled();
         ImGui.EndDisabled();

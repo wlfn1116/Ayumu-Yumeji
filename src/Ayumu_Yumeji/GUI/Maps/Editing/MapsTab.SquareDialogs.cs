@@ -37,7 +37,7 @@ internal sealed partial class MapsTab
         if (WholeNumber("##scatter_copies", ref _scatterCopies) || _scatterCopies > most) _scatterCopies = Math.Clamp(_scatterCopies, 1, most);
         FormLabel("Max distance in squares", label);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (WholeNumber("##scatter_within", ref _scatterWithin)) _scatterWithin = Math.Clamp(_scatterWithin, 1, Math.Max(map.Width, map.Height));
+        WholeNumber("##scatter_within", ref _scatterWithin, 1, Math.Max(map.Width, map.Height));
         if (DialogButtons()) Scatter(map, _scatterAt.X, _scatterAt.Y, _scatterCopies, _scatterWithin);
         ImGui.EndPopup();
     }

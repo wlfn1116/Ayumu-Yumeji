@@ -306,7 +306,7 @@ internal sealed partial class MapsTab
         work.TrySave("paste the map", force, () =>
         {
             var info = game.PasteMap(parent, copy.Name, copy.File, copy.Fields, work.Settings.SaveBackups, force);
-            work.Log.Log($"Made map {info.Id:0000} {info.Name} as a copy of map {clip.Id:0000}.");
+            work.Log.Log($"Made map {Words.Numbered(info.Id, info.Name)} as a copy of map {clip.Id:0000}.");
             work.LogPasted("map", lost, lacks);
             TreeChanged();
             work.GameChanged();

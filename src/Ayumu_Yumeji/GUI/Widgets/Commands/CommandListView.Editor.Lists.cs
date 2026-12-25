@@ -28,20 +28,20 @@ internal sealed partial class CommandListView
     {
         var items = work.Records(DbSections.Items);
         float inner = InnerGap, remove = ButtonWidth("Remove") + inner;
+        int gone = -1;
         for (int i = 4; i < _editArgs.Count; i++)
         {
             FormLabel(i == 4 ? "Available items" : "", label);
             ImGui.PushID(i);
             int item = _editArgs[i];
             if (NamePicker.Number("##item", ref item, items, _field - NumberWidth - inner - remove)) _editArgs[i] = item;
-            if (!RemovedRow()) continue;
-            _editArgs.RemoveAt(i);
-            break;
+            if (RemovedRow()) gone = i;
         }
         FormLabel(_editArgs.Count == 4 ? "Available items" : "", label);
         if (ImGui.Button("Add")) _editArgs.Add(1);
         ImGui.SameLine(0, 0);
         ImGui.Dummy(new Vector2(MathF.Max(0f, _field - ButtonWidth("Add")), 0f));
+        if (gone >= 0) _editArgs.RemoveAt(gone);
     }
 
     private void DrawRoute(Game game, Workspace work)
@@ -105,7 +105,7 @@ internal sealed partial class CommandListView
     private void DrawEvents(ParamDef param, float label)
     {
         float inner = InnerGap, remove = ButtonWidth("Remove") + inner;
-        int first = param.At(_editArgs), count = param.Length(_editArgs);
+        int first = param.At(_editArgs), count = param.Length(_editArgs), gone = -1;
         for (int i = 0; i < count; i++)
         {
             FormLabel("", label);
@@ -113,21 +113,23 @@ internal sealed partial class CommandListView
             int value = _editArgs[first + i];
             DrawTarget(false, ref value, _field - remove);
             _editArgs[first + i] = value;
-            if (!RemovedRow()) continue;
-            _editArgs.RemoveAt(first + i);
-            _editArgs[param.Counted]--;
-            return;
+            if (RemovedRow()) gone = first + i;
         }
         FormLabel("", label);
-        if (!ImGui.Button("Add")) return;
-        _editArgs.Insert(first + count, 1);
-        _editArgs[param.Counted]++;
+        if (ImGui.Button("Add"))
+        {
+            _editArgs.Insert(first + count, 1);
+            _editArgs[param.Counted]++;
+        }
+        if (gone < 0) return;
+        _editArgs.RemoveAt(gone);
+        _editArgs[param.Counted]--;
     }
 
     private void DrawResults(Game game, Workspace work, CommandDef def, ParamDef param, float label, bool is2003)
     {
         float inner = InnerGap, remove = ButtonWidth("Remove") + inner, kind = ComboWidth(CommandForms.ResultNames);
-        int first = param.At(_editArgs), count = param.Length(_editArgs) / 2;
+        int first = param.At(_editArgs), count = param.Length(_editArgs) / 2, gone = -1;
         for (int i = 0; i < count; i++)
         {
             FormLabel(i == 0 ? param.Label : "", label);
@@ -138,14 +140,16 @@ internal sealed partial class CommandListView
             ImGui.SameLine(0, inner);
             if (DrawParam(game, work, def, ResultPickers.ElementAtOrDefault(type) ?? ResultNumber, ref id, _field - kind - remove - inner, true, is2003))
                 _editArgs[first + i * 2 + 1] = id;
-            if (!RemovedRow()) continue;
-            _editArgs.RemoveRange(first + i * 2, 2);
-            _editArgs[param.Counted]--;
-            return;
+            if (RemovedRow()) gone = first + i * 2;
         }
         FormLabel(count == 0 ? param.Label : "", label);
-        if (!ImGui.Button("Add")) return;
-        _editArgs.InsertRange(first + count * 2, [2, 1]);
-        _editArgs[param.Counted]++;
+        if (ImGui.Button("Add"))
+        {
+            _editArgs.InsertRange(first + count * 2, [2, 1]);
+            _editArgs[param.Counted]++;
+        }
+        if (gone < 0) return;
+        _editArgs.RemoveRange(gone, 2);
+        _editArgs[param.Counted]--;
     }
 }

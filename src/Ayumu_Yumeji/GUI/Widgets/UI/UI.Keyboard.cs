@@ -76,6 +76,15 @@ internal static partial class UI
 
     public static bool MouseOver() => ImGui.IsItemHovered(ImGuiHoveredFlags.NoNavOverride);
 
+    public static bool MouseUsedLast
+    {
+        get
+        {
+            var context = ImGui.GetCurrentContext();
+            return !context.NavCursorVisible || !context.NavHighlightItemUnderNav;
+        }
+    }
+
     public static int UndoPressed()
     {
         var io = ImGui.GetIO();

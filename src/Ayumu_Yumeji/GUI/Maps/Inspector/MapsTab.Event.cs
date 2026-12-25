@@ -74,8 +74,7 @@ internal sealed partial class MapsTab
         }
         var active = PageRules.Active(ev, work.Pages, game.Database.Is2003);
         var page = ShownPage(ev, active);
-        bool deleted = DrawPageBar(game, map, ev, page, active);
-        if (deleted) return;
+        if (DrawPageBar(game, map, ev, page, active)) page = ShownPage(ev, active);
 
         if (_pageSettings ? ImGui.Button("Contents") : Theme.PrimaryButton("Contents")) _pageSettings = false;
         ImGui.SameLine(0, 1f);

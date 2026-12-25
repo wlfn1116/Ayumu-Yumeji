@@ -123,7 +123,7 @@ internal sealed partial class MapsTab
         FactName("Set encounter rate", framed: true);
         int steps = info.EncounterSteps;
         ImGui.SetNextItemWidth(NumberWidth);
-        if (WholeNumber("##encounter_steps", ref steps)) game.Tree.SetEncounterSteps(info.Id, Math.Max(0, steps));
+        if (WholeNumber("##encounter_steps", ref steps, least: 0)) game.Tree.SetEncounterSteps(info.Id, steps);
         Tip("Average number of steps between encounters. 0 means none.");
     }
 
@@ -297,7 +297,7 @@ internal sealed partial class MapsTab
         ImGui.BeginDisabled(!loops || !scrolls);
         InlineLabel("Speed", inner);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        if (WholeNumber("##speed", ref speed)) speed = Math.Clamp(speed, -PlayerLimits.ParallaxSpeed, PlayerLimits.ParallaxSpeed);
+        WholeNumber("##speed", ref speed, -PlayerLimits.ParallaxSpeed, PlayerLimits.ParallaxSpeed);
         ImGui.EndDisabled();
         ImGui.PopID();
     }

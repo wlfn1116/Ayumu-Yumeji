@@ -76,7 +76,7 @@ internal sealed class GridCursor
     public void Show()
     {
         _mouse = false;
-        ImGui.SetNavCursorVisible(true);
+        ImGuiP.SetNavCursorVisibleAfterMove();
     }
 
     public void MoveBy(int dx, int dy)

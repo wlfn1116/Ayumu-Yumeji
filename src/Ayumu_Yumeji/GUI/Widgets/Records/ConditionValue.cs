@@ -32,8 +32,7 @@ internal static class ConditionValue
         if (IsNumber(kind))
         {
             ImGui.SetNextItemWidth(Fill);
-            set = NumberInput("##condition", ref value, kind == NeedKind.Variable ? work.Game?.Runtime.Note(Measure.Variable, value) : null);
-            if (kind == NeedKind.Other) value = Math.Max(0, value);
+            set = NumberInput("##condition", ref value, kind == NeedKind.Variable ? work.Game?.Runtime.Note(Measure.Variable, value) : null, kind == NeedKind.Other ? 0 : int.MinValue);
         }
         else
         {

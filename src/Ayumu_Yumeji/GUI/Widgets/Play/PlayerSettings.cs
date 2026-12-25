@@ -11,11 +11,11 @@ internal sealed class PlayerSettings
                          DestinyFile = "Destiny.dll";
     private const int DefaultWidth = 320, DefaultHeight = 240, MostSize = PlayerLimits.MostShort;
     private bool _open;
-    private string _failed = "";
+    private string _failed = "", _rpgRt = "";
     private readonly Dictionary<string, int> _values = [], _was = [];
     private string _engine = "", _enginePath = "", _wasEngine = "", _wasEnginePath = "";
     private Players _players, _wasPlayers;
-    private bool _overridden;
+    private bool _overridden, _destiny;
 
     private enum Kind { Tick, Switch, Variable }
 
@@ -94,6 +94,8 @@ internal sealed class PlayerSettings
             foreach (var (key, _) in game.Runtime.Detected)
                 if (Array.Find(Ticks, entry => entry.Key == key) is { } found) _was[found.Id] = _values[found.Id] = 1;
         _players = _wasPlayers = game.Runtime.Targets;
+        _destiny = game.FileOf(DestinyFile) != null;
+        _rpgRt = game.Runtime.HasRpgRt ? game.Runtime.RpgRtName : game.FileOf("RPG_RT.exe") != null ? "Its RPG_RT.exe is EasyRPG Player" : "No RPG_RT.exe in the game folder";
         _failed = "";
         return true;
     }
@@ -161,19 +163,18 @@ internal sealed class PlayerSettings
     {
         bool appearing = OpenAsked(Title, ref _open);
         if (!BeginDialog(Title)) return;
-        bool destiny = game.FileOf(DestinyFile) != null;
 
         DrawTargets(game);
         ImGui.BeginDisabled(work.ReadOnly);
         DrawScreen(appearing);
         ImGui.Spacing();
         GroupTitle("Patches");
-        DrawPatches(game, destiny);
+        DrawPatches(game);
         GroupTitle("Switches and variables");
         DrawPickers(work);
         ImGui.EndDisabled();
 
-        if (destiny && !_overridden && !DestinyKept(game)) ColoredText(Yellow, "EasyRPG Player stops using Destiny.dll once EasyRPG.ini sets a patch.");
+        if (_destiny && !_overridden && !DestinyKept(game)) ColoredText(Yellow, "EasyRPG Player stops using Destiny.dll once EasyRPG.ini sets a patch.");
         if (_failed.Length > 0) ColoredText(Red, _failed);
         ImGui.Spacing();
         if (Theme.PrimaryButton("OK", DialogButton) | EnterInBox())
@@ -192,15 +193,14 @@ internal sealed class PlayerSettings
 
     private void DrawTargets(Game game)
     {
-        var runtime = game.Runtime;
         InlineLabel("Runs on", InnerGap);
         Tip("The players the game is meant to run on. Lavender notes in the editor name the ones that won't run something.");
-        ImGui.BeginDisabled(!runtime.HasRpgRt);
+        ImGui.BeginDisabled(!game.Runtime.HasRpgRt);
         bool own = (_players & Players.RpgRt) != 0;
         if (ImGui.Checkbox("This game's RPG_RT", ref own)) _players = Toggle(_players, Players.RpgRt, own);
         ImGui.EndDisabled();
         ImGui.SameLine(0, InnerGap);
-        ColoredText(Gray, runtime.HasRpgRt ? runtime.RpgRtName : game.FileOf("RPG_RT.exe") != null ? "Its RPG_RT.exe is EasyRPG Player" : "No RPG_RT.exe in the game folder");
+        ColoredText(Gray, _rpgRt);
         ImGui.SameLine(0, WideGap);
         bool easy = (_players & Players.EasyRpg) != 0;
         if (ImGui.Checkbox("EasyRPG Player", ref easy)) _players = Toggle(_players, Players.EasyRpg, easy);
@@ -235,7 +235,7 @@ internal sealed class PlayerSettings
         Tip("The program the engine is detected from, instead of the game's RPG_RT.exe.");
     }
 
-    private void DrawPatches(Game game, bool destiny)
+    private void DrawPatches(Game game)
     {
         if (!ImGui.BeginTable("##player_ticks", ColumnsFitting(Widest(Boxes, entry => OptionRow.ControlWidth(entry.Label, null)), 3), ImGuiTableFlags.SizingFixedFit)) return;
         foreach (var entry in Boxes)
@@ -243,7 +243,7 @@ internal sealed class PlayerSettings
             ImGui.TableNextColumn();
             DrawTick(entry);
         }
-        if (destiny)
+        if (_destiny)
         {
             ImGui.TableNextColumn();
             bool kept = DestinyKept(game);
@@ -286,7 +286,7 @@ internal sealed class PlayerSettings
         int value = _values[entry.Id];
         ImGui.SetNextItemWidth(ShortNumberWidth);
         ImGui.PushID(entry.Id);
-        if (WholeNumber("##size", ref value)) _values[entry.Id] = Math.Clamp(value, 1, MostSize);
+        if (WholeNumber("##size", ref value, 1, MostSize)) _values[entry.Id] = value;
         ImGui.PopID();
     }
 

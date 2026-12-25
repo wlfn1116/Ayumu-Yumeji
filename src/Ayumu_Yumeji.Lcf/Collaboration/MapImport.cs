@@ -94,14 +94,14 @@ public sealed class MapImport
         }
         foreach (var (from, to, copies) in behind)
             _warnings.Add($"Map {Theirs(from)} {(copies ? "copies an event from" : "teleports to")} map {Theirs(to)}, which isn't imported. " +
-                          ((_nodes.Find(n => n.To == to)?.Name ?? _game.Tree.Maps.GetValueOrDefault(to)?.Name) is { } here ? $"In this game, map {to:0000} is {here}."
+                          ((_nodes.Find(n => n.To == to)?.Name ?? _game.Tree.Maps.GetValueOrDefault(to)?.Name) is { } here ? $"In this game, map {to:0000} {(here.Length > 0 ? $"is {here}" : NoName)}."
                               : $"This game has no map {to:0000}."));
         foreach (int id in chipsets)
         {
             var theirs = _other.Database.Chipsets.GetValueOrDefault(id);
             if (!_game.Database.Chipsets.TryGetValue(id, out var mine)) _warnings.Add($"Tileset {Words.Numbered(id, theirs?.Name)} isn't in this game's database.");
             else if (theirs != null && (mine.File != theirs.File || mine.Name != theirs.Name))
-                _warnings.Add($"Tileset {id:0000} is {theirs.Name} (ChipSet\\{theirs.File}) in the other copy and {mine.Name} (ChipSet\\{mine.File}) here.");
+                _warnings.Add($"Tileset {id:0000} is {Shown(theirs)} in the other copy and {Shown(mine)} here.");
         }
         foreach (var node in _nodes)
             if (_other.Tree.Maps[node.From] is { } info) uses.AddRange(ResourceUses.InMapSettings(info.Id, info.MusicType, info.Music, info.BackgroundType, info.Background));
@@ -110,8 +110,19 @@ public sealed class MapImport
         foreach (var (kind, section) in Named)
             foreach (int id in index.Table(section).Keys.Order())
                 if (_game.Database.Name(section, id) is var mine && _other.Database.Name(section, id) is var theirs && mine != theirs)
-                    _warnings.Add($"{kind} {id:0000} is named \"{mine}\" here and \"{theirs}\" in the other copy.");
+                    _warnings.Add($"{kind} {id:0000} {(mine.Length > 0 ? $"is named \"{mine}\"" : NoName)} here and " +
+                                  $"{(theirs.Length == 0 ? NoName : mine.Length > 0 ? $"\"{theirs}\"" : $"is named \"{theirs}\"")} in the other copy.");
     }
+
+    private const string NoName = "has no name";
+
+    private static string Shown(Chipset tileset) => (tileset.Name, tileset.File) switch
+    {
+        ("", "") => "empty",
+        ("", var file) => $"ChipSet\\{file}",
+        (var name, "") => $"{name} (no file)",
+        var (name, file) => $"{name} (ChipSet\\{file})",
+    };
 
     private static int? Target(EventCommand command) => command.Code switch
     {

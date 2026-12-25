@@ -34,8 +34,10 @@ public static class Transcode
     {
         if (Fits(text, to)) return text;
         lost?.Add(text);
-        return to.GetString(to.GetBytes(text));
+        return Stored(text, to);
     }
+
+    public static string Stored(string text, Encoding encoding) => encoding.GetString(encoding.GetBytes(text));
 
     public static EventCommand[] Commands(EventCommand[] commands, Encoding from, Encoding to, ICollection<string>? lost)
     {

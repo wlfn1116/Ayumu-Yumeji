@@ -47,6 +47,7 @@ internal sealed partial class CollaborationTab
         ControlColumn("##remove", ImGui.GetFrameHeight());
         HeadersRow();
         bool changed = false;
+        int gone = -1;
         for (int i = 0; i < _ranges.Count; i++)
         {
             var range = _ranges[i];
@@ -63,7 +64,7 @@ internal sealed partial class CollaborationTab
                 if (_renamesMine) mine = name;
                 (range, changed) = (range with { Name = name }, true);
             }
-            bool remove = DeleteOnItem();
+            if (DeleteOnItem()) gone = i;
             if (NumbersBox("##switches", DbSections.Switches, range.SwitchFrom, range.SwitchTo) is var (switchFrom, switchTo))
                 (range, changed) = (range with { SwitchFrom = switchFrom, SwitchTo = switchTo }, true);
             if (NumbersBox("##variables", DbSections.Variables, range.VariableFrom, range.VariableTo) is var (variableFrom, variableTo))
@@ -76,24 +77,20 @@ internal sealed partial class CollaborationTab
             if (HelpHovered(disabled: true))
                 WrappedTooltip($"New switches and variables you make come from this range, and your {Words.Delta} carries its name, so a merge keeps your numbers in it.");
             ImGui.TableNextColumn();
-            remove |= Glyphs.Square("x##remove", Glyph.Delete, "Remove range", ImGui.GetFrameHeight());
+            if (Glyphs.Square("x##remove", Glyph.Delete, "Remove range", ImGui.GetFrameHeight())) gone = i;
             ImGui.PopID();
-            if (!remove) continue;
-            _ranges.RemoveAt(i);
-            changed = true;
-            break;
         }
         EndGrid();
-        return changed;
+        if (gone < 0) return changed;
+        _ranges.RemoveAt(gone);
+        return true;
     }
 
     private static (int From, int To)? NumbersBox(string id, DbSection section, int from, int to)
     {
         ImGui.TableNextColumn();
         ImGui.SetNextItemWidth(-1f);
-        if (!TwoNumbers(id, ref from, ref to)) return null;
-        int most = DbSections.Most(section);
-        return (Math.Clamp(from, 0, most), Math.Clamp(to, 0, most));
+        return TwoNumbers(id, ref from, ref to, 0, DbSections.Most(section)) ? (from, to) : null;
     }
 
     private static void DrawClash(NumberRange x, NumberRange y, string what, (int From, int To) here, (int From, int To) there)

@@ -48,7 +48,7 @@ internal sealed partial class ExplorerTab
         if (rings) DrawRings(dl, numbers: true);
         DrawNames(graph, dl, alone);
 
-        ShowTips(graph, hovered && !dragging);
+        ShowTips(graph, hovered && !dragging && UI.MouseUsedLast);
         TakeClicks(graph, over, hovered, released);
         if (keys) GraphKeys(graph);
         DrawMapMenu(graph);

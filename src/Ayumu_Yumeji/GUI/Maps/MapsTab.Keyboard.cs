@@ -79,7 +79,7 @@ internal sealed partial class MapsTab
                 DoubleClickSquare(map, square, ends);
             }
             else if (_cursor.Menu) OpenSquareMenu(map, square, beside);
-            else if (_cursor.Shown && ImGui.GetTime() - _cursorMovedAt >= ImGui.GetStyle().HoverDelayNormal)
+            else if (_cursor.Shown && !UI.MouseUsedLast && ImGui.GetTime() - _cursorMovedAt >= ImGui.GetStyle().HoverDelayNormal)
                 HoverTip(map, square, (min, max));
             return;
         }

@@ -295,7 +295,7 @@ internal sealed partial class DatabaseTab
         RecordForm.Row("Attacks");
         int attacks = data.Int("attacks") + 1;
         ImGui.SetNextItemWidth(NumberWidth);
-        if (WholeNumber("##attacks", ref attacks)) data.Set("attacks", Math.Clamp(attacks, 1, PlayerLimits.MostInt) - 1);
+        if (WholeNumber("##attacks", ref attacks, 1, PlayerLimits.MostInt)) data.Set("attacks", attacks - 1);
         RecordForm.Row("Ranged weapon");
         data.Check("ranged", "Use");
         ImGui.BeginDisabled(!ranged);

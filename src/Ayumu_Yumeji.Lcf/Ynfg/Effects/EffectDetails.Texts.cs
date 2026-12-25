@@ -12,9 +12,10 @@ public sealed partial class EffectDetails
 
     public string Text(string key) => TextOf(_effect.Items[0], key);
 
-    public void SetText(string key, string text, PoFile? terms)
+    public bool SetText(string key, string text, PoFile? terms)
     {
         string was = Text(key);
+        if (Transcode.Stored(text, _db.Encoding) == was) return false;
         var records = _db.Table(DbSections.Items);
         foreach (int item in Alike(key, was))
         {
@@ -23,6 +24,7 @@ public sealed partial class EffectDetails
             terms?.CarryTerm(new(DbSections.Items, item, key), own, TextOf(item, key));
         }
         _db.Touch(DbSections.Items);
+        return true;
     }
 
     public PoEntry? Term(string key, PoFile terms) => terms.Term(new(DbSections.Items, _effect.Items[0], key), Text(key));

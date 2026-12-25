@@ -114,7 +114,7 @@ internal sealed partial class Playtest
         {
             var save = SaveFile.Of(pages, game);
             foreach (var (kind, id, value) in facts)
-                if (kind == NeedKind.Actor && value != 0 && !save.InParty(id)) work.Log.LogWarning($"{game.Database.ActorName(id)} isn't in the party, because it only has room for {SaveFile.MostParty}.");
+                if (kind == NeedKind.Actor && value != 0 && !save.InParty(id)) work.Log.LogWarning($"Actor {work.Label(id, game.Database.ActorName(id))} isn't in the party, because it only has room for {SaveFile.MostParty}.");
             if (PageRules.SaveBeneath(pages) != null) return save;
             foreach (var kit in save.Party.Select(actor => Initial(game, actor)).Where(kit => kit.Worn.Any(TakenAway)))
                 starters.Add(kit with { Worn = [.. kit.Worn.Select(item => TakenAway(item) ? 0 : item)] });

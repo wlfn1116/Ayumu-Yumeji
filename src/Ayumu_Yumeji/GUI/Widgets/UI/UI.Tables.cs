@@ -216,7 +216,7 @@ internal static partial class UI
             var source = ImGui.GetCurrentContext().ActiveIdSource;
             if (ImGui.IsItemDeactivated() && source == ImGuiInputSource.Mouse && MouseOver() || ImGui.IsItemActivated() && source != ImGuiInputSource.Mouse)
                 order.Clicked = label;
-            if (!ReferenceEquals(shown, label) && MouseOver()) WrappedTooltip(label);
+            if (!ReferenceEquals(shown, label) && ImGui.IsItemHovered()) WrappedTooltip(label);
             order.Columns.Add(label);
             if (by.Column == label) SortArrow(by.Down);
             ImGui.PopID();

@@ -205,7 +205,7 @@ internal sealed partial class ItemCompare
         if (here.Count == 0) return;
         if (under != null && ImGui.IsMouseClicked(ImGuiMouseButton.Left) || _cursor.Space || _cursor.Enter)
             Select(here[(here.FindIndex(mark => mark.Change == _selected) + 1) % here.Count].Change, look: false);
-        if (under != null && ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) HoverTip(here);
+        if (under != null && MouseUsedLast && ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) HoverTip(here);
     }
 
     private static void ZoomKeys(MapLens lens, ref bool fit)

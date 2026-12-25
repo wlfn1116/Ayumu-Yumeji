@@ -160,7 +160,7 @@ internal sealed partial class EffectsTab
         BeginOwn("Repeat every", details, details.Passive, details.AddPassive);
         int every = details.Passive?.Every ?? 0;
         ImGui.SetNextItemWidth(NumberWidth);
-        if (WholeNumber("##every", ref every) && details.Passive is { } passive) passive.Every = Math.Max(0, every);
+        if (WholeNumber("##every", ref every, least: 0) && details.Passive is { } passive) passive.Every = every;
         Unit(Tenths);
         EndOwn(details);
         DrawPart("equipped", details, details.Passive);

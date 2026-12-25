@@ -146,10 +146,7 @@ internal sealed partial class CollaborationTab
         if (plan.Blocked is { } blocked) ColoredText(Red, blocked);
         else
         {
-            int maps = plan.Nodes.Count(n => !n.IsArea), areas = plan.Nodes.Count - maps;
-            ImGui.TextUnformatted($"Imports {Words.Counted(maps, "map")}" + (areas > 0 ? $" and {Words.Counted(areas, "area")}" : "") +
-                                  $" as {string.Join(", ", plan.Nodes.Select(n => n.To.ToString("0000")))}" +
-                                  (plan.Files.Count > 0 ? $", and copies {Words.Counted(plan.Files.Count, "file")} they need." : "."));
+            ImGui.TextUnformatted($"Imports {Described(plan.Nodes)}" + (plan.Files.Count > 0 ? $", and copies {Words.Counted(plan.Files.Count, "file")} they need." : "."));
             foreach (string warning in plan.Warnings) ColoredText(Yellow, warning);
         }
         ImGui.PopTextWrapPos();
@@ -163,6 +160,12 @@ internal sealed partial class CollaborationTab
         if (!go) return;
         _plan = null;
         work.Guard(() => Import(game, plan));
+    }
+
+    private static string Described(IReadOnlyList<MapImport.Node> nodes)
+    {
+        int maps = nodes.Count(node => !node.IsArea), areas = nodes.Count - maps;
+        return Words.Counted(maps, "map") + (areas > 0 ? $" and {Words.Counted(areas, "area")}" : "") + $" as {string.Join(", ", nodes.Select(node => node.To.ToString("0000")))}";
     }
 
     private void Compare(Game game, Game other)
@@ -196,8 +199,7 @@ internal sealed partial class CollaborationTab
         {
             var made = plan.Apply(work.Settings.SaveBackups, force);
             _imported.Clear();
-            _imported.Add($"Imported {Words.Counted(made.Count(n => !n.IsArea), "map")} as {string.Join(", ", made.Select(n => n.To.ToString("0000")))}" +
-                          (plan.Files.Count > 0 ? $", and copied {Words.Counted(plan.Files.Count, "file")}." : "."));
+            _imported.Add($"Imported {Described(made)}" + (plan.Files.Count > 0 ? $", and copied {Words.Counted(plan.Files.Count, "file")}." : "."));
             _imported.AddRange(plan.Warnings);
             work.GameChanged();
             work.Reindex(made.Where(n => !n.IsArea).Select(n => n.To));

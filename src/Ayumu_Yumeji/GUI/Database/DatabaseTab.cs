@@ -237,7 +237,7 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
         {
             int count = save.ItemCount(id);
             ImGui.SetNextItemWidth(Fill);
-            if (changed = NumberInput("##count", ref count, work.Game?.Runtime.Note(Measure.Items, count))) save.SetItem(id, count);
+            if (changed = NumberInput("##count", ref count, work.Game?.Runtime.Note(Measure.Items, count), 0, PlayerLimits.MostByte)) save.SetItem(id, count);
         }
         ImGui.EndDisabled();
         if (changed) work.SaveChanged();

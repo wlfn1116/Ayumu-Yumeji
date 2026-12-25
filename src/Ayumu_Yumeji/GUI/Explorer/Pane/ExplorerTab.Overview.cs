@@ -10,7 +10,7 @@ internal sealed partial class ExplorerTab
 {
     private (MapGraph? Graph, int Version, int Center, int Open, int Hidden) _overviewOf;
     private readonly List<(string Name, string Value)> _overview = [];
-    private readonly string[] _linkKey = ["", "", "", ""];
+    private readonly string[] _linkKey = ["", "", "", "", ""];
     private readonly List<(int Node, string Label)> _noWayIn = [];
     private readonly List<(CommandPlace At, string Label)> _unsure = [];
     private (MapGraph? Graph, int Version, int Names) _unsureOf;
@@ -74,7 +74,7 @@ internal sealed partial class ExplorerTab
 
     private void DrawLinkKey(MapGraph graph, bool[]? open)
     {
-        if (graph.Pairs.Length == 0) return;
+        if (graph.Count == 0) return;
         if (_linkKeyOf != (graph, _openVersion))
         {
             _linkKeyOf = (graph, _openVersion);
@@ -90,33 +90,40 @@ internal sealed partial class ExplorerTab
             }
             string[] names = open == null ? ["No conditions", "Chance", "Conditional", "Uncertain"] : ["Open", "Chance", "Closed", "Uncertain"];
             for (int i = 0; i < 4; i++) _linkKey[i] = $"{names[i]} ({drawn[i]})";
+            _linkKey[4] = $"Maps with no links ({graph.Unlinked})";
         }
         var dl = ImGui.GetWindowDrawList();
-        float square = ImGui.GetFrameHeight(), gap = InnerGap, wide = Em(1.6f);
-        var ticks = work.Settings.ExplorerLinkKinds;
+        var settings = work.Settings;
+        float wide = Em(1.6f);
         GroupTitle("Links");
-        for (var dash = ExportDash.Solid; dash <= ExportDash.Wavy; dash++)
+        for (var dash = ExportDash.Solid; dash <= ExportDash.Wavy && graph.Pairs.Length > 0; dash++)
         {
-            ImGui.PushID((int)dash);
-            bool on = ticks[(int)dash];
-            if (ImGui.Selectable("##link_kind", false, ImGuiSelectableFlags.AllowOverlap, new Vector2(0f, square))) on = !on;
-            ImGui.SameLine(0, 0);
-            ImGui.Checkbox("##link_tick", ref on);
-            ticks[(int)dash] = on;
-            ImGui.SameLine(0, gap);
-            Vector2 at = ImGui.GetCursorScreenPos();
-            ImGui.Dummy(new Vector2(wide, square));
-            float middle = Whole(at.Y + square * 0.5f);
-            Link(dl, new Vector2(at.X, middle), new Vector2(at.X + wide, middle), 1f, open != null && dash == ExportDash.Dashed ? Faded(ClosedRed, 0.9f * ClosedAlpha) : Faded(Line, 0.9f), 0f, dash);
-            ImGui.SameLine(0, gap);
-            ImGui.AlignTextToFramePadding();
-            TextFitted(_linkKey[(int)dash]);
+            Vector2 at = DrawKeyRow((int)dash, wide, ref settings.ExplorerLinkKinds[(int)dash]);
             if (dash == ExportDash.Dotted && ImGui.IsItemHovered())
                 WrappedTooltip("The teleports of these links depend on a random number, so no conditions close them.");
             if (dash == ExportDash.Wavy && ImGui.IsItemHovered())
                 WrappedTooltip("The teleports of these links depend on something no save settles, such as a timer, or take their map from variables that can hold several maps.");
-            ImGui.PopID();
+            Link(dl, at, at + new Vector2(wide, 0f), 1f, open != null && dash == ExportDash.Dashed ? Faded(ClosedRed, 0.9f * ClosedAlpha) : Faded(Line, 0.9f), 0f, dash);
         }
+        Vector2 alone = DrawKeyRow(4, wide, ref settings.ExplorerUnlinked);
+        dl.AddCircleFilled(new Vector2(Whole(alone.X + wide * 0.5f), alone.Y), Em(0.25f), Faded(Line, 0.9f));
+    }
+
+    private Vector2 DrawKeyRow(int row, float wide, ref bool on)
+    {
+        float square = ImGui.GetFrameHeight(), gap = InnerGap;
+        ImGui.PushID(row);
+        if (ImGui.Selectable("##link_kind", false, ImGuiSelectableFlags.AllowOverlap, new Vector2(0f, square))) on = !on;
+        ImGui.SameLine(0, 0);
+        ImGui.Checkbox("##link_tick", ref on);
+        ImGui.SameLine(0, gap);
+        Vector2 at = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(new Vector2(wide, square));
+        ImGui.SameLine(0, gap);
+        ImGui.AlignTextToFramePadding();
+        TextFitted(_linkKey[row]);
+        ImGui.PopID();
+        return new Vector2(at.X, Whole(at.Y + square * 0.5f));
     }
 
     private void DrawOverview(Game game, MapGraph graph)

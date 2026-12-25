@@ -72,12 +72,12 @@ internal sealed partial class RecordForm
     public bool TextBox(StructDef def, ChunkList c, string key, float width = Fill, string? hint = null)
     {
         var f = Field(def, key);
-        string text = Text(c, f);
+        string was = Text(c, f), text = was;
         ImGui.SetNextItemWidth(width);
         ImGui.BeginDisabled(Locked);
         bool typed = hint == null ? Input(Id("##", key), ref text) : InputHint(Id("##", key), hint, ref text);
         ImGui.EndDisabled();
-        if (!typed) return false;
+        if (!typed || Transcode.Stored(text, Db.Encoding) == was) return false;
         if (hint == null || text.Length > 0) return Put(c, f, text);
         c.Drop(f.Id);
         return Touched = true;
@@ -89,9 +89,9 @@ internal sealed partial class RecordForm
         int value = LcfValue.Int(c, f, Is2003);
         ImGui.SetNextItemWidth(width != 0f ? width : NumberWidth);
         ImGui.BeginDisabled(Locked);
-        bool typed = NumberInput(Id("##", key), ref value, _game!.Runtime.Note(RuntimeLimits.Of(def.Name, key), value));
+        bool typed = NumberInput(Id("##", key), ref value, _game!.Runtime.Note(RuntimeLimits.Of(def.Name, key), value), least, most);
         ImGui.EndDisabled();
-        return typed && Put(c, f, Math.Clamp(value, least, most));
+        return typed && Put(c, f, value);
     }
 
     public bool Optional(StructDef def, ChunkList c, string key, int least, int most, int usual, string hint)
@@ -116,12 +116,12 @@ internal sealed partial class RecordForm
     public bool Slider(StructDef def, ChunkList c, string key, int least, int most, float width = Fill, bool past = false)
     {
         var f = Field(def, key);
-        int value = LcfValue.Int(c, f, Is2003);
+        int value = LcfValue.Int(c, f, Is2003), shown = value;
         ImGui.SetNextItemWidth(width);
         ImGui.BeginDisabled(Locked);
-        bool moved = SliderInt(Id("##", key), ref value, least, most);
+        bool moved = SliderInt(Id("##", key), ref shown, least, most);
         ImGui.EndDisabled();
-        return moved && Put(c, f, Math.Clamp(value, least, past ? PlayerLimits.MostInt : most));
+        return moved && Changes(ref value, Math.Clamp(shown, least, past ? PlayerLimits.MostInt : most)) && Put(c, f, value);
     }
 
     public bool Check(StructDef def, ChunkList c, string key, string label)
@@ -235,10 +235,10 @@ internal sealed partial class RecordForm
             InlineLabel(Gray, part.Label, InnerGap);
             int value = LcfValue.Int(sound, part, Is2003);
             ImGui.SetNextItemWidth(ShortNumberWidth);
-            if (WholeNumber(Id("##", part.Key), ref value))
+            var (least, most) = PlayerLimits.OfSound(part.Key);
+            if (WholeNumber(Id("##", part.Key), ref value, least, most))
             {
-                var (least, most) = PlayerLimits.OfSound(part.Key);
-                LcfValue.SetInt(sound, part, Math.Clamp(value, least, most));
+                LcfValue.SetInt(sound, part, value);
                 changed = true;
             }
             ImGui.SameLine();

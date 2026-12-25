@@ -49,7 +49,7 @@ internal sealed partial class ExplorerTab
         {
             bool reached = graph.Distances[node] >= 0, near = depth < 0 || (reached && graph.Distances[node] <= depth);
             _shown[node] = only ? _onRoute[node] : links ? _connected[node]
-                : ((settings.ExplorerUnlinked || graph.Groups[node] >= 0) && (reached || !hide) && near && (_links == graph || _links.Linked(node))) || node == selected || (searching && _isFound[node]) || _onRoute[node];
+                : ((graph.Groups[node] < 0 ? settings.ExplorerUnlinked : _links == graph || _links.Linked(node)) && (reached || !hide) && near) || node == selected || (searching && _isFound[node]) || _onRoute[node];
             _faint[node] = !only && !links && !_onRoute[node] && ((!reached && dim) || (searching && !_isFound[node]));
             _tint[node] = settings.ExplorerColour switch
             {

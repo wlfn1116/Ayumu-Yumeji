@@ -26,8 +26,8 @@ internal sealed partial class CommandListView
         {
             case ParamKind.Number:
                 ImGui.SetNextItemWidth(width);
-                if (NumberInput("##v", ref value, game.Runtime.Note(CommandRules.MeasureOf(_editCode, param, _editArgs), value)) && param.Bounded)
-                    value = Math.Clamp(value, param.Min, param.Most);
+                var (least, most) = param.Bounded ? (param.Min, param.Most) : (int.MinValue, int.MaxValue);
+                NumberInput("##v", ref value, game.Runtime.Note(CommandRules.MeasureOf(_editCode, param, _editArgs), value), least, most);
                 break;
             case ParamKind.Time:
                 DrawTime(ref value);
@@ -226,7 +226,7 @@ internal sealed partial class CommandListView
         if (Chipset(game, work) is not { } picture)
         {
             ImGui.SetNextItemWidth(NumberWidth);
-            if (WholeNumber("##v", ref value)) value = Math.Clamp(value, param.Min, param.Max);
+            WholeNumber("##v", ref value, param.Min, param.Max);
             return;
         }
         bool upper = _editArgs[0] != 0;
@@ -290,6 +290,6 @@ internal sealed partial class CommandListView
         if (!typed) return;
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (WholeNumber("##event", ref value)) value = Math.Max(1, value);
+        WholeNumber("##event", ref value, least: 1);
     }
 }

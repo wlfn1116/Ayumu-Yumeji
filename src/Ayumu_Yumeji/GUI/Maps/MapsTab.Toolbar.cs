@@ -133,7 +133,7 @@ internal sealed partial class MapsTab
         float copiesLabel = LabelWidth("Copies each way", "Opacity");
         FormLabel("Copies each way", copiesLabel);
         ImGui.SetNextItemWidth(Em(9f));
-        if (WholeNumber("##loop_copy_rings", ref settings.LoopCopyRings)) settings.LoopCopyRings = Math.Clamp(settings.LoopCopyRings, 1, 99);
+        WholeNumber("##loop_copy_rings", ref settings.LoopCopyRings, 1, 99);
         FormLabel("Opacity", copiesLabel);
         ImGui.SetNextItemWidth(Em(9f));
         int opacity = (int)MathF.Round(settings.LoopCopyOpacity * 100f);

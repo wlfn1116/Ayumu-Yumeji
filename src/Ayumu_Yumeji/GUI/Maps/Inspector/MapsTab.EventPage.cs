@@ -294,7 +294,6 @@ internal sealed partial class MapsTab
         ImGui.SameLine(0, inner);
         TextFitted("sec or less");
         ImGui.PopID();
-        if (changed) seconds = PlayerLimits.Seconds(minutes, rest);
-        return changed;
+        return changed && Changes(ref seconds, PlayerLimits.Seconds(minutes, rest));
     }
 }

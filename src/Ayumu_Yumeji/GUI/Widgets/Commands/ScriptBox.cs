@@ -218,7 +218,7 @@ internal sealed unsafe class ScriptBox
         if (!ImGui.IsWindowHovered()) return;
         var mouse = ImGui.GetMousePos();
         if (mouse.X >= box.Pos.X || mouse.Y < min.Y || mouse.Y >= max.Y) return;
-        if (marks.TryGetValue((int)MathF.Floor((mouse.Y - y0) / font), out var shown)) WrappedTooltip(shown.Text);
+        if (MouseUsedLast && marks.TryGetValue((int)MathF.Floor((mouse.Y - y0) / font), out var shown)) WrappedTooltip(shown.Text);
         if (box.ScrollMax.Y <= 0f) return;
         ImGuiP.SetKeyOwner(ImGuiKey.MouseWheelY, ImGui.GetID("##numbers"), ImGuiInputFlags.None);
         float wheel = ImGui.GetIO().MouseWheel;

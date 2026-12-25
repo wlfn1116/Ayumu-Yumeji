@@ -69,7 +69,7 @@ internal sealed partial class MapsTab
             if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) DoubleClickSquare(map, square, ends);
             else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ClickSquare(map, square, ends, drags: true)) StartArea(view);
             if (ImGui.IsMouseReleased(ImGuiMouseButton.Right) && !_panned) OpenSquareMenu(map, square, null);
-            if (!MouseBusy && !ImGui.IsPopupOpen("##square_menu") && ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) HoverTip(map, square);
+            if (!MouseBusy && MouseUsedLast && !ImGui.IsPopupOpen("##square_menu") && ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) HoverTip(map, square);
         }
         else if (pointer && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
