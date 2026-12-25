@@ -64,7 +64,7 @@ public sealed record ShownPicture
         if ((options & KeepsTint) == 0) picture = picture with { Tone = ManiacPart(17, 3) != 0 ? Tone.None : new(A(8), A(9), A(10), A(11)) };
         if ((options & KeepsFlips) == 0) picture = picture with { FlipsAcross = (flips & 1) != 0, FlipsDown = (flips & 2) != 0 };
         if ((options & KeepsEffects) == 0)
-            picture = picture with { Angle = maniac && A(12) == FixedAngle && Part(angleModes, 0) == 0 && Part(angleModes, 1) == 0 ? A(13) / (A(divisor) == 0 ? 1 : A(divisor)) : 0 };
+            picture = picture with { Angle = maniac && A(12) == FixedAngle && Part(angleModes, 0) == 0 && Part(angleModes, 1) == 0 ? (int)((long)A(13) / (A(divisor) == 0 ? 1 : A(divisor))) : 0 };
         return picture;
 
         (int, int)? Placed() =>

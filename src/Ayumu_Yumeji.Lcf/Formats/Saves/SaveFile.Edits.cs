@@ -135,7 +135,7 @@ public sealed partial class SaveFile
         if (!byClass && !db.Table(DbSections.Actors).TryGetValue(actor, out record)) return 0;
         var def = LcfSchema.Struct((byClass ? DbSections.Classes : DbSections.Actors).Struct);
         int Of(string key) => LcfValue.Int(record!, def.Field(key)!, db.Is2003);
-        return Experience.Total(level, Of("exp_base"), Of("exp_inflation"), Of("exp_correction"), db.Is2003);
+        return Experience.Total(level, Of("exp_base"), Of("exp_inflation"), Of("exp_correction"), Experience.Rules(db));
     }
 
     public void SetActorName(int id, string? name)

@@ -81,7 +81,7 @@ internal sealed partial class GameTab(Workspace work) : ITab
         InputHint("##game_folder", "Folder with RPG_RT.ldb or EASY_RT.edb", ref _folder);
         bool entered = EnterPressed();
         ImGui.SameLine();
-        if (Glyphs.Button("Open...", Glyph.Open, filled: true) && NativeDialogs.PickFolder(_folder, out string picked))
+        if (Glyphs.Button("Open...", Glyph.Open, filled: true) && NativeDialogs.PickFolder(_folderCheck.Answered ? _folder : null, out string picked))
         {
             _folder = picked;
             entered = true;
@@ -111,11 +111,7 @@ internal sealed partial class GameTab(Workspace work) : ITab
         ImGui.SetNextItemWidth(Fill);
         if (!FittedCombo("##recent", work.Game?.Folder ?? "Pick a recent folder")) return;
         foreach (string recent in work.Settings.RecentGames.ToArray())
-            if (ComboRow(recent, recent == work.Game?.Folder))
-            {
-                (_folder, bool readOnly) = (recent, _readOnly);
-                work.Guard(() => work.OpenGame(recent, readOnly));
-            }
+            if (ComboRow(recent, recent == work.Game?.Folder)) (_folder, _entered) = (recent, OnDisk.Typed(recent));
         ImGui.EndCombo();
     }
 

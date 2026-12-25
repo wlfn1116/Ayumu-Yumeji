@@ -193,7 +193,8 @@ public static partial class CommandForms
         bool numbering = bounds[1] == "#";
         return def with
         {
-            Numbering = numbering, Past = bounds[1].EndsWith('+'), Min = int.Parse(bounds[0]), Max = numbering ? 0 : int.Parse(bounds[1].TrimEnd('+')),
+            Numbering = numbering, Below = bounds[0].StartsWith('+'), Past = bounds[1].EndsWith('+'),
+            Min = int.Parse(bounds[0].TrimStart('+')), Max = numbering ? 0 : int.Parse(bounds[1].TrimEnd('+')),
             After = bounds.Length > 2 ? bounds[2] : def.After, Scale = bounds.Length > 3 ? int.Parse(bounds[3]) : 1,
         };
     }

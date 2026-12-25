@@ -31,6 +31,9 @@ public static class ResourceUses
         _ => null,
     };
 
+    public static string FolderOf(StructDef def, FieldDef field, ChunkList record) =>
+        field.Of == "Battle" && record.Int(def.Field("large")!.Id) != 0 ? "Battle2" : field.Of;
+
     public static void InCommands(EventCommand[] commands, Encoding encoding, CommandPlace at, Action<ResourceUse> found, Func<byte[], string>? decode = null)
     {
         for (int line = 0; line < commands.Length; line++)
@@ -166,7 +169,7 @@ public static class ResourceUses
             {
                 case FieldKind.Text when field.Of.Length > 0:
                     if (record.Get(field.Id) is { Length: > 0 } text && encoding.GetString(text.Span) is var name && !IsNone(name))
-                        uses.Add(new ResourceUse(field.Of, name, null, At(field)));
+                        uses.Add(new ResourceUse(FolderOf(def, field, record), name, null, At(field)));
                     break;
                 case FieldKind.Struct when record.Get(field.Id) is { } inner:
                     Walk(LcfIO.ReadStruct(inner), LcfSchema.Struct(field.Of), encoding, is2003, At(field), uses, 0);

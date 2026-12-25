@@ -62,6 +62,7 @@ public sealed record ParamDef(int Index, string Label, ParamKind Kind, string[] 
     public int Mask { get; init; }
     public bool Numbering { get; init; }
     public bool Past { get; init; }
+    public bool Below { get; init; }
 
     public int[] Order { get; init; } = [];
 
@@ -74,6 +75,8 @@ public sealed record ParamDef(int Index, string Label, ParamKind Kind, string[] 
     public string Name => Label.Length > 0 ? Label : Group;
 
     public int Most => Numbering ? FileLimits.Names : Past ? MostInt / Scale : Max;
+
+    public int Least => Below ? -MostInt / Scale : Min;
 
     public int Span => Kind switch { ParamKind.Place => 3, ParamKind.Square => 2, ParamKind.TintSample or ParamKind.FlashSample => 4, _ => 1 };
 

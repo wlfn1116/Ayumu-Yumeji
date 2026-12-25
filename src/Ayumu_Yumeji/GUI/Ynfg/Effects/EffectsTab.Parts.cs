@@ -101,7 +101,7 @@ internal sealed partial class EffectsTab
         ImGui.BeginDisabled(!details.TakesActionAbility || ability == 0 || work.ReadOnly || work.FullIndex == null);
         FormLabel("Duration", _label);
         ImGui.SetNextItemWidth(NumberWidth);
-        ImGui.InputInt("##lasts", ref lasts, 0, 0);
+        WholeNumber("##lasts", ref lasts);
         if (TypedIn(out bool left)) work.Edits.WhenLeft(game.Database, left, _ => Act(ability, Math.Max(0, lasts)));
         Tip("How long the ability lasts. With 0, it stays on until the key is pressed again.", disabled: true);
         Unit(Tenths);
@@ -137,8 +137,8 @@ internal sealed partial class EffectsTab
         ImGui.SameLine(0, InnerGap);
         int steps = attack.Steps;
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##steps", ref steps, 0, 0);
-        if (TypedIn(out bool left)) work.Edits.WhenLeft(db, left, _ => Set(attack with { Steps = Math.Clamp(steps, 1, Characters - attack.Place) }));
+        WholeNumber("##steps", ref steps);
+        if (TypedIn(out bool left)) work.Edits.WhenLeft(db, left, _ => Set(attack with { Steps = Math.Clamp(steps, 1, Math.Max(1, Characters - attack.Place)) }));
         Tip("How many characters of the CharSet it shows in a row, 0.1 sec each.", disabled: true);
         Unit("frames");
         ImGui.SameLine();
@@ -160,7 +160,7 @@ internal sealed partial class EffectsTab
         BeginOwn("Repeat every", details, details.Passive, details.AddPassive);
         int every = details.Passive?.Every ?? 0;
         ImGui.SetNextItemWidth(NumberWidth);
-        if (ImGui.InputInt("##every", ref every, 0, 0) && details.Passive is { } passive) passive.Every = Math.Max(0, every);
+        if (WholeNumber("##every", ref every) && details.Passive is { } passive) passive.Every = Math.Max(0, every);
         Unit(Tenths);
         EndOwn(details);
         DrawPart("equipped", details, details.Passive);

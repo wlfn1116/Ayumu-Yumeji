@@ -78,10 +78,10 @@ internal sealed partial class MapsTab
         int width = _dungeon.RoomWidth, height = _dungeon.RoomHeight;
         FormLabel("Room width", label);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##room_width", ref width, 0, 0);
+        WholeNumber("##room_width", ref width);
         FormLabel("Room height", label);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##room_height", ref height, 0, 0);
+        WholeNumber("##room_height", ref height);
         ImGui.EndDisabled();
         _dungeon = _dungeon with { RoomWidth = Math.Clamp(width, 1, DungeonSettings.MostRoom), RoomHeight = Math.Clamp(height, 1, DungeonSettings.MostRoom) };
         bool surround = _dungeon.Surround;

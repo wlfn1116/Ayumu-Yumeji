@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
 
-public static class OnDisk
+public static partial class OnDisk
 {
     private const char Stored = '\\';
     private static readonly long Settled = TimeSpan.FromSeconds(2).Ticks;
@@ -27,7 +28,15 @@ public static class OnDisk
     public static string NameOf(string path)
     {
         string name = Path.GetFileNameWithoutExtension(path);
-        return OperatingSystem.IsWindows() ? name : name.Normalize();
+        return OperatingSystem.IsWindows() ? name : Composed(name);
+    }
+
+    public static string Composed(string name) => Composable().Replace(name, part => part.Value.Normalize());
+
+    internal static string Named(IEnumerable<string> folders, string relative)
+    {
+        string composed = Composed(relative);
+        return composed != relative && folders.Any(folder => File.Exists(Path.Combine(folder, relative))) ? relative : composed;
     }
 
     public static string Typed(string path) => path.Trim().Trim('"');
@@ -84,7 +93,7 @@ public static class OnDisk
     {
         string direct = Path.Combine(folder, name);
         if (name.Length == 0 || Path.Exists(direct)) return direct;
-        try { return Names(folder).TryGetValue(name.Normalize(), out string? found) ? Path.Combine(folder, found) : direct; }
+        try { return Names(folder).TryGetValue(Composed(name), out string? found) ? Path.Combine(folder, found) : direct; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return direct; }
     }
 
@@ -94,8 +103,11 @@ public static class OnDisk
         if (Folders.TryGetValue(folder, out var known) && known.Changed == changed) return known.Names;
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (!Directory.Exists(folder)) return names;
-        foreach (string entry in Directory.EnumerateFileSystemEntries(folder)) names.TryAdd(Path.GetFileName(entry).Normalize(), Path.GetFileName(entry));
+        foreach (string entry in Directory.EnumerateFileSystemEntries(folder)) names.TryAdd(Composed(Path.GetFileName(entry)), Path.GetFileName(entry));
         if (DateTime.UtcNow.Ticks - changed.Ticks > Settled) Folders[folder] = (changed, names);
         return names;
     }
+
+    [GeneratedRegex(@"[^\u2000-\u2FFF\uD800-\uDFFF\uF900-\uFAFF\uFFFE]+")]
+    private static partial Regex Composable();
 }

@@ -56,7 +56,7 @@ internal sealed partial class DatabaseTab
         int count = _references.Count + _uses.Count;
         if (count == 0)
         {
-            ColoredText(Gray, "Nothing in the game uses it.");
+            ColoredText(Gray, $"Nothing {(index?.Failed.Count > 0 || game.Database.ReadInPart ? "that could be read" : "in the game")} uses it.");
             return;
         }
         ImGui.SetNextItemWidth(-(ClearButtonSize + InnerGap));
@@ -84,7 +84,7 @@ internal sealed partial class DatabaseTab
     {
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, MathF.Min(Em(26f), ImGui.GetContentRegionAvail().X - Em(9f)));
-        ImGui.TableSetupColumn("What", ImGuiTableColumnFlags.WidthStretch);
+        ControlColumn("What", Em(7f), stretch: true);
         HeadersRow("used_in", shown, fresh, UseOrder);
         (DbSection Section, int Id)? open = null;
         foreach (int row in VisibleRows(shown.Count))

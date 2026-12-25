@@ -83,7 +83,12 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
     {
         if (work.Game is not { } game) return;
         TakeReading(game);
-        if (_language == null || DeltaFolder.SameFolder(Path.GetDirectoryName(Path.GetDirectoryName(_language.Folder))!, game.WriteFolder)) return;
+        if (_language == null) return;
+        if (DeltaFolder.SameFolder(Path.GetDirectoryName(Path.GetDirectoryName(_language.Folder))!, game.WriteFolder))
+        {
+            _language = Translation.Of(game, _language.Folder);
+            return;
+        }
         Choose(null);
         (_stateFor, _spotsFor, _spots) = (default, default, []);
         _files.Clear();
@@ -138,7 +143,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
     private void Follow(Game game)
     {
         _followed = (work.GameVersion, work.TranslationVersion, game.FilesVersion);
-        _folders = work.TryRead("the game's translations", () => Translation.Folders(game), toldOnceFor: game.Folder) ?? [];
+        _folders = work.TryRead("the game's translations", () => Translation.Folders(game), toldOnceFor: game.Folder) ?? (_language == null ? [] : _folders);
         if (_language == null || Unsaved == 0)
         {
             var shown = work.Translation is { } mounted && _folders.Contains(mounted.Folder) ? mounted : null;

@@ -163,7 +163,7 @@ internal sealed partial class MapsTab
         FormLabel("Tile count", label);
         ImGui.SetNextItemWidth(ShortNumberWidth);
         if (appearing) ImGui.SetKeyboardFocusHere();
-        ImGui.InputInt("##shift_count", ref _shiftCount, 0, 0);
+        WholeNumber("##shift_count", ref _shiftCount);
         bool sideways = _shiftDirection is 1 or 2;
         _shiftCount = Math.Clamp(_shiftCount, 1, Map is { } open ? sideways ? open.Width : open.Height : 1);
 

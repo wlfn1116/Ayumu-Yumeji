@@ -1,3 +1,5 @@
+using Ayumu_Yumeji.Lcf;
+
 namespace Ayumu_Yumeji.GUI;
 
 internal static class SoundFonts
@@ -13,6 +15,6 @@ internal static class SoundFonts
         if (Chosen.Length > 0) return File.Exists(Chosen) ? Chosen : null;
         if (OperatingSystem.IsMacOS()) return null;
         return _found ??= Folders.Prepend(AppContext.BaseDirectory).Where(Directory.Exists)
-            .Select(folder => Directory.EnumerateFiles(folder, "*.sf2").Order().FirstOrDefault()).FirstOrDefault(file => file != null);
+            .Select(folder => Directory.EnumerateFiles(folder, "*.sf2", OnDisk.AnyCase).Order().FirstOrDefault()).FirstOrDefault(file => file != null);
     }
 }

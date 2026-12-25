@@ -40,6 +40,23 @@ public abstract class DatabaseLists
         }
     }
 
+    public bool Damaged(DbSection section)
+    {
+        lock (Tables)
+        {
+            if (section.IsTable) Table(section);
+            else Single(section);
+            return Unreadable.Contains(section.Chunk);
+        }
+    }
+
+    public bool ReadInPart => DbSections.All.Any(section => (Is2003 || !section.Only2003) && Damaged(section));
+
+    public virtual ChunkList Single(DbSection section)
+    {
+        lock (Tables) return Read(section, LcfIO.ReadStruct);
+    }
+
     private protected T Read<T>(DbSection section, Func<ReadOnlyMemory<byte>?, T> read) where T : class, new()
     {
         if (LcfIO.Readable(() => read(LcfValue.Checked(section.Struct, Bytes(section), section.IsTable))) is { } whole) return whole;

@@ -78,12 +78,12 @@ internal sealed partial class CommandListView
     {
         int minutes = value / 60, seconds = value % 60;
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        bool typed = ImGui.InputInt("##min", ref minutes, 0, 0);
+        bool typed = WholeNumber("##min", ref minutes);
         ImGui.SameLine(0, InnerGap);
         ImGui.TextUnformatted("min");
         ImGui.SameLine(0, InnerGap);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        typed |= ImGui.InputInt("##sec", ref seconds, 0, 0);
+        typed |= WholeNumber("##sec", ref seconds);
         ImGui.SameLine(0, InnerGap);
         ImGui.TextUnformatted("sec");
         if (typed) value = PlayerLimits.Seconds(minutes, seconds);
@@ -116,7 +116,7 @@ internal sealed partial class CommandListView
     private static void DrawSlider(ParamDef param, ref int value, float width)
     {
         int shown = value / param.Scale;
-        if (SliderBox("##v", ref shown, param.Min, param.Max, width)) value = Math.Clamp(shown, param.Min, param.Most) * param.Scale;
+        if (SliderBox("##v", ref shown, param.Min, param.Max, width)) value = Math.Clamp(shown, param.Least, param.Most) * param.Scale;
     }
 
     private static void DrawRecord(Workspace work, ParamDef param, ref int value, float width)
@@ -124,7 +124,7 @@ internal sealed partial class CommandListView
         if (CommandRules.NamesOf(param.Kind) is not { } table)
         {
             ImGui.SetNextItemWidth(NumberWidth);
-            ImGui.InputInt("##v", ref value, 0, 0);
+            WholeNumber("##v", ref value);
             return;
         }
         bool first = param.Zero.Length > 0 && param.ZeroIs != 0;
@@ -226,7 +226,7 @@ internal sealed partial class CommandListView
         if (Chipset(game, work) is not { } picture)
         {
             ImGui.SetNextItemWidth(NumberWidth);
-            if (ImGui.InputInt("##v", ref value, 0, 0)) value = Math.Clamp(value, param.Min, param.Max);
+            if (WholeNumber("##v", ref value)) value = Math.Clamp(value, param.Min, param.Max);
             return;
         }
         bool upper = _editArgs[0] != 0;
@@ -290,6 +290,6 @@ internal sealed partial class CommandListView
         if (!typed) return;
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (ImGui.InputInt("##event", ref value, 0, 0)) value = Math.Max(1, value);
+        if (WholeNumber("##event", ref value)) value = Math.Max(1, value);
     }
 }

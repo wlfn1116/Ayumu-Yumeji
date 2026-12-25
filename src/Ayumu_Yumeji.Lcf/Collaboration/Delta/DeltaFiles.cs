@@ -55,7 +55,7 @@ public sealed class DeltaFiles
             string theirs = OnDisk.Place(delta, file);
             foreach (string folder in folders)
             {
-                string mine = OnDisk.Place(folder, file);
+                string mine = OnDisk.Place(folder, OnDisk.Named([folder], file));
                 var (a, b) = (FileStamp.Of(mine), FileStamp.Of(theirs));
                 if (!a.Exists) continue;
                 if (a.Length != b.Length) return false;

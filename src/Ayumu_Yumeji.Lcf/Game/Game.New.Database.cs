@@ -12,22 +12,23 @@ public sealed partial class Game
     private static byte[] NewDatabase(Encoding encoding, bool is2003)
     {
         var top = new ChunkList();
-        byte[] Records(int count, string firstName = "") => LcfIO.ArrayBytes(NewRecords(count, firstName, encoding));
-        top.Set(DbSections.Actors.Chunk, Records(1, "Hero"));
-        top.Set(DbSections.Skills.Chunk, Records(1));
-        top.Set(DbSections.Items.Chunk, Records(1));
-        top.Set(DbSections.Enemies.Chunk, Records(1));
-        top.Set(DbSections.Troops.Chunk, Records(1));
-        top.Set(DbSections.Terrain.Chunk, Records(1, "Ground"));
-        top.Set(DbSections.Elements.Chunk, Records(1));
-        top.Set(DbSections.States.Chunk, Records(1, "Fallen"));
-        top.Set(DbSections.Animations.Chunk, Records(1));
-        top.Set(DbSections.Tilesets.Chunk, Records(1, "Tileset 1"));
+        void Add(DbSection section, int count = 1, string firstName = "") =>
+            top.Set(section.Chunk, LcfIO.ArrayBytes(NewRecords(count, firstName, encoding, section, is2003)));
+        Add(DbSections.Actors, firstName: "Hero");
+        Add(DbSections.Skills);
+        Add(DbSections.Items);
+        Add(DbSections.Enemies);
+        Add(DbSections.Troops);
+        Add(DbSections.Terrain, firstName: "Ground");
+        Add(DbSections.Elements);
+        Add(DbSections.States, firstName: "Fallen");
+        Add(DbSections.Animations);
+        Add(DbSections.Tilesets, firstName: "Tileset 1");
         top.Set(DbSections.Terms.Chunk, LcfIO.StructBytes([]));
         top.Set(DbSections.System.Chunk, LcfIO.StructBytes(NewSystem(is2003)));
-        top.Set(DbSections.Switches.Chunk, Records(20));
-        top.Set(DbSections.Variables.Chunk, Records(20));
-        top.Set(DbSections.CommonEvents.Chunk, Records(1));
+        Add(DbSections.Switches, 20);
+        Add(DbSections.Variables, 20);
+        Add(DbSections.CommonEvents);
         if (is2003) Add2003(top, encoding);
 
         using var ms = new MemoryStream();
@@ -36,10 +37,10 @@ public sealed partial class Game
         return ms.ToArray();
     }
 
-    private static SortedDictionary<int, ChunkList> NewRecords(int count, string firstName, Encoding encoding)
+    private static SortedDictionary<int, ChunkList> NewRecords(int count, string firstName, Encoding encoding, DbSection? of = null, bool is2003 = false)
     {
         var records = new SortedDictionary<int, ChunkList>();
-        for (int id = 1; id <= count; id++) records[id] = [];
+        for (int id = 1; id <= count; id++) records[id] = of == null ? [] : BlankRecord.Of(of, is2003, id);
         if (firstName.Length > 0) records[1].Set(1, encoding.GetBytes(firstName));
         return records;
     }
@@ -61,11 +62,11 @@ public sealed partial class Game
         // Every RPG Maker 2003 database has these three fields, empty.
         foreach (int unused in (ReadOnlySpan<int>)[0x1B, 0x1C, 0x1F]) top.Set(unused, []);
 
-        byte[] commands = LcfIO.NumberBytes<int>(BattleCommandList(Enumerable.Range(1, NewBattleCommands.Length)));
         foreach (var (section, name) in (ReadOnlySpan<(DbSection, string)>)[(DbSections.Actors, "Hero"), (DbSections.Classes, "")])
         {
-            var records = NewRecords(1, name, encoding);
-            records[1].Set(LcfSchema.Struct(section.Struct).Field("battle_commands")!.Id, commands);
+            var records = NewRecords(1, name, encoding, section, is2003: true);
+            var commands = LcfSchema.Struct(section.Struct).Field("battle_commands")!;
+            records[1].Set(commands.Id, LcfIO.NumberBytes<int>(BattleCommandList(commands, Enumerable.Range(1, NewBattleCommands.Length))));
             top.Set(section.Chunk, LcfIO.ArrayBytes(records));
         }
 

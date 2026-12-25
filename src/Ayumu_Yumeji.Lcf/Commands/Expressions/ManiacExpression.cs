@@ -351,7 +351,7 @@ public static partial class ManiacExpression
             case Op.SwitchIndirect:
                 return $"s[v[{Index(kids[0])}]]";
             case Op.Array:
-                return "[" + string.Join(", ", kids.Select(kid => Print(kid, LevelAssign))) + "]";
+                return "[" + Listed(kids) + "]";
             case Op.Function:
                 return RawFunction(node);
             case Op.Subscript:
@@ -377,7 +377,14 @@ public static partial class ManiacExpression
                 ? $"{OperandPrefixes[node.Value]}.{names[code.Value]}"
                 : $"{OperandPrefixes[node.Value]}[{Print(kids[0], LevelAssign)}].{names[code.Value]}";
         string name = node.Value < Functions.Length ? Functions[node.Value].Name : $"func{node.Value}";
-        return $"{name}({string.Join(", ", kids.Select(kid => Print(kid, LevelAssign)))})";
+        return $"{name}({Listed(kids)})";
+    }
+
+    private static string Listed(Node[] kids)
+    {
+        var texts = new string[kids.Length];
+        for (int i = 0; i < kids.Length; i++) texts[i] = Print(kids[i], LevelAssign);
+        return string.Join(", ", texts);
     }
 
     private static string Operand(Node node)

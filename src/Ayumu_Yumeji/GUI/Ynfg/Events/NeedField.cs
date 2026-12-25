@@ -143,13 +143,13 @@ internal sealed class NeedField
         if (_kind != ConditionKind.Lasts) return;
         ImGui.SameLine(0, InnerGap);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##seconds", ref _seconds, 0, 0);
+        WholeNumber("##seconds", ref _seconds);
         Unit(seconds);
     }
 
     private void Number()
     {
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##least", ref _least, 0, 0);
+        WholeNumber("##least", ref _least);
     }
 }

@@ -33,13 +33,18 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
 
     public void Dispose() => Forget();
 
+    public void StopThumbnails()
+    {
+        _thumbnails?.Dispose();
+        _thumbnails = null;
+    }
+
     private void Forget()
     {
         ForgetCompare();
         _arranging?.Cancel();
         _arranging = null;
-        _thumbnails?.Dispose();
-        _thumbnails = null;
+        StopThumbnails();
         (_game, _index, _graph, _ringsOf, _saved, _arranged, _taken) = (null, null, null, null, null, null, null);
         (_placed, _progress, _selected, _routeFrom, _hover) = (false, -1f, 0, 0, -1);
         _history.Clear();
@@ -71,7 +76,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
         if (work.Graph is { } made && !ReferenceEquals(made, _graph)) Rebuild(work.GraphIndex!, made);
         else if (_graph == null)
         {
-            ColoredText(Gray, work.GraphFailed ? "The map graph could not be made. The log says why." : "The game's maps are still being read.");
+            WrappedText(Gray, work.GraphProblem ?? "The game's maps are still being read.");
             return;
         }
         var graph = _graph!;
@@ -85,11 +90,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
         TakeAsked(graph);
 
         var settings = work.Settings;
-        if (_thumbnails != null && (!settings.ExplorerThumbnails || _thumbnails.Whole != settings.ExplorerWholeMaps))
-        {
-            _thumbnails.Dispose();
-            _thumbnails = null;
-        }
+        if (_thumbnails != null && (!settings.ExplorerThumbnails || _thumbnails.Whole != settings.ExplorerWholeMaps)) StopThumbnails();
         if (_thumbnails == null && settings.ExplorerThumbnails && graph.Count > 0)
             _thumbnails = new ExplorerThumbnails(game, settings.ExplorerWholeMaps, Data.Explorer, work.Log);
         _thumbnails?.Follow(graph);

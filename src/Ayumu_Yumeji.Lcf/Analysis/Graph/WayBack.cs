@@ -5,6 +5,7 @@ internal sealed class WayBack
     private readonly record struct Strand(int Map, bool Variables, int Others);
 
     private readonly MapGraph _graph;
+    private readonly GameIndex _index;
     private readonly Func<int, Map?> _load;
     private readonly CommonEffects _endings;
     private readonly bool[] _debug;
@@ -12,13 +13,13 @@ internal sealed class WayBack
     private readonly string?[] _cause;
     private readonly int[] _outFirst, _out, _anywhere, _component, _mark, _first, _queue;
     private readonly int _hub;
-    private readonly Dictionary<int, Strand> _stranded = [];
+    private readonly Dictionary<int, Strand?> _stranded = [];
     private readonly Dictionary<int, int> _reachable = [];
     private int _stamp;
 
     public WayBack(GameSnapshot game, GameIndex index, MapGraph graph, IEnumerable<int> debugRooms, Func<int, Map?> load)
     {
-        (_graph, _load) = (graph, load);
+        (_graph, _index, _load) = (graph, index, load);
         int count = graph.Count;
         _hub = count;
         _debug = new bool[count];
@@ -120,7 +121,7 @@ internal sealed class WayBack
     public (ProblemKind Kind, Func<Func<int, string>, string> What)? Judge(int fromMap, int toMap)
     {
         int from = _graph.NodeOf(fromMap), to = _graph.NodeOf(toMap);
-        if (from < 0 || to < 0 || _debug[from] || _debug[to] || _graph.Way(to, from).Any) return null;
+        if (from < 0 || to < 0 || _debug[from] || _debug[to] || !_index.Reads(toMap) || _graph.Way(to, from).Any) return null;
         return _component[from] == _component[to] ? Another(from, to) : Stranded(from, to);
     }
 
@@ -186,9 +187,10 @@ internal sealed class WayBack
         return ends;
     }
 
-    private Strand Stranding(int start)
+    private Strand? Stranding(int start)
     {
         var reached = Reach(start);
+        if (reached.Exists(node => !_index.Reads(_graph.Ids[node]))) return null;
         foreach (int node in reached)
             if (_graph.VariableTeleports[node] > 0) return new Strand(node, true, 0);
         foreach (int node in reached)
@@ -204,7 +206,8 @@ internal sealed class WayBack
 
     private (ProblemKind, Func<Func<int, string>, string>)? Stranded(int from, int to)
     {
-        if (!_stranded.TryGetValue(to, out var strand)) _stranded[to] = strand = Stranding(to);
+        if (!_stranded.TryGetValue(to, out var known)) _stranded[to] = known = Stranding(to);
+        if (known is not { } strand) return null;
         var (a, b) = (_graph.Ids[from], _graph.Ids[to]);
         if (strand.Map < 0 && strand.Others > 0 && (strand.Others + 1) * 2 >= Reachable(from))
             return (ProblemKind.OneWay, label => $"Leads to {label(b)}, which has no way back to {label(a)}, but from there the player can still reach " +

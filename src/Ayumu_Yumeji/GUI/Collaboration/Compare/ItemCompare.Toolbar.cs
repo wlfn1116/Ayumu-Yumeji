@@ -70,16 +70,11 @@ internal sealed partial class ItemCompare
         }
     }
 
-    private static float ArrowsWidth => ImGui.GetFrameHeight() * 2f + InnerGap;
-
     private void DrawArrows()
     {
-        float square = ImGui.GetFrameHeight();
-        ImGui.BeginDisabled(_rows.Count == 0);
-        if (Glyphs.Square("<##previous_change", Glyph.Back, "Previous change. F4", square)) Step(-1);
-        ImGui.SameLine(0, InnerGap);
-        if (Glyphs.Square(">##next_change", Glyph.Forward, "Next change. F5", square)) Step(1);
-        ImGui.EndDisabled();
+        var (previous, next) = Neighbors();
+        int step = Glyphs.Arrows(previous != null, next != null, "Previous change. F4", "Next change. F5");
+        if (step != 0) Step(step);
     }
 
     private void DrawFilter(float width)

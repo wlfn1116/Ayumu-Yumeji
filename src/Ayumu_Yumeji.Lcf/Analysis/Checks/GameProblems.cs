@@ -168,10 +168,11 @@ public static class GameProblems
 
     private static void Unused(GameSnapshot game, GameIndex index, List<GameProblem> problems)
     {
-        const string unused = "Has a name, but nothing in the game uses it.";
         var db = game.Database;
-        foreach (int id in Unused(db.SwitchNames, UsedNumbers.Of(index, db, switches: true))) problems.Add(new GameProblem(ProblemKind.UnusedSwitch, _ => unused, Switch: id));
-        foreach (int id in Unused(db.VariableNames, UsedNumbers.Of(index, db, switches: false))) problems.Add(new GameProblem(ProblemKind.UnusedVariable, _ => unused, Variable: id));
+        var (switches, variables) = (UsedNumbers.Of(index, db, switches: true), UsedNumbers.Of(index, db, switches: false));
+        string unused = $"Has a name, but nothing {(index.Failed.Count > 0 || db.ReadInPart ? "that could be read" : "in the game")} uses it.";
+        foreach (int id in Unused(db.SwitchNames, switches)) problems.Add(new GameProblem(ProblemKind.UnusedSwitch, _ => unused, Switch: id));
+        foreach (int id in Unused(db.VariableNames, variables)) problems.Add(new GameProblem(ProblemKind.UnusedVariable, _ => unused, Variable: id));
     }
 
     private static IEnumerable<int> Unused(string[] names, HashSet<int> used)

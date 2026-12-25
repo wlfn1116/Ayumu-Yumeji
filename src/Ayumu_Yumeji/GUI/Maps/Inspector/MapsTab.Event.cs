@@ -27,7 +27,7 @@ internal sealed partial class MapsTab
         InlineLabel(Gray, label, inner);
         ImGui.SetNextItemWidth(ShortNumberWidth);
         if (WasTyping(id)) value = own;
-        ImGui.InputInt(id, ref value, 0, 0);
+        WholeNumber(id, ref value);
         active |= ImGui.IsItemActive();
         bool typed = TypedIn(out bool done);
         left |= done;

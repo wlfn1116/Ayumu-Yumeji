@@ -29,7 +29,7 @@ internal sealed partial class GameTab
             : renamed && parent.Length == 0 ? "The game is at the root of a drive, so there is no folder to rename."
             : taken ? "A folder or file with that name already exists."
             : title.Length == 0 ? "The game needs a title."
-            : game.Encoding.GetString(game.Encoding.GetBytes(title)) != title ? $"The title has characters that the game's code page ({game.Encoding.CodePage}) can't store."
+            : new[] { game.Encoding, game.IniEncoding }.FirstOrDefault(encoding => encoding.GetString(encoding.GetBytes(title)) != title) is { } small ? $"The title has characters that the game's code page ({small.CodePage}) can't store."
             : "";
     }
 
@@ -71,15 +71,17 @@ internal sealed partial class GameTab
         if (work.ReadOnly) return;
         if (title != game.Title)
         {
+            const string failed = "Could not write the title to RPG_RT.ini: ";
             try
             {
                 game.SetTitle(title, work.Settings.SaveBackups);
                 work.WriteTree(game);
+                work.Solved(failed);
                 work.Log.Log($"Changed the game's title to {title}.");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                work.Log.LogError($"Could not write the title to RPG_RT.ini: {ex.Message}");
+                work.Log.LogError(failed + ex.Message);
                 (_renameFailed, _openRename) = ($"Could not save the title: {ex.Message}{(ex is FileChangedException ? " Try again." : "")}", true);
                 return;
             }
@@ -93,6 +95,7 @@ internal sealed partial class GameTab
         string from = game.Folder, to = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(from)) ?? "", name);
         string? save = work.Save?.File.Path;
         work.CloseGame();
+        work.StopThumbnails();
         Exception? failed = null;
         try
         {

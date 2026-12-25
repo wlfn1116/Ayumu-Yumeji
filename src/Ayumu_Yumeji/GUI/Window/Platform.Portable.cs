@@ -27,6 +27,9 @@ internal static partial class Platform
 
     private static bool _deleting;
 
+    public static string FolderPlayersCanRead =>
+        OperatingSystem.IsLinux() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache") : Path.GetTempPath();
+
     public static void BeforeWindow()
     {
         SDL.GLSetAttribute(SDLGLAttr.ContextMajorVersion, 3);

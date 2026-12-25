@@ -112,16 +112,18 @@ internal sealed class PlayerSettings
 
     private string? Apply(Workspace work, Game game)
     {
+        const string runsOnFailed = "Could not save which players the game runs on: ", settingsFailed = "Could not write the player settings: ";
         if (_players != _wasPlayers)
         {
             try { work.Data.SetRunsOn(_players); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                work.Log.LogError($"Could not save which players the game runs on: {ex.Message}");
+                work.Log.LogError(runsOnFailed + ex.Message);
                 return ex.Message;
             }
             game.Players = _wasPlayers = _players;
             work.GameChanged();
+            work.Solved(runsOnFailed);
             work.Log.Log("Changed which players the game runs on.");
         }
         var edits = new List<(string File, string Section, string Key, string Value)>();
@@ -146,10 +148,11 @@ internal sealed class PlayerSettings
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            work.Log.LogError($"Could not write the player settings: {ex.Message}");
+            work.Log.LogError(settingsFailed + ex.Message);
             return ex.Message;
         }
         work.GameChanged();
+        work.Solved(settingsFailed);
         work.Log.Log("Changed the player settings.");
         return null;
     }
@@ -283,7 +286,7 @@ internal sealed class PlayerSettings
         int value = _values[entry.Id];
         ImGui.SetNextItemWidth(ShortNumberWidth);
         ImGui.PushID(entry.Id);
-        if (ImGui.InputInt("##size", ref value, 0, 0)) _values[entry.Id] = Math.Clamp(value, 1, MostSize);
+        if (WholeNumber("##size", ref value)) _values[entry.Id] = Math.Clamp(value, 1, MostSize);
         ImGui.PopID();
     }
 

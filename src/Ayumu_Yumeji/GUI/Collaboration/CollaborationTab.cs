@@ -12,6 +12,8 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
     public string Title => "Collaboration";
     public bool Available => work.Settings.Experiment(Experiment);
 
+    private const int LastListMs = 30_000;
+
     private readonly ItemCompare _compare = new(work);
     private DeltaMetadata? _comparedOwn;
     private bool _saysPatch = Words.SaysPatch;
@@ -48,7 +50,7 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
             return;
         }
         Reword(game);
-        if (_compare.IsOpen && _comparedOwn != null && _described is { } now && !ReferenceEquals(_comparedOwn, now)) CompareOwn(game, now, null);
+        if (_compare.IsOpen && _comparedOwn != null && _ownChanges is { Listed: { } now } own && !ReferenceEquals(_comparedOwn, now)) CompareOwn(own, now, null);
         if (_compare.IsOpen)
         {
             _compare.Draw();
@@ -69,6 +71,8 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
     public void Dispose()
     {
         _merging.Wait();
+        Follow(null);
+        _finishing?.Wait(LastListMs);
         work.Data.Finish();
         _compare.Close();
     }

@@ -107,6 +107,22 @@ internal static partial class Glyphs
         if (HelpHovered(disabled: true)) WrappedTooltip((change.Length > 0 ? change + "\n" : "") + Platform.Keys(keys));
     }
 
+    public static float ArrowsWidth => ImGui.GetFrameHeight() * 2f + InnerGap;
+
+    public static int Arrows(bool back, bool forward, string backHelp, string forwardHelp)
+    {
+        float square = ImGui.GetFrameHeight();
+        int pressed = 0;
+        ImGui.BeginDisabled(!back);
+        if (Square("<##back", Glyph.Back, backHelp, square)) pressed = -1;
+        ImGui.EndDisabled();
+        ImGui.SameLine(0, InnerGap);
+        ImGui.BeginDisabled(!forward);
+        if (Square(">##forward", Glyph.Forward, forwardHelp, square)) pressed = 1;
+        ImGui.EndDisabled();
+        return pressed;
+    }
+
     public static bool Square(string label, Glyph glyph, string name, float size)
     {
         bool pressed;

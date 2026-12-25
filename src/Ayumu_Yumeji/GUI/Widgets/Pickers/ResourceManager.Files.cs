@@ -13,7 +13,7 @@ internal sealed partial class ResourceManager
         string kind = _folder.Kind switch { ResourceKind.Picture => "Picture", ResourceKind.Music => "Music", ResourceKind.Sound => "Sound", _ => "Movie" };
         if (!NativeDialogs.PickFile(_importFrom, $"{kind} files ({spec.Replace(";", ", ")})", spec, out string path)) return;
         _importFrom = Path.GetDirectoryName(path) ?? "";
-        string file = Path.GetFileName(path);
+        string file = OnDisk.Composed(Path.GetFileName(path)), name = Path.GetFileNameWithoutExtension(file);
         Importing(file, () =>
         {
             if (!_folder.IsPicture)
@@ -24,7 +24,7 @@ internal sealed partial class ResourceManager
                     return;
                 }
                 var (folder, keep, keepDeleted) = (_folder, work.Settings.SaveBackups, work.Settings.KeepDeleted);
-                Replacing(game, work, Path.GetFileNameWithoutExtension(path), replace => Resources.ImportFile(game, folder, path, replace, keep, keepDeleted), file);
+                Replacing(game, work, name, replace => Resources.ImportFile(game, folder, path, replace, keep, keepDeleted), file);
                 return;
             }
             if (Resources.Prepare(File.ReadAllBytes(path), file, _folder, game.Runtime.Targets, out string error) is not { } prepared)
@@ -32,7 +32,7 @@ internal sealed partial class ResourceManager
                 Tell(error);
                 return;
             }
-            (_prepared, _importName, _importFile, _transparent) = (prepared, Path.GetFileNameWithoutExtension(path), file, prepared.Transparent);
+            (_prepared, _importName, _importFile, _transparent) = (prepared, name, file, prepared.Transparent);
             _zoom = Math.Clamp((int)MathF.Min(Em(36f) / prepared.Picture.Width, Em(17f) / prepared.Picture.Height), 1, 16);
             Recolor();
             _openColor = true;
@@ -65,8 +65,11 @@ internal sealed partial class ResourceManager
         work.StopSounds();
         write(replace);
         Refresh(game);
-        _picked = _entries.FirstOrDefault(e => !e.Rtp && Path.GetFileNameWithoutExtension(e.File) == Path.GetFileNameWithoutExtension(file))?.File ?? _picked;
-        _reveal = true;
+        if (_entries.Find(e => !e.Rtp && OnDisk.NameOf(e.File).Equals(OnDisk.NameOf(file), StringComparison.OrdinalIgnoreCase)) is { } added)
+        {
+            (_picked, _reveal) = (added.File, true);
+            if (!ListFilter.Matches(_filter.Text.Trim(), added.File)) _filter.Reset();
+        }
         work.Log.Log($"Imported {file} into {_folder.Name}.");
     });
 

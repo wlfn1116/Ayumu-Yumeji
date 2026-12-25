@@ -246,7 +246,7 @@ internal sealed partial class MainWindow
         BeginCard("##set_log", width, "Log");
         FormLabel("Show log", SettingsLabelCol);
         ImGui.Checkbox("##show_log", ref _settings.ShowLog);
-        HelpMarker("When off, only the status row shows at the bottom of the window.");
+        HelpMarker("When off, only the status row shows at the bottom of the window. A new warning or error shows there for a while.");
 
         Span<float> columns = stackalloc float[Math.Max(LogLevel.All.Length, DebugArea.All.Length)];
         static float Tick(string[] names, int i) => i < names.Length ? OptionRow.ControlWidth(Flag(names[i], ""), null) : 0f;

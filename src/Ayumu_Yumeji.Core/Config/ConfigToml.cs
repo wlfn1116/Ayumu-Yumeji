@@ -89,7 +89,7 @@ internal static class ConfigToml
 
     internal static string? AsString(object? v) => v switch
     {
-        null => null,
+        null or TomlArray or TomlTable => null,
         string s => s.Contains('\0') ? null : s,
         bool b => b ? "true" : "false",
         long l => l.ToString(CultureInfo.InvariantCulture),

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -9,25 +10,27 @@ public sealed class MapThumbnails(Game game)
     public const int Width = 160, Height = 120;
     public const int SmallWidth = Width / 4, SmallHeight = Height / 4;
     private const int ScreenTiles = 20, ScreenRows = 15;
+    private const char Between = '\n', InFolder = '\\';
 
     public static int PicturesKept { get; set; } = 64;
     private readonly Dictionary<string, (Picture? Picture, long Used)> _pictures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _looks = new(StringComparer.OrdinalIgnoreCase);
     private long _clock;
     private readonly Lock _lock = new();
 
-    private Picture? Load(string folder, string name, bool keyed)
+    private Picture? Load(string folder, string name, bool keyed, string look)
     {
         if (game.Asset(folder, name) is not { } path) return null;
         lock (_lock)
-            if (_pictures.TryGetValue(path, out var known))
+            if (_pictures.TryGetValue(look, out var known))
             {
-                _pictures[path] = (known.Picture, ++_clock);
+                _pictures[look] = (known.Picture, ++_clock);
                 return known.Picture;
             }
         var picture = PictureFile.Load(path, keyed);
         lock (_lock)
         {
-            _pictures[path] = (picture, ++_clock);
+            _pictures[look] = (picture, ++_clock);
             int kept = Math.Max(1, PicturesKept);
             if (_pictures.Count > kept)
                 foreach (string old in _pictures.OrderBy(p => p.Value.Used).Take(_pictures.Count - kept * 3 / 4).Select(p => p.Key).ToList())
@@ -39,9 +42,29 @@ public sealed class MapThumbnails(Game game)
     public void Forget()
     {
         lock (_lock) _pictures.Clear();
+        _looks.Clear();
     }
 
-    public (Picture Large, Picture Small)? Render(int id, bool whole, int atX, int atY)
+    private string Look(string picture) => _looks.GetOrAdd(picture, asked =>
+    {
+        var file = asked.Split(InFolder, 2) is [var folder, var name] && game.Asset(folder, name) is { } path ? new FileInfo(path) : null;
+        return file is { Exists: true } ? $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}" : asked;
+    });
+
+    private static long Print(string looks, params byte[] flags) =>
+        BinaryPrimitives.ReadInt64LittleEndian(SHA256.HashData([.. Encoding.UTF8.GetBytes(looks), .. flags]));
+
+    public long Pictures(string shows) => Print(string.Join(Between, shows.Split(Between).Select(Look)));
+
+    public long Records(int tileset)
+    {
+        var db = game.Database;
+        string starts = string.Join(' ', db.Actors.Keys.Where(db.NewGame.InParty)) + Between + string.Join(' ', db.Items.Keys.Where(db.NewGame.Held));
+        return db.Chipsets.TryGetValue(tileset, out var chipset)
+            ? Print(starts + Between + chipset.File, [.. chipset.PassLower.Concat(chipset.PassUpper).Select(flags => (byte)(flags & Pass.Above))]) : Print(starts);
+    }
+
+    public (Picture Large, Picture Small, string Shows, long Pictures)? Render(int id, bool whole, int atX, int atY)
     {
         try { return Draw(game.LoadMap(id), whole, atX, atY); }
         catch (Exception ex) when (LcfIO.Failed(ex))
@@ -50,18 +73,14 @@ public sealed class MapThumbnails(Game game)
         }
     }
 
-    public long Tileset(int id)
+    private (Picture Large, Picture Small, string Shows, long Pictures) Draw(Map map, bool whole, int atX, int atY)
     {
-        if (!game.Database.Chipsets.TryGetValue(id, out var chipset)) return 0;
-        var file = game.Asset("ChipSet", chipset.File) is { } path ? new FileInfo(path) : null;
-        string picture = file is { Exists: true } ? $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}" : chipset.File;
-        byte[] above = [.. chipset.PassLower.Concat(chipset.PassUpper).Select(flags => (byte)(flags & Pass.Above))];
-        return BinaryPrimitives.ReadInt64LittleEndian(SHA256.HashData([.. Encoding.UTF8.GetBytes(picture), .. above]));
-    }
-
-    private (Picture Large, Picture Small) Draw(Map map, bool whole, int atX, int atY)
-    {
-        var scene = new MapPicture.Scene(game, map, game.Database.NewGame, Load);
+        var shown = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var scene = new MapPicture.Scene(game, map, game.Database.NewGame, (folder, name, keyed) =>
+        {
+            string picture = folder + InFolder + name;
+            return Load(folder, name, keyed, shown[picture] = Look(picture));
+        });
 
         Picture large;
         if (whole)
@@ -93,7 +112,7 @@ public sealed class MapThumbnails(Game game)
         }
         var small = new Shrunk(large.Width, large.Height, Math.Max(1, large.Width / 4), Math.Max(1, large.Height / 4));
         small.Add(large.Pixels, 0, large.Width, large.Height);
-        return (large, small.Picture());
+        return (large, small.Picture(), string.Join(Between, shown.Keys), Print(string.Join(Between, shown.Values)));
     }
 
     private sealed class Shrunk(int fromWidth, int fromHeight, int width, int height)

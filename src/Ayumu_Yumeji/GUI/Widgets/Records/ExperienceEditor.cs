@@ -14,11 +14,12 @@ internal sealed class ExperienceEditor
     private int _start, _extra, _correction;
     private uint _for;
     private bool _open, _is2003, _next;
+    private (bool Is2003, int Most) _rules;
     private readonly string[] _shown = new string[LevelNames.Length];
-    private (int Start, int Extra, int Correction, bool Is2003, bool Next)? _shownFor;
+    private (int Start, int Extra, int Correction, bool Is2003, (bool Is2003, int Most) Rules, bool Next)? _shownFor;
 
-    public void Ask(uint record, int start, int extra, int correction, bool is2003) =>
-        (_for, _open, _start, _extra, _correction, _is2003) = (record, true, start, extra, correction, is2003);
+    public void Ask(uint record, int start, int extra, int correction, DatabaseLists db) =>
+        (_for, _open, _start, _extra, _correction, _is2003, _rules) = (record, true, start, extra, correction, db.Is2003, Experience.Rules(db));
 
     public (int Start, int Extra, int Correction)? Draw(uint record, bool locked = false)
     {
@@ -28,11 +29,11 @@ internal sealed class ExperienceEditor
         var style = ImGui.GetStyle();
         float width = (TextWidth("Lv00") + Em(1f) + TextWidth("0000000") + style.CellPadding.X * 2f) * Columns;
         float label = LabelWidth("Base value", "Extra value", "Acceleration");
-        int least = _is2003 ? 0 : 10, most = _is2003 ? 9999 : 50;
+        int least = _rules.Is2003 ? 0 : 10, most = _rules.Is2003 ? 9999 : 50;
         ImGui.BeginDisabled(locked);
         Number("Base value", "##start", ref _start, least, most, label, width);
         Number("Extra value", "##extra", ref _extra, least, most, label, width);
-        Number("Acceleration", "##correction", ref _correction, 0, _is2003 ? 9999 : 40, label, width);
+        Number("Acceleration", "##correction", ref _correction, 0, _rules.Is2003 ? 9999 : 40, label, width);
         ImGui.EndDisabled();
 
         if (ImGui.BeginTabBar("##experience"))
@@ -96,13 +97,13 @@ internal sealed class ExperienceEditor
 
     private void MakeList(int levels)
     {
-        var made = (_start, _extra, _correction, _is2003, _next);
+        var made = (_start, _extra, _correction, _is2003, _rules, _next);
         if (_shownFor == made) return;
         _shownFor = made;
         int total = 0;
         for (int level = 1; level <= levels; level++)
         {
-            int after = level < levels ? Experience.Total(level + 1, _start, _extra, _correction, _is2003) : total;
+            int after = level < levels ? Experience.Total(level + 1, _start, _extra, _correction, _rules) : total;
             _shown[level] = !_next ? total.ToString() : level < levels ? (after - total).ToString() : "-----";
             total = after;
         }

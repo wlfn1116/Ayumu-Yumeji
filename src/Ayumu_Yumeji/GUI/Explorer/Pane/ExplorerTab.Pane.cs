@@ -295,7 +295,7 @@ internal sealed partial class ExplorerTab
         }
         _whyNoWayIn = (_leadsFromUnreached.Count > 0, _leadsFromCommon.Count > 0) switch
         {
-            (false, false) => graph.Unsure.Count > 0 ? "Nothing leads here but teleports by variables that can hold any number" : "Nothing in the game leads here",
+            (false, false) => graph.Unsure.Count > 0 ? "Nothing leads here but teleports by variables that can hold any number" : _index.Failed.Count > 0 ? "Nothing that could be read leads here" : "Nothing in the game leads here",
             (true, false) => "Only maps with no way in lead here",
             (false, true) => "Only common events that never run lead here",
             _ => "Only maps with no way in and common events that never run lead here",

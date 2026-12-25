@@ -10,8 +10,12 @@ public sealed record FieldPiece(string Print, int Number = 0, ChunkList? Row = n
 public static class RecordFields
 {
     public static readonly string[] Ranks = ["A", "B", "C", "D", "E"];
+
     internal const int SaveCount = 91;
     private static readonly int[] KeptByTheEditor = [81, 82, SaveCount];
+    private static readonly FieldDef EnemyStates = LcfSchema.Struct("Enemy").Field("state_ranks")!;
+
+    public static int UsualRank(FieldDef ranks) => ranks == EnemyStates ? 1 : 2;
 
     internal static IEnumerable<IReadOnlyList<FieldDef>> Groups(DbSection section)
     {
@@ -74,7 +78,7 @@ public static class RecordFields
         !TypeFields.TryGetValue(section, out var fields) || Array.Find(fields, entry => entry.Keys.Split(' ').Contains(key)).Types is not { } types ||
         types.Contains(section == DbSections.Skills ? Math.Min(type, 4) : type);
 
-    private static readonly string[] Inflicts = ["Inflict", "Remove"], Heals = ["Remove", "Inflict"], Resists = ["Resist", "Inflict"], Cures = ["Remove", "Remove"];
+    private static readonly string[] Inflicts = ["Inflict", "Remove"], Heals = ["Heal", "Inflict"], Resists = ["Resist", "Inflict"], Cures = ["Remove", "Remove"];
 
     public static bool HelpsAllies(ChunkList skill, bool is2003) => LcfValue.Int(skill, LcfSchema.Struct("Skill").Field("scope")!, is2003) >= 2;
 
@@ -86,7 +90,7 @@ public static class RecordFields
 
     private static int Usual(FieldDef field, int at) => field.Key switch
     {
-        "state_ranks" or "attribute_ranks" => 2,
+        "state_ranks" or "attribute_ranks" => UsualRank(field),
         "actor_set" or "class_set" or "terrain_set" or "terrain_data" => 1,
         "passable_data_upper" when at == 0 => 0x1F,
         "passable_data_lower" or "passable_data_upper" => 0x0F,
@@ -144,7 +148,7 @@ public static class RecordFields
                 break;
             default:
                 int[] numbers = [.. pieces.Select(piece => piece.Number)];
-                LcfValue.SetNumbers(to, field, field.Key == "battle_commands" ? Game.BattleCommandList(numbers) : numbers);
+                LcfValue.SetNumbers(to, field, field.Key == "battle_commands" ? Game.BattleCommandList(field, numbers) : numbers);
                 break;
         }
     }
@@ -193,6 +197,7 @@ public static class RecordFields
             FieldKind.Numbers => LcfIO.NumberBytes<int>(Numbers(field, [chunk])),
             FieldKind.Flags => chunk.Data.TrimEnd((byte)0),
             FieldKind.Commands => EventCommand.WriteList(EventCommand.Ended(EventCommand.ReadList(chunk.Data))),
+            FieldKind.Reference when field.IsWorn && chunk.Data.Length > 0 => Ber.Bytes(LcfValue.Own(field, Ber.ReadInt(chunk.Data.Span))),
             _ => chunk.Data,
         };
         bool said = field.Kind switch

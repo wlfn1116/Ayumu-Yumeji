@@ -46,6 +46,16 @@ internal static partial class UI
         if (left) take(false);
     }
 
+    private static unsafe void KeepTypedOnEscape()
+    {
+        var context = ImGui.GetCurrentContext();
+        ref var box = ref context.InputTextState;
+        if (context.ActiveId == 0 || context.ActiveId != box.ID || box.Flags.HasFlag(ImGuiInputTextFlags.ReadOnly)) return;
+        int size = box.TextLen + 1;
+        box.TextToRevertTo.Resize(size);
+        new Span<byte>(box.TextA.Data, size).CopyTo(new Span<byte>(box.TextToRevertTo.Data, size));
+    }
+
     public static void TakeTyped(bool all = true)
     {
         if (_typed is not { } typed || (!all && typed.Frame >= ImGui.GetFrameCount() - 1)) return;

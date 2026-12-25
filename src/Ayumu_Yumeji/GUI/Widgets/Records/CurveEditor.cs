@@ -99,7 +99,7 @@ internal sealed class CurveEditor
         if (!BeginGrowing("Parameter curves", "parameter_curves", out var grown)) return null;
         DrawStatTabs();
         var span = _values.AsSpan(_stat * _levels, _levels);
-        DrawGraph(span, new Vector2(MathF.Max(Em(40f), _levels * 8f), Em(16f)) + grown);
+        DrawGraph(span, new Vector2(MathF.Min(MathF.Max(Em(40f), _levels * 8f), DialogRoom.X), Em(16f)) + grown);
         GroupTitle("Generate curve");
         ImGui.BeginDisabled(_locked);
         DrawGenerator(span);

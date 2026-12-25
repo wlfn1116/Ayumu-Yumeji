@@ -78,7 +78,7 @@ internal sealed partial class DatabaseTab
             bool picked = _form.Pick(BattleCommandIds[slot], "BattleCommand", ref command, Fill, none: true);
             ImGui.EndDisabled();
             if (!picked) continue;
-            LcfValue.SetNumbers(of.Record, field, Game.BattleCommandList(Placed(commands, slot, command)));
+            LcfValue.SetNumbers(of.Record, field, Game.BattleCommandList(field, Placed(commands, slot, command)));
             _form.Touched = true;
         }
     }

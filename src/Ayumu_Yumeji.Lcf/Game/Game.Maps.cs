@@ -15,6 +15,14 @@ public sealed partial class Game
         _mapFiles.Found(found);
     }
 
+    public bool FindArrivedMaps()
+    {
+        if (!Tree.Maps.Values.Any(map => map.IsMap && !_mapFiles.ContainsKey(map.Id) && FileOf(FileNameOf(map.Id)) != null)) return false;
+        FindMapFiles();
+        FilesVersion = Versions.Next();
+        return true;
+    }
+
     internal void WriteMap(int id, byte[] lcf, int keep)
     {
         string name = _mapFiles.TryGetValue(id, out string? path) ? Path.GetFileName(path) : FileNameOf(id);

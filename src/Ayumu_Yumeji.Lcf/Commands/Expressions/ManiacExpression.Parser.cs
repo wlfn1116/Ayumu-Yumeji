@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Ayumu_Yumeji.Lcf;
 
@@ -21,7 +22,7 @@ public static partial class ManiacExpression
 
         private void Deepen()
         {
-            if (++depth > MaxDepth) throw new Failure("The expression is nested too deeply");
+            if (++depth > MaxDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw new Failure("The expression is nested too deeply");
         }
 
         public List<Node> Read(bool many)
@@ -288,7 +289,7 @@ public static partial class ManiacExpression
                 while (Is(",") && ++at > 0);
             Expect(")");
             if (id < Functions.Length && Functions[id].Args != args.Count)
-                throw new Failure($"{Functions[id].Name} takes {Functions[id].Args} values, not {args.Count}");
+                throw new Failure($"{Functions[id].Name} takes {Words.Counted(Functions[id].Args, "value")}, not {args.Count}");
             if (args.Count >= LongArray) throw new Failure($"A function takes up to {LongArray - 1} values");
             return new Node(Op.Function, id, args.ToArray());
         }

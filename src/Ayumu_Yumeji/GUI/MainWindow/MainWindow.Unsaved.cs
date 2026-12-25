@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
     internal bool Unsaved => !Closing && (UI.Editing || _work.UnsavedMaps() > 0);
 
     private readonly List<string> _unsavedFiles = [];
-    private bool _saveFailed;
+    private List<string> _saveProblems = [];
     private readonly List<string> _changedFiles = [];
 
     internal void AskToClose()
@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
     {
         if (_work.AfterUnsaved != null && !ImGui.IsPopupOpen(UnsavedPopup))
         {
-            _saveFailed = false;
+            _saveProblems = [];
             ImGui.OpenPopup(UnsavedPopup);
         }
         if (!UI.BeginDialog(UnsavedPopup)) return;
@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
         }
         ImGui.TextUnformatted(count == 1 ? "1 file has unsaved changes:" : $"{count} files have unsaved changes:");
         UI.DialogList(_unsavedFiles);
-        if (_saveFailed) UI.ColoredText(UI.Red, "Some files could not be saved. The log says why.");
+        UI.ProblemLines(_saveProblems);
         ImGui.Spacing();
         void Go()
         {
@@ -57,15 +57,12 @@ internal sealed partial class MainWindow
         }
         if (!_work.ReadOnly && Theme.PrimaryButton(count == 1 ? "Save###save_unsaved" : "Save all###save_unsaved", UI.DialogButton))
         {
-            int left = 0;
-            foreach (var tab in _tabs)
+            _saveProblems = _work.ProblemsOf(() =>
             {
-                if (!Asked(tab)) continue;
-                tab.SaveAll();
-                left += tab.Unsaved;
-            }
-            if (left == 0) Go();
-            else _saveFailed = true;
+                foreach (var tab in _tabs)
+                    if (Asked(tab)) tab.SaveAll();
+            });
+            if (!Array.Exists(_tabs, tab => Asked(tab) && tab.Unsaved > 0)) Go();
         }
         if (!_work.ReadOnly) ImGui.SameLine();
         if (ImGui.Button("Discard changes"))

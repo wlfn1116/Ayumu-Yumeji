@@ -78,7 +78,7 @@ public static partial class DeltaFolder
         return changes;
     }
 
-    private static readonly Lock Cached = new();
+    private static readonly Lock Cached = new(), Storing = new();
 
     internal static GameIndex BaseIndex(Game under, CancellationToken cancel)
     {
@@ -303,7 +303,7 @@ public static partial class DeltaFolder
         foreach (string file in Files(delta))
         {
             cancel.ThrowIfCancellationRequested();
-            files.Add(new DeltaFile(file, FileHash(OnDisk.Place(delta, file))!));
+            if (FileHash(OnDisk.Place(delta, file)) is { } hash) files.Add(new DeltaFile(file, hash));
         }
         var originals = new List<MapFingerprint>();
         var changes = Compare(under, over, DeltaFiles.Read(under.Layers, delta, cancel: cancel), uses: true, originals, cancel);
@@ -314,17 +314,22 @@ public static partial class DeltaFolder
             change.HoldsOriginal && Bytes(under, change, change.Id) is { } was ? change with { Original = StoredOriginal.Pack(was, Bytes(over, change, change.Id) ?? []) } : change;
     }
 
-    public static void Write(string delta, DeltaMetadata metadata) => Store(delta, was => metadata with { Id = was?.Id ?? metadata.Id, Project = was?.Project });
+    public static void Write(string delta, DeltaMetadata metadata, CancellationToken cancel = default) =>
+        Store(delta, was => metadata with { Id = was?.Id ?? metadata.Id, Project = was?.Project }, cancel);
 
     public static void WriteProject(string delta, ProjectData? project, string game) =>
         Store(delta, was => (was ?? new DeltaMetadata(1, Guid.NewGuid().ToString("N"), game, [], [])) with { Project = project });
 
-    private static void Store(string delta, Func<DeltaMetadata?, DeltaMetadata> change)
+    private static void Store(string delta, Func<DeltaMetadata?, DeltaMetadata> change, CancellationToken cancel = default)
     {
-        DeltaMetadata? was;
-        try { was = Stored(delta); }
-        catch (JsonException) { throw new IOException($"{MetadataFile} is damaged or from a newer version, so it was left as it is."); }
-        SafeWrite.Update(Path.Combine(delta, MetadataFile), JsonSerializer.SerializeToUtf8Bytes(change(was), DeltaJson.Default.DeltaMetadata));
+        lock (Storing)
+        {
+            cancel.ThrowIfCancellationRequested();
+            DeltaMetadata? was;
+            try { was = Stored(delta); }
+            catch (JsonException) { throw new IOException($"{MetadataFile} is damaged or from a newer version, so it was left as it is."); }
+            SafeWrite.Update(Path.Combine(delta, MetadataFile), JsonSerializer.SerializeToUtf8Bytes(change(was), DeltaJson.Default.DeltaMetadata));
+        }
     }
 
     public static DeltaMetadata? Read(string delta)
@@ -349,11 +354,11 @@ public static partial class DeltaFolder
     private static DeltaMetadata? Sound(DeltaMetadata? metadata)
     {
         bool sound = metadata is { Format: 1, Id: not null, Game: not null, Files: not null, Changes: not null } &&
-                     metadata.Files.TrueForAll(file => file is { Path: not null, Hash: not null }) &&
+                     metadata.Files.TrueForAll(file => file is { Path: not null }) &&
                      metadata.Changes.TrueForAll(change => change is { File: not null, Part: not null, Name: not null, Detail: not null });
         return !sound ? null : metadata! with
         {
-            Files = [.. metadata.Files!.Select(file => file with { Path = OnDisk.Shared(file.Path) }).Where(file => !IsForeign(file.Path))],
+            Files = [.. metadata.Files!.Select(file => file with { Path = OnDisk.Shared(file.Path) }).Where(file => file.Hash != null && !IsForeign(file.Path))],
             Changes = [.. metadata.Changes!.Select(change => change with { File = OnDisk.Shared(change.File) }).Where(change => !IsForeign(change.File))
                                            .DistinctBy(change => (change.File, change.Part, change.Id))],
             Originals = metadata.Originals?.FindAll(MapFingerprint.IsSound),

@@ -16,7 +16,7 @@ internal sealed partial class DatabaseTab
     private static readonly ChunkList AnimationNothing = [];
     private const int AnimationCells = 8;
     private const int AnimationToLast = int.MaxValue;
-    private ChunkList? _animationFor;
+    private (long Path, ChunkList? Record) _animationFor;
     private int _animationFrame = 1, _animationCell, _animationTiming;
     private readonly GridCursor _cellCursor = new(), _patternCursor = new();
     private int _cellsShown;
@@ -67,18 +67,17 @@ internal sealed partial class DatabaseTab
         }
     }
 
-    private void DrawAnimation(Game game, Database db, ChunkList record)
+    private void DrawAnimation(Game game, Database db, ChunkList record, long path)
     {
         var def = LcfSchema.Struct("Animation");
         var animation = _form.On(def, record);
-        if (!ReferenceEquals(_animationFor, record))
+        if (_animationFor.Path != path) (_animationFrame, _animationCell, _animationTiming, _animationShowFrame) = (1, 0, 0, true);
+        if (!ReferenceEquals(_animationFor.Record, record))
         {
             StopAnimation();
-            _animationFor = record;
-            (_animationFrame, _animationCell, _animationTiming) = (1, 0, 0);
-            _animationShowFrame = true;
             StopCellDrag();
         }
+        _animationFor = (path, record);
         var frames = animation.Records("frames");
         var held = record.Get(def.Field("frames")!.Id);
         if (!Nullable.Equals(held, _animationFramesFrom))
@@ -101,7 +100,7 @@ internal sealed partial class DatabaseTab
         int count = _animationLast;
         ImGui.SetNextItemWidth(Fill);
         ImGui.BeginDisabled(work.ReadOnly);
-        ImGui.InputInt("##count", ref count, 0, 0);
+        WholeNumber("##count", ref count);
         if (TypedIn(out bool left)) TakeAnimationCount(db, animation, count, left);
         ImGui.EndDisabled();
         EndBox();
@@ -112,8 +111,10 @@ internal sealed partial class DatabaseTab
         animation.Choice("position", AnimationPositions);
         EndBox();
         Box("Target", 3, 1);
-        _animationTarget = Math.Clamp(_animationTarget, 1, Math.Max(1, work.Records(DbSections.Enemies).Count));
-        _form.Pick("##target", "Enemy", ref _animationTarget);
+        var enemies = work.Records(DbSections.Enemies);
+        _animationTarget = Math.Clamp(_animationTarget, 1, Math.Max(1, enemies.Count));
+        ImGui.SetNextItemWidth(Fill);
+        NamePicker.Record("##target", ref _animationTarget, enemies);
         EndBox();
         Box("Frame #", 0, 2);
         DrawAnimationFrames();

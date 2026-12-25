@@ -29,15 +29,9 @@ internal sealed partial class ExplorerTab
 
     private void DrawStepButtons(ref OptionRow row, MapGraph graph)
     {
-        float inner = InnerGap, square = ImGui.GetFrameHeight();
-        row.Place(square * 2f + inner);
-        ImGui.BeginDisabled(!CanStep(-1));
-        if (Glyphs.Square("<##explorer_back", Glyph.Back, "Back  Alt+Left", square)) Step(graph, -1);
-        ImGui.EndDisabled();
-        ImGui.SameLine(0, inner);
-        ImGui.BeginDisabled(!CanStep(1));
-        if (Glyphs.Square(">##explorer_forward", Glyph.Forward, "Forward  Alt+Right", square)) Step(graph, 1);
-        ImGui.EndDisabled();
+        row.Place(Glyphs.ArrowsWidth);
+        int step = Glyphs.Arrows(CanStep(-1), CanStep(1), "Back  Alt+Left", "Forward  Alt+Right");
+        if (step != 0) Step(graph, step);
     }
 
     private void DrawArrangement(ref OptionRow row, MapGraph graph)
@@ -125,7 +119,7 @@ internal sealed partial class ExplorerTab
         ImGui.Checkbox("Only maps up to", ref settings.ExplorerDepthLimit);
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (ImGui.InputInt("##depth", ref typed, 0, 0)) settings.ExplorerDepth = Math.Clamp(typed, 0, Config.AppSettings.MostDepth);
+        if (WholeNumber("##depth", ref typed)) settings.ExplorerDepth = Math.Clamp(typed, 0, Config.AppSettings.MostDepth);
         ImGui.SameLine(0, inner);
         ImGui.TextUnformatted("teleports from the Start/Center");
         if (limited != settings.ExplorerDepthLimit || (limited && depth != settings.ExplorerDepth)) (_fit, _fitGlides) = (true, true);

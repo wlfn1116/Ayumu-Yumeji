@@ -220,17 +220,10 @@ public sealed class Database : DatabaseLists
 
     private protected override ReadOnlyMemory<byte>? Bytes(DbSection section) => Raw.Get(section.Chunk);
 
-    public ChunkList Single(DbSection section)
+    public override ChunkList Single(DbSection section)
     {
         if (!_singles.TryGetValue(section.Chunk, out var single)) _singles[section.Chunk] = single = Read(section, LcfIO.ReadStruct);
         return single;
-    }
-
-    public bool Damaged(DbSection section)
-    {
-        if (section.IsTable) Table(section);
-        else Single(section);
-        return Unreadable.Contains(section.Chunk);
     }
 
     internal void RequireWhole()
@@ -273,22 +266,9 @@ public sealed class Database : DatabaseLists
         var table = Table(section);
         count = Math.Clamp(count, 1, Math.Max(Count(section), DbSections.Most(section)));
         foreach (int id in table.Keys.Where(id => id > count).ToList()) table.Remove(id);
-        for (int id = 1; id <= count; id++) table.TryAdd(id, NewRecord(section));
+        for (int id = 1; id <= count; id++)
+            if (!table.ContainsKey(id)) table[id] = BlankRecord.Of(section, Is2003, id);
         Touch(section);
-    }
-
-    private ChunkList NewRecord(DbSection section)
-    {
-        var record = new ChunkList();
-        if (section != DbSections.Actors || !Is2003) return record;
-        var actor = LcfSchema.Struct("Actor");
-        record.Set(actor.Field("parameters")!.Id, LcfIO.NumberBytes<short>(new short[Experience.Levels(true) * 6]));
-        record.Set(actor.Field("initial_equipment")!.Id, LcfIO.NumberBytes<short>(new short[5]));
-        record.Set(actor.Field("skills")!.Id, LcfIO.ArrayBytes(new SortedDictionary<int, ChunkList>()));
-        record.Set(actor.Field("state_ranks")!.Id, []);
-        record.Set(actor.Field("attribute_ranks")!.Id, []);
-        record.Set(actor.Field("battle_commands")!.Id, LcfIO.NumberBytes<int>(Enumerable.Repeat(-1, Game.BattleCommandSlots + 1).ToArray()));
-        return record;
     }
 
     public ChunkList? Record(DbSection section, int id) => Table(section).TryGetValue(id, out var record) ? new ChunkList(record) : null;
@@ -296,8 +276,8 @@ public sealed class Database : DatabaseLists
     public void SetName(DbSection section, int id, string name)
     {
         var table = Table(section);
-        for (int add = Count(section) + 1; add < id; add++) table[add] = NewRecord(section);
-        if (!table.TryGetValue(id, out var record)) table[id] = record = NewRecord(section);
+        for (int add = Count(section) + 1; add < id; add++) table[add] = BlankRecord.Of(section, Is2003, add);
+        if (!table.TryGetValue(id, out var record)) table[id] = record = BlankRecord.Of(section, Is2003, id);
         record.Set(1, _encoding.GetBytes(name));
         Touch(section);
     }
@@ -340,7 +320,7 @@ public sealed class Database : DatabaseLists
     public void Clear(DbSection section, IEnumerable<int> ids)
     {
         var table = Table(section);
-        foreach (int id in ids) table[id] = NewRecord(section);
+        foreach (int id in ids) table[id] = BlankRecord.Of(section, Is2003, id);
         Touch(section);
     }
 

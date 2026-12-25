@@ -87,7 +87,7 @@ internal sealed class TemplateDialog(Workspace work)
         ImGui.EndDisabled();
         FormLabel("Worlds", label);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##worlds", ref _template.Worlds, 0, 0);
+        WholeNumber("##worlds", ref _template.Worlds);
         _template.Worlds = Math.Clamp(_template.Worlds, 0, MostWorlds);
         ImGui.BeginDisabled(_template.Worlds == 0);
         FormLabel("World size", label);
@@ -257,7 +257,7 @@ internal sealed class TemplateDialog(Workspace work)
             ImGui.SameLine(0, InnerGap);
             InlineLabel(Gray, From, InnerGap);
             ImGui.SetNextItemWidth(ShortNumberWidth);
-            if (ImGui.InputInt("##highest", ref random.Highest, 0, 0)) random.Highest = Math.Max(2, random.Highest);
+            if (WholeNumber("##highest", ref random.Highest)) random.Highest = Math.Max(2, random.Highest);
             ImGui.SameLine(0, InnerGap);
             if (GlyphButton("×##delete", cross) || delete) gone = random;
             Tip("Delete");

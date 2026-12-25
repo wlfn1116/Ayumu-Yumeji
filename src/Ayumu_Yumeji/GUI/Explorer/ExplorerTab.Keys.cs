@@ -12,7 +12,7 @@ internal sealed partial class ExplorerTab
     {
         var io = ImGui.GetIO();
         if (UI.AnyPopup) return;
-        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.F, false)) _findFocus = true;
+        if (CtrlNotAltGr && ImGui.IsKeyPressed(ImGuiKey.F, false)) _findFocus = true;
         if (BackOrForward() is not 0 and int step) Step(graph, step);
         if (io.WantTextInput) return;
         if (io.KeyAlt)

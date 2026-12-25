@@ -9,6 +9,7 @@ internal sealed partial class Workspace
     public readonly Queue<(FileChangedException Change, Action Overwrite, bool Backed)> Changed = new();
     private readonly Dictionary<string, (FileStamp Stamp, bool Dirty)> _told = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _unread = new(StringComparer.OrdinalIgnoreCase);
+    private List<string>? _saveProblems;
 
     private void AskOverwrite(FileChangedException changed, Action overwrite, bool backed = true)
     {
@@ -18,11 +19,18 @@ internal sealed partial class Workspace
         Changed.Enqueue((changed, overwrite, backed));
     }
 
+    public string? MapProblem { get; set; }
+
+    public bool ShownElsewhere(string message) =>
+        message == PlayProblem || message == MapProblem || Changed.Any(asked => message.StartsWith(asked.Change.Message, StringComparison.Ordinal));
+
     public bool TrySave(string what, bool force, Action save, Action again, bool backed = true)
     {
+        string failed = $"Could not {what}: ";
         try
         {
             save();
+            Solved(failed);
             return true;
         }
         catch (FileChangedException ex) when (!force)
@@ -31,22 +39,34 @@ internal sealed partial class Workspace
         }
         catch (Exception ex) when (LcfIO.Failed(ex))
         {
-            Log.LogError($"Could not {what}: {ex.Message}");
+            string problem = failed + ex.Message;
+            _saveProblems?.Add(problem);
+            Log.LogError(problem);
         }
         return false;
     }
 
+    public List<string> ProblemsOf(Action saving)
+    {
+        var problems = _saveProblems = [];
+        saving();
+        _saveProblems = null;
+        return problems;
+    }
+
     public T? TryRead<T>(string what, Func<T?> read, string? toldOnceFor = null) where T : class
     {
+        string failed = $"Could not read {what}: ";
         try
         {
             var result = read();
             if (toldOnceFor != null) _unread.Remove(toldOnceFor);
+            Solved(failed);
             return result;
         }
         catch (Exception ex) when (LcfIO.Failed(ex))
         {
-            if (toldOnceFor == null || _unread.Add(toldOnceFor)) Log.LogError($"Could not read {what}: {ex.Message}");
+            if (toldOnceFor == null || _unread.Add(toldOnceFor)) Log.LogError(failed + ex.Message);
             return null;
         }
     }
@@ -101,6 +121,7 @@ internal sealed partial class Workspace
         var (db, tree) = (game.Database, game.Tree);
         bool read = ReadChanged(db.File, db.File.Now, db.Dirty, () => ReadAgain(game, game.ReloadDatabase)) != null;
         read |= ReadChanged(tree.File, tree.File.Now, tree.Dirty, () => ReadAgain(game, game.ReloadTree)) != null;
+        read |= game.FindArrivedMaps();
         if (read) Reindex([]);
         if (Translation is { } language) FollowTranslation(language);
         if (Save is not { } save || ReadChanged(save.File, save.File.Now, save.Dirty, () => SaveFile.Load(save.File.Path, game.Encoding)) is not { } fresh) return;

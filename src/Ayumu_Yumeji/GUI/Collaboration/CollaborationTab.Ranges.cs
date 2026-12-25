@@ -64,9 +64,9 @@ internal sealed partial class CollaborationTab
                 (range, changed) = (range with { Name = name }, true);
             }
             bool remove = DeleteOnItem();
-            if (NumbersBox("##switches", DbSections.Switches, range.SwitchFrom, range.SwitchTo) is [int switchFrom, int switchTo])
+            if (NumbersBox("##switches", DbSections.Switches, range.SwitchFrom, range.SwitchTo) is var (switchFrom, switchTo))
                 (range, changed) = (range with { SwitchFrom = switchFrom, SwitchTo = switchTo }, true);
-            if (NumbersBox("##variables", DbSections.Variables, range.VariableFrom, range.VariableTo) is [int variableFrom, int variableTo])
+            if (NumbersBox("##variables", DbSections.Variables, range.VariableFrom, range.VariableTo) is var (variableFrom, variableTo))
                 (range, changed) = (range with { VariableFrom = variableFrom, VariableTo = variableTo }, true);
             _ranges[i] = range;
             ImGui.TableNextColumn();
@@ -87,12 +87,13 @@ internal sealed partial class CollaborationTab
         return changed;
     }
 
-    private static int[]? NumbersBox(string id, DbSection section, int from, int to)
+    private static (int From, int To)? NumbersBox(string id, DbSection section, int from, int to)
     {
         ImGui.TableNextColumn();
-        int[] numbers = [from, to];
         ImGui.SetNextItemWidth(-1f);
-        return ImGui.InputInt2(id, ref numbers[0]) ? Array.ConvertAll(numbers, number => Math.Clamp(number, 0, DbSections.Most(section))) : null;
+        if (!TwoNumbers(id, ref from, ref to)) return null;
+        int most = DbSections.Most(section);
+        return (Math.Clamp(from, 0, most), Math.Clamp(to, 0, most));
     }
 
     private static void DrawClash(NumberRange x, NumberRange y, string what, (int From, int To) here, (int From, int To) there)
@@ -108,7 +109,6 @@ internal sealed partial class CollaborationTab
             if (mine != null) work.Data.Collaborator = _mine = mine;
             if (changed) work.Data.SetRanges([.. _ranges]);
             _outside = default;
-            if (mine != null) _stamp = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

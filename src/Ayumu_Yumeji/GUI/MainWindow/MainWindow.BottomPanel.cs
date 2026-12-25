@@ -5,7 +5,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class MainWindow
 {
-    private const float LeastBottomPanel = 96f, LeastName = 4f, LeastVolume = 8f;
+    private const float LeastBottomPanel = 96f, LeastName = 4f, LeastNotice = 20f, LeastVolume = 8f;
     private const string StopLabel = "Stop sounds", PlayLabel = "Play BGM", ReadOnlyMark = "(read-only)";
 
     private static float VolumeWidth => UI.Em(16f);
@@ -43,17 +43,21 @@ internal sealed partial class MainWindow
         string status = progress is { } at ? $"{at.Label}  {at.Done}/{at.Total}" : _work.IndexBuilding ? "Reading maps..." : "";
         var whole = new RowNames(_work.Game?.Title ?? "", OnMaps ? _maps.Status?.Title ?? "" : "",
             tune.Length > 0 && effect.Length > 0 ? $"{tune}  {effect}" : tune + effect, OnMaps ? _mapMusic.FileName : "");
-        float over = whole.LeadWidth(_work.ReadOnly, apart) + After(whole) - ImGui.GetContentRegionAvail().X;
+        float lead = whole.LeadWidth(_work.ReadOnly, apart);
+        float over = lead + (Noticed ? apart + UI.Em(LeastNotice) : 0f) + After(whole) - ImGui.GetContentRegionAvail().X;
         if (volume && over > 0f)
         {
             float less = MathF.Min(over, volumeW - UI.Em(LeastVolume));
             (volumeW, over) = (volumeW - less, over - less);
         }
+        bool noticeOnly = Noticed && over > 0f;
+        if (noticeOnly) (whole, over) = (whole with { Game = "", Map = "" }, over - lead - apart);
         var names = over > 0f ? whole.Within(over) : whole;
         float after = After(names), musicW = volume ? MusicWidth(names, volumeW) : 0f;
 
         ImGui.AlignTextToFramePadding();
-        DrawOpenGame(names, apart, after);
+        if (noticeOnly) DrawNotice(after);
+        else DrawOpenGame(names, apart, after);
         if (save != null)
         {
             ImGui.SameLine(0, apart);
@@ -134,6 +138,9 @@ internal sealed partial class MainWindow
         if (_work.Game is not { } game)
         {
             UI.ColoredText(UI.Gray, "No game open");
+            if (!Noticed) return;
+            ImGui.SameLine(0, apart);
+            DrawNotice(after);
             return;
         }
         UI.TextCut(names.Game, game.Title);
@@ -147,10 +154,11 @@ internal sealed partial class MainWindow
         if (OnMaps && _maps.Status is { } open)
         {
             UI.TextCut(names.Map, open.Title);
-            ImGui.SameLine();
+            ImGui.SameLine(0, Noticed ? apart : -1f);
             facts = open.Facts;
         }
-        if (ImGui.GetContentRegionAvail().X - after >= UI.Em(LeastName)) UI.TextFitted(UI.Gray, facts, after);
+        if (Noticed) DrawNotice(after);
+        else if (ImGui.GetContentRegionAvail().X - after >= UI.Em(LeastName)) UI.TextFitted(UI.Gray, facts, after);
     }
 
     private void DrawUnsavedCount(float apart)

@@ -99,8 +99,8 @@ internal sealed partial class ItemCompare
         var style = ImGui.GetStyle();
         float right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         ImGui.AlignTextToFramePadding();
-        TextFitted(Counted, ArrowsWidth + style.ItemSpacing.X);
-        ImGui.SameLine(right - ArrowsWidth);
+        TextFitted(Counted, Glyphs.ArrowsWidth + style.ItemSpacing.X);
+        ImGui.SameLine(right - Glyphs.ArrowsWidth);
         DrawArrows();
         if (of.Chooses) DrawWhole();
         DrawNotes();

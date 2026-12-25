@@ -39,7 +39,7 @@ internal sealed class ExplorerThumbnails : IDisposable
 
     private readonly Lock _gate = new();
     private Dictionary<int, ThumbnailKey> _wanted = [];
-    private readonly Dictionary<int, ThumbnailKey> _have = [];
+    private readonly Dictionary<int, (ThumbnailKey Key, string Shows)> _have = [];
     private readonly SortedSet<int> _needs = [];
     private int[] _first = [];
     private readonly Stack<int> _loads = new();
@@ -95,7 +95,7 @@ internal sealed class ExplorerThumbnails : IDisposable
 
     public Dictionary<int, ThumbnailKey> Keys(IEnumerable<int> maps)
     {
-        lock (_gate) return maps.Where(_wanted.ContainsKey).ToDictionary(map => map, map => _wanted[map]);
+        lock (_gate) return maps.Where(_have.ContainsKey).ToDictionary(map => map, map => _have[map].Key);
     }
 
     public void First(ReadOnlySpan<int> maps)
@@ -311,13 +311,14 @@ internal sealed class ExplorerThumbnails : IDisposable
             try
             {
                 var made = Render(map, key);
+                var drawn = key with { Pictures = made?.Pictures ?? key.Pictures };
                 try
                 {
-                    if (made is { } pictures) _file?.Add(map, key, pictures.Large, pictures.Small);
+                    if (made is { } pictures) _file?.Add(map, drawn, pictures.Shows, pictures.Large, pictures.Small);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 lock (_gate)
-                    if (_wanted.TryGetValue(map, out var now) && now == key) _have[map] = key;
+                    if (_wanted.TryGetValue(map, out var now) && now == key) _have[map] = (drawn, made?.Shows ?? "");
                 _made.Enqueue(new Made(map, made?.Small, made?.Large, Asked: false));
             }
             catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { }
@@ -326,7 +327,7 @@ internal sealed class ExplorerThumbnails : IDisposable
         return true;
     }
 
-    private (Picture Large, Picture Small)? Render(int map, ThumbnailKey key)
+    private (Picture Large, Picture Small, string Shows, long Pictures)? Render(int map, ThumbnailKey key)
     {
         Workers.Enter();
         try { return _renderer.Render(map, _whole, key.X, key.Y); }
@@ -351,13 +352,13 @@ internal sealed class ExplorerThumbnails : IDisposable
 
     private void Take(int[] ids, string[] files, (int X, int Y)[] squares, int[] tilesets)
     {
-        Dictionary<int, (ThumbnailKey Key, Picture Picture)>? stored = null;
+        Dictionary<int, (ThumbnailKey Key, string Shows, Picture Picture)>? stored = null;
         if (!_opened)
         {
             stored = [];
             for (int attempt = 0; _file == null; attempt++)
             {
-                try { _file = ThumbnailFile.Open(_path, (map, key, picture) => stored[map] = (key, picture)); }
+                try { _file = ThumbnailFile.Open(_path, (map, key, shows, picture) => stored[map] = (key, shows, picture)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     if (attempt < 20 && ex is IOException)
@@ -371,6 +372,10 @@ internal sealed class ExplorerThumbnails : IDisposable
             }
         }
 
+        Dictionary<int, string> shown;
+        lock (_gate) shown = _have.ToDictionary(have => have.Key, have => have.Value.Shows);
+        foreach (var (map, kept) in stored ?? []) shown[map] = kept.Shows;
+        _renderer.Forget();
         var wanted = new Dictionary<int, ThumbnailKey>(ids.Length);
         var looks = new Dictionary<int, long>();
         for (int i = 0; i < ids.Length; i++)
@@ -380,8 +385,9 @@ internal sealed class ExplorerThumbnails : IDisposable
             {
                 var info = new FileInfo(files[i]);
                 if (!info.Exists) continue;
-                if (!looks.TryGetValue(tilesets[i], out long look)) looks[tilesets[i]] = look = _renderer.Tileset(tilesets[i]);
-                wanted[ids[i]] = new ThumbnailKey(info.Length, info.LastWriteTimeUtc.Ticks, squares[i].X, squares[i].Y, look);
+                if (!looks.TryGetValue(tilesets[i], out long look)) looks[tilesets[i]] = look = _renderer.Records(tilesets[i]);
+                wanted[ids[i]] = new ThumbnailKey(info.Length, info.LastWriteTimeUtc.Ticks, squares[i].X, squares[i].Y, look,
+                                                  _renderer.Pictures(shown.GetValueOrDefault(ids[i], "")));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
@@ -396,10 +402,10 @@ internal sealed class ExplorerThumbnails : IDisposable
             _needs.Clear();
             foreach (var (map, from) in wanted)
             {
-                if (_have.TryGetValue(map, out var have) && have == from) continue;
+                if (_have.TryGetValue(map, out var have) && have.Key == from) continue;
                 if (stored != null && stored.TryGetValue(map, out var kept) && kept.Key == from)
                 {
-                    _have[map] = from;
+                    _have[map] = (from, kept.Shows);
                     _made.Enqueue(new Made(map, kept.Picture, null, Asked: false));
                 }
                 else _needs.Add(map);
@@ -408,7 +414,7 @@ internal sealed class ExplorerThumbnails : IDisposable
             _total = Math.Max(0, _total - before) + _needs.Count;
             if (_total == _needs.Count) _done = 0;
         }
-        try { _file?.Tidy((map, from) => wanted.TryGetValue(map, out var now) && now == from); }
+        try { _file?.Tidy((map, key) => wanted.TryGetValue(map, out var now) && now == key with { Pictures = now.Pictures }); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 

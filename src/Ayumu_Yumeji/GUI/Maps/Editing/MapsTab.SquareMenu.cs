@@ -145,23 +145,15 @@ internal sealed partial class MapsTab
     {
         if (!NativeDialogs.SavePngFile($"Map{map.Id:0000}.png", out string path)) return;
         var pages = work.Pages;
-        var log = work.Log;
         var shown = Map.FromBytes(Map.NewFile(1, 1, 1), map.File.Path, map.Id, game.Encoding, game.Database.Is2003);
         shown.Set(map.Settings);
         shown.SetLayers(map.Width, map.Height, [.. map.Lower], [.. map.Upper]);
         foreach (var (id, ev) in map.Events) shown.Restore(id, ev);
-        _ = Task.Run(() =>
+        work.SaveBeside("the picture", () =>
         {
-            try
-            {
-                var picture = MapPicture.Render(game, shown, pages);
-                PngWriter.Save(path, picture.Pixels, picture.Width, picture.Height);
-                log.Log($"Saved map {shown.Id:0000} as {path} ({picture.Width} x {picture.Height}).");
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or OutOfMemoryException)
-            {
-                log.LogError($"Could not save the picture: {ex.Message}");
-            }
+            var picture = MapPicture.Render(game, shown, pages);
+            PngWriter.Save(path, picture.Pixels, picture.Width, picture.Height);
+            work.Log.Log($"Saved map {shown.Id:0000} as {path} ({picture.Width} x {picture.Height}).");
         });
     }
 }

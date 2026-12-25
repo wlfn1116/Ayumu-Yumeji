@@ -71,7 +71,7 @@ internal sealed partial class ItemCompare
         string counted = Counted;
         _counted = MathF.Max(_counted, TextWidth(counted));
         var row = new OptionRow();
-        row.Place(_counted + gap + ArrowsWidth);
+        row.Place(_counted + gap + Glyphs.ArrowsWidth);
         ImGui.AlignTextToFramePadding();
         TextSlot(TextColor, counted, _counted);
         ImGui.SameLine();

@@ -61,12 +61,12 @@ internal sealed partial class DatabaseTab
         (first, last) = (Math.Clamp(first, 1, most), Math.Clamp(last, 1, most));
         ImGui.PushID(id);
         ImGui.SetNextItemWidth(NumberWidth);
-        ImGui.InputInt("##first", ref first, 0, 0);
+        WholeNumber("##first", ref first);
         ImGui.SameLine(0, inner);
         ImGui.TextUnformatted("~");
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(NumberWidth);
-        ImGui.InputInt("##last", ref last, 0, 0);
+        WholeNumber("##last", ref last);
         ImGui.PopID();
         (first, last) = (Math.Clamp(first, 1, most), Math.Clamp(last, 1, most));
     }
@@ -90,7 +90,7 @@ internal sealed partial class DatabaseTab
         FormLabel("Copy to", label);
         _frameTool.To = Math.Clamp(_frameTool.To, 1, Math.Max(1, _animationLast));
         ImGui.SetNextItemWidth(NumberWidth);
-        ImGui.InputInt("##to", ref _frameTool.To, 0, 0);
+        WholeNumber("##to", ref _frameTool.To);
         _frameTool.To = Math.Clamp(_frameTool.To, 1, Math.Max(1, _animationLast));
         ImGui.EndDisabled();
         if (DialogButtons())
@@ -195,7 +195,7 @@ internal sealed partial class DatabaseTab
                 {
                     if (kind == 0 ? !setup.Pattern : kind == 1 ? !setup.Place : !setup.Tone) continue;
                     int start = a.Int(field, fallback), end = b.Int(field, fallback);
-                    set |= PutAnimationCell(cell, field, fallback, (int)Math.Round((double)((end - start) * step) / span + start, MidpointRounding.ToEven));
+                    set |= PutAnimationCell(cell, field, fallback, (int)Math.Round(((double)end - start) * step / span + start, MidpointRounding.ToEven));
                 }
             }
             if (!set) continue;
@@ -274,7 +274,7 @@ internal sealed partial class DatabaseTab
             ImGui.SameLine(from + label);
             ImGui.BeginDisabled(!on);
             ImGui.SetNextItemWidth(NumberWidth);
-            ImGui.InputInt(id, ref value, 0, 0);
+            WholeNumber(id, ref value);
             value = Math.Clamp(value, least, most);
             if (percent) Unit("%");
             ImGui.EndDisabled();

@@ -171,7 +171,7 @@ internal sealed partial class ExplorerTab
         InlineLabel("At most", inner);
         ImGui.SetNextItemWidth(NumberWidth);
         int most = settings.ExplorerMostRoutes;
-        if (ImGui.InputInt("##most_routes", ref most, 0, 0)) settings.ExplorerMostRoutes = Math.Clamp(most, 1, Math.Max(1, settings.RoutesAtMost));
+        if (WholeNumber("##most_routes", ref most)) settings.ExplorerMostRoutes = Math.Clamp(most, 1, Math.Max(1, settings.RoutesAtMost));
         bool all = settings.ExplorerTickAll;
         row.Checkbox("Tick all", ref all);
         Tip("Ctrl+R");

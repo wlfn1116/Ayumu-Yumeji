@@ -31,7 +31,7 @@ internal sealed class KnownWeather
     public int Variable { get; }
 
     public Test? Shown(int type) =>
-        type > 0 && _switches[type] > 0 ? Test.On(_switches[type]) : type > 0 && type == _highest && Variable > 0 ? Test.AtLeast(Variable, type) : null;
+        _switches.ElementAtOrDefault(type) is > 0 and var id ? Test.On(id) : type > 0 && type == _highest && Variable > 0 ? Test.AtLeast(Variable, type) : null;
 
     public void Set(CommandWriter to, int type)
     {

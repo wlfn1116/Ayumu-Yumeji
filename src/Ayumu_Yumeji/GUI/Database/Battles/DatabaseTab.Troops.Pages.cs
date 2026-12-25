@@ -137,13 +137,13 @@ internal sealed partial class DatabaseTab
     {
         if (!RecordForm.OpenRows("##conditions")) return;
         string percents = _form.Is2003 ? "% and" : "% ~";
-        float inner = InnerGap, number = NumberFits(ShortNumberWidth, 0, PlayerLimits.MostInt);
-        float said = MathF.Max(TextWidth("is ON"), TextWidth(_form.Is2003 ? "'s turn count is" : "'s HP is")), sign = MathF.Max(TextWidth("x+"), TextWidth(percents));
-        float range = number + inner + sign + inner + number;
+        float inner = InnerGap, said = MathF.Max(TextWidth("is ON"), TextWidth(_form.Is2003 ? "'s turn count is" : "'s HP is"));
+        float sign = MathF.Max(TextWidth("x+"), TextWidth(percents));
 
         TroopCondition(condition, "Switch##a", 0);
-        float from = ImGui.GetCursorPosX(), list = MathF.Max(Em(6f), ImGui.GetContentRegionAvail().X - (inner + said + inner + range + inner + TextWidth("%")));
-        float words = from + list + inner, first = words + said + inner;
+        float from = ImGui.GetCursorPosX(), room = Inner - (said + sign + TextWidth("%") + inner * 5f);
+        float number = PairedNumber(room - Em(6f), 0, PlayerLimits.MostInt), range = number + inner + sign + inner + number;
+        float list = MathF.Max(Em(5f), room - number * 2f), words = from + list + inner, first = words + said + inner;
         condition.Pick("switch_a_id", list);
         TroopText(words, "is ON");
         ImGui.EndDisabled();

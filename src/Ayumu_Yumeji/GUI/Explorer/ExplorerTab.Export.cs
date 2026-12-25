@@ -1,6 +1,5 @@
 using Hexa.NET.ImGui;
 
-using Ayumu_Yumeji.Core;
 using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
@@ -29,7 +28,6 @@ internal sealed partial class ExplorerTab
     private void Export(MapGraph graph)
     {
         if (!NativeDialogs.SaveTypedFile("Map graph", ExportTypes, out string path, out int type)) return;
-        var log = work.Log;
         int named = Array.FindIndex(ExportExtensions, extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
         if (named >= 0) type = named;
         else
@@ -37,7 +35,7 @@ internal sealed partial class ExplorerTab
             path += ExportExtensions[type];
             if (File.Exists(path))
             {
-                log.LogError($"Could not save {path}: it already exists. Type the extension to replace it.");
+                work.Log.LogError($"Could not save {path}: it already exists. Type the extension to replace it.");
                 return;
             }
         }
@@ -53,35 +51,27 @@ internal sealed partial class ExplorerTab
         {
             var thumbs = _thumbnails?.Keys(data.Maps.Select(map => map.Id).Where(map => !IsHidden(graph.NodeOf(map))));
             string pictures = Path.Combine(Data.Explorer, (_thumbnails?.Whole ?? work.Settings.ExplorerWholeMaps) ? "whole.thumbs" : "arrival.thumbs");
-            _ = Task.Run(() => Write(log, path, () => GraphExport.Svg(data, thumbs == null ? null : ThumbnailFile.Small(pictures, thumbs))));
+            Write(path, () => GraphExport.Svg(data, thumbs == null ? null : ThumbnailFile.Small(pictures, thumbs)));
         }
-        else if (type == 2) _ = Task.Run(() => Write(log, path, () => GraphExport.Json(data)));
-        else _ = Task.Run(() => Write(log, path, () => GraphExport.GraphMl(data)));
+        else if (type == 2) Write(path, () => GraphExport.Json(data));
+        else Write(path, () => GraphExport.GraphMl(data));
     }
 
     private void SavePicture(ImDrawListPtr drawing, string path)
     {
         _pictureTo = null;
-        var log = work.Log;
         ScreenGrab.Part(drawing, _canvasMin, _canvasSize, (pixels, width, height) =>
         {
-            if (width == 0) log.LogError($"Could not save {path}: the graph could not be drawn.");
-            else _ = Task.Run(() => Write(log, path, () => PngWriter.Encode(pixels, width, height)));
+            if (width == 0) work.Log.LogError($"Could not save {path}: the graph could not be drawn.");
+            else Write(path, () => PngWriter.Encode(pixels, width, height));
         });
     }
 
-    private static void Write(Logger log, string path, Func<byte[]> make)
+    private void Write(string path, Func<byte[]> make) => work.SaveBeside(path, () =>
     {
-        try
-        {
-            SafeWrite.Write(path, make(), keep: 0);
-            log.Log($"Saved {path}.");
-        }
-        catch (Exception ex)
-        {
-            log.LogError($"Could not save {path}: {ex.Message}");
-        }
-    }
+        SafeWrite.Write(path, make(), keep: 0);
+        work.Log.Log($"Saved {path}.");
+    });
 
     private ExportGraph BuildExport(MapGraph graph)
     {

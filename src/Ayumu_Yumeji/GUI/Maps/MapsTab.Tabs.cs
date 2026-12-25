@@ -12,7 +12,8 @@ internal sealed partial class MapsTab
 {
     private readonly MapTabs _tabs = new();
     private int _pickedTab, _shownTab, _menuTab;
-    private bool _openPrompt, _promptFailed, _openTabMenu, _reopenTab;
+    private bool _openPrompt, _openTabMenu, _reopenTab;
+    private List<string> _promptProblems = [];
     private readonly List<int> _closingTabs = [], _promptTabs = [];
     private readonly List<string> _promptNames = [];
     private readonly List<Map> _promptMaps = [];
@@ -123,7 +124,7 @@ internal sealed partial class MapsTab
         _doc = doc;
         _scene?.Dispose();
         _scene = new MapScene(game, map);
-        if (_scene.Problem != null) work.Log.LogWarning($"Map {map.Id:0000}: {_scene.Problem}");
+        if (_scene.Problem != null) work.Log.LogWarning(work.MapProblem = $"Map {map.Id:0000}: {_scene.Problem}");
         work.Settings.MapId = map.Id;
         _title = work.MapLabel(map.Id);
         _facts = Facts(map);
@@ -218,7 +219,7 @@ internal sealed partial class MapsTab
         }
         CloseTabs(game, closing);
         if (_promptTabs.Count == 0) return;
-        (_openPrompt, _promptFailed) = (true, false);
+        (_openPrompt, _promptProblems) = (true, []);
         _promptText = _promptNames.Count == 1 ? $"Save the changes to {_promptNames[0]}?" : $"{_promptNames.Count} maps have unsaved changes:";
     }
 
@@ -254,15 +255,16 @@ internal sealed partial class MapsTab
             ImGui.EndPopup();
             return;
         }
-        bool one = _promptNames.Count == 1, saving = false, close = false;
+        bool one = _promptNames.Count == 1, close = false;
+        List<string> problems = [];
         ImGui.TextUnformatted(_promptText);
         if (!one) DialogList(_promptNames);
-        if (_promptFailed) ColoredText(Red, one ? "The map could not be saved. The log says why." : "Some maps could not be saved. The log says why.");
+        ProblemLines(_promptProblems);
         ImGui.Spacing();
         if (!work.ReadOnly && Theme.PrimaryButton(one ? "Save###save_tabs" : "Save all###save_tabs", DialogButton))
         {
-            Save(_promptMaps);
-            saving = close = true;
+            problems = work.ProblemsOf(() => Save(_promptMaps));
+            close = true;
         }
         if (!work.ReadOnly) ImGui.SameLine();
         if (ImGui.Button("Discard changes"))
@@ -281,7 +283,7 @@ internal sealed partial class MapsTab
         if (close)
         {
             AskClose(game, [.. _promptTabs]);
-            _promptFailed = saving && _openPrompt;
+            _promptProblems = problems;
             if (_openPrompt) _openPrompt = false;
             else ImGui.CloseCurrentPopup();
         }

@@ -25,9 +25,9 @@ public static class ActorStats
             for (int i = 0; i < points.Length; i++) stats[2 + i] += LcfValue.Int(item, def.Field(points[i])!, db.Is2003);
         }
         var limits = game.Runtime;
-        stats[0] = Math.Clamp(stats[0], 1, limits.Most(Measure.Hp));
-        stats[1] = Math.Clamp(stats[1], 0, limits.Most(Measure.Mp));
-        for (int stat = 2; stat < stats.Length; stat++) stats[stat] = Math.Clamp(stats[stat], 1, limits.Most(Measure.Parameter));
+        stats[0] = Math.Max(1, Math.Min(stats[0], limits.Most(Measure.Hp)));
+        stats[1] = Math.Max(0, Math.Min(stats[1], limits.Most(Measure.Mp)));
+        for (int stat = 2; stat < stats.Length; stat++) stats[stat] = Math.Max(1, Math.Min(stats[stat], limits.Most(Measure.Parameter)));
         return stats;
     }
 

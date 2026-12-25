@@ -159,7 +159,7 @@ internal sealed class Installer
 
     private static bool IsProgram(Process process)
     {
-        try { return process.MainModule?.FileName == Program; }
+        try { return string.Equals(process.MainModule?.FileName, Program, OnDisk.PathCase); }
         catch (InvalidOperationException) { return false; }
         catch (Win32Exception) { return true; }
     }

@@ -55,8 +55,8 @@ internal sealed partial class DatabaseTab
         if (work.ReadOnly) return;
         if (!frames.TryGetValue(_animationFrame, out var frame))
         {
-            frames[_animationFrame = 1] = frame = [];
-            _animationLast = Math.Max(_animationLast, 1);
+            frames[_animationFrame] = frame = [];
+            _animationLast = Math.Max(_animationLast, _animationFrame);
         }
         var cells = CellsOf(frame);
         for (int place = 1; place <= AnimationCells; place++)

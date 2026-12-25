@@ -33,10 +33,10 @@ internal sealed partial class DatabaseTab
     {
         var def = LcfSchema.Struct("State");
         var state = _form.On(def, record);
-        bool later = _form.Is2003, says = !later || StateSaysMessages(state);
+        bool later = _form.Is2003, says = HasBoxOf2000("messages", StateMessages.Any(message => state.Str(message.Key).Length > 0));
         BeginPage(58f, 761f);
 
-        Panel([113f, 169f, 81f, 89f, 153f, 121f], says ? [0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f] : [0f, 0f, 0f, 0f, 0f, 0f, 1f], 0f);
+        Panel([102f, 180f, 81f, 89f, 153f, 121f], says ? [0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f] : [0f, 0f, 0f, 0f, 0f, 0f, 1f], 8f);
         Box("Name", 0, 0);
         state.TextBox("name");
         EndBox();
@@ -80,10 +80,10 @@ internal sealed partial class DatabaseTab
                 EndBox();
             }
         if (later) DrawStateEffects(db, state, says);
-        Box("HP", says ? 3 : 0, 3, 3, 2);
+        BoxStateChange(state, "HP", "hp_change_type", says ? 3 : 0, 3);
         DrawStateChange(state, "HP", "hp_change_type", "hp_change_max", "hp_change_val", "hp_change_map_val", "hp_change_map_steps");
         EndBox();
-        Box("MP", 3, says ? 5 : 3, 3, 2);
+        BoxStateChange(state, "MP", "sp_change_type", 3, says ? 5 : 3);
         DrawStateChange(state, "MP", "sp_change_type", "sp_change_max", "sp_change_val", "sp_change_map_val", "sp_change_map_steps");
         EndBox();
         UsesBox(game, 0, says ? 8 : 6, 6);
@@ -170,8 +170,6 @@ internal sealed partial class DatabaseTab
         EndBox();
     }
 
-    private bool StateSaysMessages(Bound state) => StateMessages.Any(message => state.Str(message.Key).Length > 0);
-
     private void DrawStateColor(Game game, Database db, Bound state)
     {
         int color = Math.Clamp(state.Int("color"), 0, StateColors - 1);
@@ -227,10 +225,16 @@ internal sealed partial class DatabaseTab
         ImGui.EndDisabled();
     }
 
+    private void BoxStateChange(Bound state, string unit, string type, int column, int line)
+    {
+        bool increases = HasBoxOf2003(type, state.Int(type) != 0);
+        Box(increases ? unit : Id("Decrease ", unit), column, line, 3, 2);
+        if (increases) state.Radios(type, StateChanges);
+    }
+
     private static void DrawStateChange(Bound state, string unit, string type, string percent, string points, string mapPoints, string mapSteps)
     {
         float inner = InnerGap;
-        state.Radios(type, StateChanges);
         ImGui.BeginDisabled(state.Int(type) == 2);
         if (RecordForm.OpenRows("##change"))
         {

@@ -139,7 +139,7 @@ internal sealed partial class ItemCompare
         }
 
         Func<Texture?>? Picture(StructDef of, FieldDef part, ChunkList row) =>
-            Sheet(game, part.Of == "Battle" && Int(of, row, "large") != 0 ? "Battle2" : part.Of, row.Str(part.Id, game.Encoding), Int(of, row, "battler_hue"));
+            Sheet(game, ResourceUses.FolderOf(of, part, row), row.Str(part.Id, game.Encoding), Int(of, row, "battler_hue"));
 
         Tune? TuneOf(FieldDef part, ChunkList row)
         {
@@ -147,7 +147,7 @@ internal sealed partial class ItemCompare
             return game.FilePath(part.Of, sound.Name) != null ? new(part.Of, sound, game) : null;
         }
 
-        int Int(StructDef of, ChunkList row, string key) => of.Field(key) is { } part ? LcfValue.Int(row, part, is2003) : 0;
+        int Int(StructDef of, ChunkList row, string key) => of.Field(key) is { Kind: not FieldKind.Text } part ? LcfValue.Int(row, part, is2003) : 0;
     }
 
     private bool DrawBeside(Cell cell, Vector2 at, float tall, float room, int most = MostBeside)

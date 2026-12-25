@@ -57,7 +57,7 @@ internal sealed partial class DatabaseTab
         EndBox();
         Box("Window", 1, 1);
         battle.Radios("window_size", BattleWindows, down: true);
-        if (battle.Int("transparency") != 0) battle.Check("transparency", "Transparent");
+        if (HasBoxOf2000("transparency", battle.Int("transparency") != 0)) battle.Check("transparency", "Transparent");
         EndBox();
         Box("Actor row", 2, 1);
         battle.Radios("row", BattleRows, down: true);
@@ -89,8 +89,9 @@ internal sealed partial class DatabaseTab
                 "Type" => (a, b) => _form.Int(def, commands[a], "type").CompareTo(_form.Int(def, commands[b], "type")),
                 _ => null,
             });
-            foreach (int number in _commandRows)
+            foreach (int row in VisibleRows(_commandRows.Count))
             {
+                int number = _commandRows[row];
                 var command = _form.On(def, commands[number]);
                 ImGui.PushID(number);
                 ImGui.TableNextRow();
@@ -147,7 +148,6 @@ internal sealed partial class DatabaseTab
         var def = LcfSchema.Struct("Actor");
         bool was = _form.Touched;
         _form.Touched = false;
-        ImGui.BeginDisabled(!manual);
         if (ImGui.BeginTable("##places", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY,
                              new Vector2(0f, height)))
         {
@@ -174,17 +174,18 @@ internal sealed partial class DatabaseTab
                 if (RowSelectable("##actor", id == _battleActor, framed: true, overlap: true)) _battleActor = id;
                 ImGui.SameLine(0, 0);
                 TextFitted(names.Line(id));
+                ImGui.BeginDisabled(!manual);
                 ImGui.TableNextColumn();
                 if (dragged) TroopShown("##x", _battleDrag.X);
                 else actor.Number("battle_x", -PlayerLimits.MostInt, PlayerLimits.MostInt, Fill);
                 ImGui.TableNextColumn();
                 if (dragged) TroopShown("##y", _battleDrag.Y);
                 else actor.Number("battle_y", -PlayerLimits.MostInt, PlayerLimits.MostInt, Fill);
+                ImGui.EndDisabled();
                 ImGui.PopID();
             }
             EndGrid();
         }
-        ImGui.EndDisabled();
         if (_form.Touched) db.Touch(DbSections.Actors);
         _form.Touched = was;
     }
@@ -208,9 +209,9 @@ internal sealed partial class DatabaseTab
         if (scale <= 0f) return;
         Vector2 pointer = ImGui.GetIO().MousePos, mouse = (pointer - origin) / scale;
 
-        if (_battleDrag.Actor > 0 && (!manual || !table.ContainsKey(_battleDrag.Actor))) _battleDrag = default;
+        if (!held && !ImGui.IsMouseReleased(ImGuiMouseButton.Left) || !manual || !table.ContainsKey(_battleDrag.Actor)) _battleDrag = default;
         if (_battleDrag.Actor > 0 && held)
-            (_battleDrag.X, _battleDrag.Y) = Dragged(mouse - _battleDrag.Grip, BattleScreen);
+            (_battleDrag.X, _battleDrag.Y) = Dragged(mouse - _battleDrag.Grip, _battleDrag.X, _battleDrag.Y, BattleScreen);
         else if (_battleDrag.Actor > 0)
         {
             var moved = table[_battleDrag.Actor];

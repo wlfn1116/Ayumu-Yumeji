@@ -90,7 +90,7 @@ public static partial class CommandScript
             int[] args = words.Numbers;
             if (args.Length < count)
             {
-                Note($"{name} takes {count} numbers; the missing ones are 0.");
+                Note($"{name} takes {Words.Counted(count, "number")}; the missing {(count - args.Length == 1 ? "one is" : "ones are")} 0.");
                 args = [.. args, .. new int[count - args.Length]];
             }
             string text = words.Text == null ? "" : Expand(words.Text);

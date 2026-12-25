@@ -79,7 +79,7 @@ internal sealed class PicturePreview
 
     private static void DrawPicture(ImDrawListPtr dl, Texture sheet, ShownPicture shown, in Stage stage)
     {
-        int frames = shown.Columns * shown.Rows;
+        long frames = (long)shown.Columns * shown.Rows;
         int frame = shown.TicksPerFrame > 0 ? (int)((long)(ImGui.GetTime() * TicksPerSecond) / shown.TicksPerFrame % frames) : shown.Frame;
         if (frame < 0 || frame >= frames) return;
         Vector2 whole = new(sheet.Width, sheet.Height), from = new Vector2(frame % shown.Columns, frame / shown.Columns) * stage.Pixels / whole, to = from + stage.Pixels / whole;

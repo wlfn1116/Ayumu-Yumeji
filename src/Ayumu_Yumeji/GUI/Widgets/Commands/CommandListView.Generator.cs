@@ -53,7 +53,7 @@ internal sealed partial class CommandListView
         bool is2003 = game.Runtime.Commands2003;
         Memo.Draw("##memo", ref _memo, new Vector2(half, body), false, _made.Marks, line => CommandScript.Help(line, is2003, game.Database));
         if (FileDrop.Take(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), out string dropped)) Open(dropped, settings, game.Encoding);
-        if (Memo.Active && ImGui.GetIO().KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.T, false)) Convert(Memo.Selection);
+        if (Memo.Active && CtrlNotAltGr && ImGui.IsKeyPressed(ImGuiKey.T, false)) Convert(Memo.Selection);
         ImGui.SameLine(0, gap);
         ImGui.BeginGroup();
         float report = _made.Any ? _made.Height(ImGui.GetContentRegionAvail().X) + style.ItemSpacing.Y : 0f;
@@ -85,7 +85,7 @@ internal sealed partial class CommandListView
         Tip(repeats);
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(count);
-        if (ImGui.InputInt("##repeat", ref settings.ScriptRepeat, 0, 0)) settings.ScriptRepeat = Math.Clamp(settings.ScriptRepeat, 1, MostRepeat);
+        if (WholeNumber("##repeat", ref settings.ScriptRepeat)) settings.ScriptRepeat = Math.Clamp(settings.ScriptRepeat, 1, MostRepeat);
         Tip(repeats);
         Step(ref row, one, widths[5], first: false);
         bool nothing = _generated.Length <= 1;

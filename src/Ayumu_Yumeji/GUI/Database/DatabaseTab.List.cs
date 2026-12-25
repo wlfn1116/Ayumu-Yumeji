@@ -69,7 +69,9 @@ internal sealed partial class DatabaseTab
     private bool RefreshRows(Database db, RecordNames names, SaveFile? save, NeedKind? kind)
     {
         string text = _filters.GetValueOrDefault(_section.Key, "").Trim();
-        var listed = (_section, text, _onlySet && save != null, ShownVersion(db), save != null ? work.SaveVersion : 0, kind != null ? work.Pages : null);
+        bool editing = ImGui.IsAnyItemActive();
+        var listed = (_section, text, _onlySet && save != null, ShownVersion(db),
+                      editing ? _rowsFor.Save : save != null ? work.SaveVersion : 0, editing ? _rowsFor.Pages : kind != null ? work.Pages : null);
         if (listed == _rowsFor) return false;
         _rowsFor = listed;
         _rows.Clear();
@@ -181,7 +183,7 @@ internal sealed partial class DatabaseTab
         InlineLabel(label);
         ImGui.SetNextItemWidth(MathF.Max(NumberWidth, DialogButton.X * 2f - TextWidth(label)));
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
-        ImGui.InputInt("##count", ref value, 0, 0);
+        WholeNumber("##count", ref value);
     }
 
     private enum RecordTool { None, Copy, Paste, Clear }
@@ -291,6 +293,7 @@ internal sealed partial class DatabaseTab
         if (work.Unpacked(game, "records", clip.For, out var lost, out var lacks) is not { } records) return;
         var table = db.Table(_section);
         int last = Math.Min(first + records.Count, Math.Max(db.Count(_section), DbSections.Most(_section)) + 1);
+        if (_section == DbSections.States && first == BlankRecord.Fallen) BlankRecord.StoreUsualDefaults(records[0]);
         for (int id = first; id < last; id++) table[id] = records[id - first];
         db.Touch(_section);
         _chosen.Clear();

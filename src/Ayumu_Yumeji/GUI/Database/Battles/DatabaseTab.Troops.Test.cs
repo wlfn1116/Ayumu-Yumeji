@@ -11,7 +11,7 @@ internal sealed partial class DatabaseTab
     private const int TestMost = 4;
     private static readonly string[] TestWorn = ["weapon_id", "shield_id", "armor_id", "helmet_id", "accessory_id"];
     private static readonly StructDef TestBattlerDef = LcfSchema.Struct("TestBattler");
-    private readonly ChunkList[] _testMembers = [[], [], [], []];
+    private readonly List<ChunkList> _testMembers = [];
     private int _testSize, _testMember, _testTroop;
     private bool _testShowMember;
     private int _testTerrain, _testFormation, _testCondition;
@@ -61,10 +61,9 @@ internal sealed partial class DatabaseTab
     {
         var def = LcfSchema.Struct("System");
         var system = db.Single(DbSections.System);
-        int held = 0;
-        foreach (var member in _form.Records(def, system, "battletest_data").Values)
-            if (held < TestMost) _testMembers[held++] = Copy(member);
-        (_testSize, _testMember, _testShowMember, _testTroop) = (held, 0, true, _picked.GetValueOrDefault(_section.Key));
+        _testMembers.Clear();
+        _testMembers.AddRange(_form.Records(def, system, "battletest_data").Values.Take(TestMost).Select(Copy));
+        (_testSize, _testMember, _testShowMember, _testTroop) = (_testMembers.Count, 0, true, _picked.GetValueOrDefault(_section.Key));
         (_testTerrain, _testFormation, _testCondition) =
             (_form.Int(def, system, TestFields[0]), _form.Int(def, system, TestFields[1]), _form.Int(def, system, TestFields[2]));
         ImGui.OpenPopup("Battle test");
@@ -108,16 +107,13 @@ internal sealed partial class DatabaseTab
     private void SetTestSize(Database db, int size)
     {
         int actors = Math.Max(1, work.Records(DbSections.Actors).Count);
-        for (int at = _testSize; at < size; at++)
+        while (_testMembers.Count < size)
         {
             int actor = 1;
-            for (int before = 0; before < at; before++)
-            {
-                if (_form.Int(TestBattlerDef, _testMembers[before], "actor_id") != actor) continue;
-                (actor, before) = (actor + 1, -1);
-            }
-            _testMembers[at] = [];
-            ResetTestMember(db, _testMembers[at], Math.Min(actor, actors));
+            while (_testMembers.Exists(member => _form.Int(TestBattlerDef, member, "actor_id") == actor)) actor++;
+            ChunkList added = [];
+            ResetTestMember(db, added, Math.Min(actor, actors));
+            _testMembers.Add(added);
         }
         _testSize = size;
         if (size > 0) (_testMember, _testShowMember) = (Math.Min(_testMember, size - 1), true);
@@ -133,9 +129,6 @@ internal sealed partial class DatabaseTab
         member.Set("level", of != null ? _form.Int(actorDef, of, "initial_level") : 1);
         for (int slot = 0; slot < TestWorn.Length; slot++) member.Set(TestWorn[slot], slot < worn.Length ? worn[slot] : 0);
     }
-
-    // Some files have stray bits above the item number. The game ignores them, so they are masked off here too.
-    private int TestItem(ChunkList member, int slot) => _form.Int(TestBattlerDef, member, TestWorn[slot]) & 0xFFFF;
 
     private List<int>[] TestItems(Database db, int actor, bool dual)
     {
@@ -188,12 +181,14 @@ internal sealed partial class DatabaseTab
         for (int slot = 0; slot < TestWorn.Length; slot++)
         {
             FormLabel(slot == 1 && dual ? Worn[0] : Worn[slot], label);
-            int item = TestItem(record, slot);
+            int item = member.Int(TestWorn[slot]);
             ImGui.SetNextItemWidth(list);
-            if (NamePicker.Among(Id("##", TestWorn[slot]), ref item, names, items[slot])) member.Set(TestWorn[slot], item);
+            if (!NamePicker.Among(Id("##", TestWorn[slot]), ref item, names, items[slot])) continue;
+            member.Set(TestWorn[slot], item);
+            if (slot > 0) StoreOwnItem(TestWorn[slot - 1]);
         }
 
-        int[] stats = ActorStats.Of(work.Game!, actor, member.Int("level"), [.. Enumerable.Range(0, TestWorn.Length).Select(slot => TestItem(record, slot))]);
+        int[] stats = ActorStats.Of(work.Game!, actor, member.Int("level"), [.. TestWorn.Select(member.Int)]);
         ImGui.TableNextColumn();
         GroupTitle("Actor stats");
         if (BeginFacts("##stats"))
@@ -206,6 +201,8 @@ internal sealed partial class DatabaseTab
             EndFacts();
         }
         ImGui.EndTable();
+
+        void StoreOwnItem(string key) => member.Set(key, member.Int(key));
     }
 
     private void StoreBattleTest(Game game, Database db, bool background)

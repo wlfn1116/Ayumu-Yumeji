@@ -107,8 +107,8 @@ internal sealed partial class RecordForm
         int to = usual;
         if (text.Length > 0)
         {
-            if (!int.TryParse(text, out int parsed)) return false;
-            to = Math.Clamp(parsed, least, most);
+            if (!double.TryParse(text, out double parsed)) return false;
+            to = (int)Math.Clamp(parsed, least, most);
         }
         return to != value && Put(c, f, to);
     }
@@ -184,7 +184,7 @@ internal sealed partial class RecordForm
         string text = Text(c, f);
         ImGui.SetNextItemWidth(Fill);
         ImGui.BeginDisabled(Locked);
-        bool named = NamePicker.File(Id("##", key), ref text, work, f.Of, Words.None);
+        bool named = NamePicker.File(Id("##", key), ref text, work, ResourceUses.FolderOf(def, f, c), Words.None);
         ImGui.EndDisabled();
         return named && Put(c, f, text);
     }
@@ -235,7 +235,7 @@ internal sealed partial class RecordForm
             InlineLabel(Gray, part.Label, InnerGap);
             int value = LcfValue.Int(sound, part, Is2003);
             ImGui.SetNextItemWidth(ShortNumberWidth);
-            if (ImGui.InputInt(Id("##", part.Key), ref value, 0, 0))
+            if (WholeNumber(Id("##", part.Key), ref value))
             {
                 var (least, most) = PlayerLimits.OfSound(part.Key);
                 LcfValue.SetInt(sound, part, Math.Clamp(value, least, most));
@@ -257,7 +257,7 @@ internal sealed partial class RecordForm
     {
         var f = Field(def, key);
         var names = work.Records(f.Index);
-        int count = names.Count, change = -1, to = 0;
+        int count = names.Count, change = -1, to = 0, usual = RecordFields.UsualRank(f);
         int[] ranks = LcfValue.Numbers(c, f);
         var style = ImGui.GetStyle();
         ImGui.BeginChild(Id("##", key), new Vector2(0f, height), ImGuiChildFlags.Borders);
@@ -267,13 +267,13 @@ internal sealed partial class RecordForm
         var (columns, rows, width) = Flow(names, letter, line);
         foreach (var (i, column) in Flowed(count, columns, rows, left, width, line))
         {
-            int rank = i < ranks.Length ? Math.Clamp(ranks[i], 0, 4) : 2;
+            int rank = i < ranks.Length ? Math.Clamp(ranks[i], 0, 4) : usual;
             ImGui.PushID(i);
             if (ImGui.Selectable("##rank", false, ImGuiSelectableFlags.AllowOverlap, new Vector2(width - style.ItemSpacing.X, 0f)))
                 (change, to) = (i, (rank + (ImGui.GetIO().KeyShift && EnterKey() ? 4 : 1)) % 5);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) (change, to) = (i, (rank + 4) % 5);
             ImGui.SameLine(left + column * width);
-            ColoredText(rank == 2 ? Gray : Theme.Mark, RecordFields.Ranks[rank]);
+            ColoredText(rank == usual ? Gray : Theme.Mark, RecordFields.Ranks[rank]);
             ImGui.SameLine(left + column * width + letter);
             TextFitted(names.Name(i + 1));
             ImGui.PopID();
@@ -282,10 +282,10 @@ internal sealed partial class RecordForm
         ImGui.EndChild();
         if (change < 0) return false;
         var all = new int[Math.Max(count, ranks.Length)];
-        System.Array.Fill(all, 2);
+        System.Array.Fill(all, usual);
         ranks.CopyTo(all, 0);
         all[change] = to;
-        LcfValue.SetNumbers(c, f, all);
+        LcfValue.SetNumbers(c, f, all.AsSpan().TrimEnd(usual));
         return Touched = true;
     }
 
@@ -333,14 +333,13 @@ internal sealed partial class RecordForm
         return change >= 0;
     }
 
-    public void Flip(ChunkList c, FieldDef f, ReadOnlySpan<byte> bits, int count, int change, byte missing)
+    public void Flip(ChunkList c, FieldDef f, ReadOnlySpan<byte> bits, int count, int change, int missing)
     {
-        var all = new byte[Math.Max(count, bits.Length)];
+        var all = new int[Math.Max(count, bits.Length)];
         System.Array.Fill(all, missing);
-        bits.CopyTo(all);
-        all[change] = (byte)(all[change] != 0 ? 0 : 1);
-        if (f.CountId > 0) c.SetInt(f.CountId, all.Length);
-        c.Set(f.Id, all);
+        for (int i = 0; i < bits.Length; i++) all[i] = bits[i];
+        all[change] = all[change] != 0 ? 0 : 1;
+        LcfValue.SetNumbers(c, f, missing == 0 ? all.AsSpan().TrimEnd(0) : all);
         Touched = true;
     }
 

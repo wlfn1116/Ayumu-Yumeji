@@ -8,7 +8,7 @@ public sealed record DungeonSettings(int Mode, int Passage, int RoomWidth, int R
                      ObstacleA = 6, ObstacleBTile = 7, ObstacleCTile = 8;
     public const int Columns = 6, MostRoom = 50;
 
-    public static DungeonSettings Default => new(Single, 0, 4, 1, true, true, true, true, true, true, [0, 1, 2, 3, 4, 5, 0, 2, 4]);
+    public static DungeonSettings Default => new(Single, 0, 4, 2, true, true, true, true, true, true, [0, 1, 2, 3, 4, 5, 0, 2, 4]);
 }
 
 public static class Dungeon

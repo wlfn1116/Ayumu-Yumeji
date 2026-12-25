@@ -6,7 +6,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 public static class PngWriter
 {
-    public static void Save(string path, uint[] pixels, int width, int height) => File.WriteAllBytes(path, Encode(pixels, width, height));
+    public static void Save(string path, uint[] pixels, int width, int height) => SafeWrite.Write(path, Encode(pixels, width, height), keep: 0);
 
     public static byte[] Encode(uint[] pixels, int width, int height)
     {

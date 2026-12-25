@@ -62,7 +62,7 @@ internal sealed partial class DatabaseTab
         EndBox();
         Box("Skills", 0, line++);
         DrawLearned(actor, Rest(Em(5f), 2), top);
-        if (!later || actor.Int("rename_skill") != 0 || actor.Str("skill_name").Length > 0) DrawSkillName(actor);
+        if (HasBoxOf2000("skill name", actor.Int("rename_skill") != 0 || actor.Str("skill_name").Length > 0)) DrawSkillName(actor);
         EndBox();
         UsesBox(game, 0, line);
 
@@ -190,7 +190,7 @@ internal sealed partial class DatabaseTab
     {
         uint curve = ImGui.GetID("experience");
         var numbers = (Start: of.Int("exp_base"), Extra: of.Int("exp_inflation"), Correction: of.Int("exp_correction"));
-        if (ImGui.Button("Set...##experience")) _experience.Ask(curve, numbers.Start, numbers.Extra, numbers.Correction, _form.Is2003);
+        if (ImGui.Button("Set...##experience")) _experience.Ask(curve, numbers.Start, numbers.Extra, numbers.Correction, work.Game!.Database);
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         if (_experienceTextFor != numbers)

@@ -20,8 +20,9 @@ internal static class GameIdentity
         var entries = Read(configDir);
         uint[] print = Fingerprint(game);
         var here = entries.FindAll(e => IsAt(e, folder));
-        var gone = entries.Where((e, at) => !Directory.Exists(e.Folder) || entries.FindLastIndex(other => IsAt(other, e.Folder)) > at);
-        string key = (Closest(here, print, AtFolder) ?? Closest(gone.Where(e => e.Print[0] == print[0]), print, Elsewhere))?.Key
+        var gone = entries.Where((e, at) => e.Print[0] == print[0] && Similarity(e.Print, print) >= Elsewhere &&
+                                            (entries.FindLastIndex(other => IsAt(other, e.Folder)) > at || !Directory.Exists(e.Folder)));
+        string key = (Closest(here.Where(e => Similarity(e.Print, print) >= AtFolder), print) ?? Closest(gone, print))?.Key
             ?? (here.Count == 0 ? Legacy(folder, configDir) : null) ?? NewKey(folder);
         entries.RemoveAll(e => e.Key == key);
         entries.Add(new Entry(key, folder, print));
@@ -40,8 +41,7 @@ internal static class GameIdentity
 
     private static bool IsAt(Entry entry, string folder) => string.Equals(entry.Folder, folder, OnDisk.PathCase);
 
-    private static Entry? Closest(IEnumerable<Entry> entries, uint[] print, double least) =>
-        entries.Where(e => Similarity(e.Print, print) >= least).Reverse().MaxBy(e => Similarity(e.Print, print));
+    private static Entry? Closest(IEnumerable<Entry> entries, uint[] print) => entries.Reverse().MaxBy(e => Similarity(e.Print, print));
 
     private static string Full(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
 

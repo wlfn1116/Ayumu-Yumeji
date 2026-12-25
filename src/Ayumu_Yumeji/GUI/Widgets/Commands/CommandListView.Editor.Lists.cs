@@ -65,7 +65,7 @@ internal sealed partial class CommandListView
             else ImGui.SameLine(0, inner);
             int value = _editArgs[i];
             ImGui.SetNextItemWidth(NumberWidth);
-            if (ImGui.InputInt(Id("##number", i.ToString()), ref value, 0, 0)) _editArgs[i] = value;
+            if (WholeNumber(Id("##number", i.ToString()), ref value)) _editArgs[i] = value;
         }
         FormLabel(_editArgs.Count == from ? "Parameters" : "", label);
         if (ImGui.Button("Add")) _editArgs.Add(0);

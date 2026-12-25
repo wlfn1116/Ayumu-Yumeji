@@ -7,7 +7,10 @@ public static class LcfValue
 {
     public static int Int(ChunkList c, FieldDef f, bool is2003) => f.Kind == FieldKind.Flags
         ? LcfSchema.Flags(f.Of).Select((_, bit) => Bit(c, f, bit) ? 1 << bit : 0).Sum()
-        : c.Int(f.Id, f.DefaultFor(is2003));
+        : Own(f, c.Int(f.Id, f.DefaultFor(is2003)));
+
+    // RPG Maker's battle test writes the item of the next slot into the upper half of a number and reads it back from there.
+    internal static int Own(FieldDef f, int number) => f.IsWorn && number > 0xFFFF ? number & 0xFFFF : number;
 
     public static bool IsDefault(FieldDef f, ReadOnlyMemory<byte> data, Encoding encoding, bool is2003) => f.Kind switch
     {
@@ -37,7 +40,9 @@ public static class LcfValue
 
     public static void SetNumbers(ChunkList c, FieldDef f, ReadOnlySpan<int> values)
     {
-        if (f.CountId > 0) c.SetInt(f.CountId, values.Length);
+        int usual = Numbers([], f).Length;
+        if (f.CountId > 0 && values.Length == usual) c.Drop(f.CountId);
+        else if (f.CountId > 0) c.SetInt(f.CountId, values.Length);
         c.Set(f.Id, LcfIO.NumberBytes(values, Width(f)));
     }
 

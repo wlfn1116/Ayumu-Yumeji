@@ -125,7 +125,7 @@ public sealed partial class DeltaMerge
         CheckReady();
         var writing = Gather();
         var undo = new Rollback([_game.Tree.File.Path, _game.Database.File.Path, .. writing.Maps.Keys.Concat(writing.Removed.Select(i => i.To)).Select(_game.MapTarget),
-                                 .. writing.Files.Select(file => OnDisk.Place(_game.WriteFolder, file.To))], _game.WriteFolder);
+                                 .. writing.Files.Select(file => _game.FileTarget(file.To))], _game.WriteFolder);
         var used = ScanOf(_items.Where(Doing));
         var same = _settled.Concat(_agreed).Where(i => i.Change.Detail != DeltaFolder.UsedWithoutName || used.Uses(i.Change.Part, i.Change.Id));
         List<(DeltaItem Item, Placed Placed)> placing = _copy ? [] : [.. _items.Where(Doing).Select(i => (i, PlacedBy(i, writing, writes: true))),
@@ -244,9 +244,10 @@ public sealed partial class DeltaMerge
         if (section.IsTable)
         {
             var table = db.Table(section);
-            for (int gap = 1; gap < to; gap++) table.TryAdd(gap, []);
-            if (record == null || record.Count > 0) table[to] = record ?? [];
-            else table.TryAdd(to, []);
+            if (record == null) table.Remove(to);
+            else if (record.Count > 0) table[to] = record;
+            for (int id = 1; id <= to; id++)
+                if (!table.ContainsKey(id)) table[id] = BlankRecord.Of(section, db.Is2003, id);
         }
         else
         {

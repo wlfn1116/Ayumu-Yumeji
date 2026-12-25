@@ -165,11 +165,15 @@ internal sealed partial class ExplorerTab
         _noWayIn.Clear();
         for (int node = 0; node < graph.NoWayIn.Length; node++)
             if (graph.NoWayIn[node]) _noWayIn.Add((node, Name(graph, node)));
-        _overview.Add(("No way in", (_noWayIn.Count, graph.Unsure.Count) switch
+        string unsure = graph.Unsure.Count == 1 ? "1 teleport that uses variables" : $"{graph.Unsure.Count} teleports that use variables";
+        string unread = $"{Words.Counted(_index?.Failed.Count ?? 0, "map")} that can't be read";
+        _overview.Add(("No way in", (_noWayIn.Count, graph.Unsure.Count > 0, _index?.Failed.Count > 0) switch
         {
-            (0, 0) => "None",
-            (int maps, 0) => Words.Counted(maps, "map"),
-            (int maps, int unsure) => $"{Words.Counted(maps, "map")}; {Words.Counted(unsure, "teleport")} that use variables could still lead there",
+            (0, _, _) => "None",
+            (int maps, false, false) => Words.Counted(maps, "map"),
+            (int maps, true, false) => $"{Words.Counted(maps, "map")}; {unsure} could still lead there",
+            (int maps, false, true) => $"{Words.Counted(maps, "map")}; {unread} could still lead there",
+            (int maps, true, true) => $"{Words.Counted(maps, "map")}; {unsure} and {unread} could still lead there",
         }));
     }
 

@@ -109,7 +109,7 @@ internal sealed partial class Playtest
                 int level = kits[member].Level;
                 ImGui.PushID(member);
                 ImGui.SetNextItemWidth(MemberWidth);
-                if (ImGui.InputInt("##kit_level", ref level, 0, 0) && Math.Clamp(level, 1, top) != kits[member].Level)
+                if (WholeNumber("##kit_level", ref level) && Math.Clamp(level, 1, top) != kits[member].Level)
                 {
                     kits[member] = kits[member] with { Level = Math.Clamp(level, 1, top) };
                     edited[member] = true;

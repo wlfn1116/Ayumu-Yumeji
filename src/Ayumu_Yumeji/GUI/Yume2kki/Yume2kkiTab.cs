@@ -73,6 +73,7 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
     {
         if (work.Game is not { } game) return;
         if (work.Asks.Take(out ScanAsk _)) _refresh = true;
+        if (SavePressed() && work.Save is { Dirty: true } && !work.ReadOnly) work.WriteSave();
         Watch(game);
         if (_tally is { } tally && _completion is { } completion && ReferenceEquals(_tallyFor.Completion, completion)) Refresh(game, completion, tally);
         ImGui.BeginChild("##y2_scroll");

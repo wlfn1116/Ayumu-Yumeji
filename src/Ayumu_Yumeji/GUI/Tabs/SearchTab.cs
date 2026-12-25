@@ -9,7 +9,9 @@ internal sealed class SearchTab(Workspace work) : ITab
 {
     public string Title => "Search";
 
-    private string _query = "";
+    private const string Failed = "Could not search the maps: ";
+
+    private string _query = "", _problem = "";
     private bool _messages = true, _comments = true, _names = true, _events = true;
     private (string Query, bool Messages, bool Comments, bool Names, bool Events, int Most, int Game, int Translation) _searched = ("\0", false, false, false, false, 0, -1, -1);
     private List<(TextEntry Entry, string Text)> _results = [];
@@ -27,7 +29,7 @@ internal sealed class SearchTab(Workspace work) : ITab
     private void Forget()
     {
         _searching.Cancel();
-        (_results, _found) = ([], 0);
+        (_results, _found, _problem) = ([], 0, "");
     }
 
     public void Draw()
@@ -57,13 +59,15 @@ internal sealed class SearchTab(Workspace work) : ITab
         }
         if (_searching.TryTake(out var found, out var error))
         {
-            (_results, _found) = found != null ? (found.Results, found.Count) : ([], 0);
-            if (error != null) work.Log.LogError("Could not search the maps: " + error.Message);
+            (_results, _found, _problem) = found != null ? (found.Results, found.Count, "") : ([], 0, Failed + error?.Message);
+            if (found != null) work.Solved(Failed);
+            else work.Log.LogError(_problem);
         }
 
         string query = _searched.Query;
-        ColoredText(Gray, query.Length == 0 ? $"{index.CommandTexts} commands carry text."
+        ColoredText(Gray, query.Length == 0 ? $"{Words.Counted(index.CommandTexts, "command")} {(index.CommandTexts == 1 ? "carries" : "carry")} text."
             : _searching.Running ? "Searching..."
+            : _problem.Length > 0 ? _problem
             : _found > _results.Count ? $"{_found} found; {_found - _results.Count} left out. Double-click or press Enter to open one."
             : $"{_found} found. Double-click or press Enter to open one.");
         if (ImGui.BeginTable("##search_results", 3, Grid | ImGuiTableFlags.ScrollY)) DrawResults(_results);

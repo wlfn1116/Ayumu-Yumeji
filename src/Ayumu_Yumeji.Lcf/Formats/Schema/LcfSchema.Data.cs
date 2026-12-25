@@ -336,12 +336,12 @@ public static partial class LcfSchema
 43|restrict_magic|B||0|||||Unable to use skill: Magical rate
 44|restrict_magic_level|I||0|||||+Unable to use skill: Magical rate, at least
 =HP and MP over time
-45|hp_change_type|E|State_ChangeType|0|||||HP
+45|hp_change_type|E|State_ChangeType|0|||1||HP
 61|hp_change_max|I||0|||||HP: Every turn in battle
 62|hp_change_val|I||0|||||+HP: Every turn in battle, points
 63|hp_change_map_steps|I||0|||||HP: On field map
 64|hp_change_map_val|I||0|||||+HP: On field map, points
-46|sp_change_type|E|State_ChangeType|0|||||MP
+46|sp_change_type|E|State_ChangeType|0|||1||MP
 65|sp_change_max|I||0|||||MP: Every turn in battle
 66|sp_change_val|I||0|||||+MP: Every turn in battle, points
 67|sp_change_map_steps|I||0|||||MP: On field map
@@ -456,11 +456,11 @@ public static partial class LcfSchema
 #TestBattler
 1|actor_id|R|Actor|1|||||Actor
 2|level|I||1|||||Level
-11|weapon_id|R|Item|0|||||Weapon
-12|shield_id|R|Item|0|||||Shield
-13|armor_id|R|Item|0|||||Body
-14|helmet_id|R|Item|0|||||Head
-15|accessory_id|R|Item|0|||||Accessory
+11|weapon_id|R|Item|0||||Worn|Weapon
+12|shield_id|R|Item|0||||Worn|Shield
+13|armor_id|R|Item|0||||Worn|Body
+14|helmet_id|R|Item|0||||Worn|Head
+15|accessory_id|R|Item|0||||Worn|Accessory
 #System
 =Pictures
 17|title_name|T|Title||||||Title graphic
@@ -560,8 +560,8 @@ public static partial class LcfSchema
 9|gold_recieved_b|T|||||||Money obtained (part 2)
 10|item_recieved|T|||||||Item obtained~Obtain item
 11|attacking|T|||||||Normal attack
-12|enemy_critical|T|||||||Critical hit on actor
-13|actor_critical|T|||||||Critical hit on enemy
+12|enemy_critical|T|||||||Critical hit on enemy
+13|actor_critical|T|||||||Critical hit on actor
 14|defending|T|||||||Defending
 15|observing|T|||||||Waiting
 16|focus|T|||||||Charging
@@ -818,13 +818,13 @@ public static partial class LcfSchema
 0|Default item message~Same as normal items
 1|Activated skill message~Based on activated skill settings
 %Item_Trajectory
-0|Straight
-1|Return
+0|Dagger type
+1|Boomerang type
 %Item_Target
-0|Single
+0|Single enemy
 1|Center
-2|Simultaneous
-3|Sequential
+2|All enemies
+3|Attack in sequence
 %EnemyAction_Kind
 0|Basic action
 1|Skills
@@ -1053,22 +1053,22 @@ public static partial class LcfSchema
 14|Medium
 8|Fast
 %BattlerAnimationPose_AnimType
-0|Character
+0|Charset
 1|Battle animation
 %BattlerAnimationItemSkill_AnimType
 0|Weapon
 1|Battle animation
 %BattlerAnimationItemSkill_Movement
-0|None
+0|No movement
 1|Step forward
 2|Jump forward
-3|Move to target
+3|Move to enemy
 %BattlerAnimationItemSkill_Afterimage
-0|None
-1|Add
+0|No
+1|Yes
 %BattlerAnimationItemSkill_Speed
 0|Fast
-1|Medium
+1|Normal
 2|Slow
 &TroopPageCondition_Flags
 Switch|

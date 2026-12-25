@@ -9,14 +9,12 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed partial class CollaborationTab
 {
     private string _modeText = "", _modeProblem = "";
-    private readonly Background<DeltaMetadata> _describing = new();
-    private DeltaMetadata? _described, _ownFor;
+    private OwnChanges? _ownChanges;
+    private Task? _finishing;
+    private DeltaMetadata? _ownFor;
     private (DeltaMetadata? Of, string? Text) _outside;
     private (DeltaMetadata? Of, float Widest) _ownNames;
     private readonly List<int> _own = [];
-    private Game? _describedFor;
-    private int? _stamp;
-    private long _polled;
 
     private CollaborationMode Mode => work.Data.Mode ?? new(false, "");
 
@@ -78,13 +76,14 @@ internal sealed partial class CollaborationTab
         ImGui.EndDisabled();
         if (HelpHovered(disabled: true)) WrappedTooltip($"Saves your changes to the {Words.Delta} folder and leaves the game folder as it is.");
         if (_modeProblem.Length > 0) ColoredText(Yellow, _modeProblem);
-        if (game.Delta != null) DrawOwn(game);
+        if (_ownChanges is { } own) DrawOwn(own);
         EndCard();
     }
 
-    private void DrawOwn(Game game)
+    private void DrawOwn(OwnChanges own)
     {
-        if (!ReferenceEquals(_describedFor, game) || _described is not { Changes.Count: > 0 } meta) return;
+        if (own.Problem.Length > 0) WrappedText(Yellow, own.Problem);
+        if (own.Listed is not { Changes.Count: > 0 } meta) return;
         ImGui.Spacing();
         if (!ReferenceEquals(_outside.Of, meta)) _outside = (meta, work.Data.OwnRange()?.Outside(meta.Changes));
         if (_outside.Text is { } outside)
@@ -118,7 +117,7 @@ internal sealed partial class CollaborationTab
             ImGui.PopID();
         }
         EndGrid();
-        if (compared != null) CompareOwn(game, meta, compared);
+        if (compared != null) CompareOwn(own, meta, compared);
     }
 
     private static void Texts(bool framed, params ReadOnlySpan<string> texts)
@@ -131,10 +130,10 @@ internal sealed partial class CollaborationTab
         }
     }
 
-    private void CompareOwn(Game game, DeltaMetadata meta, DeltaChange? picked)
+    private void CompareOwn(OwnChanges own, DeltaMetadata meta, DeltaChange? picked)
     {
         Game under, over;
-        try { (under, over) = Halves(game.Folder, game.CodePage, game.Delta!); }
+        try { (under, over) = own.Halves(); }
         catch (Exception ex) when (LcfIO.Failed(ex))
         {
             work.Log.LogError($"Could not read the {Words.Delta} to compare it: {ex.Message}");
@@ -147,8 +146,6 @@ internal sealed partial class CollaborationTab
         else Open(all, changes.IndexOf(picked));
         _comparedOwn = meta;
     }
-
-    private static (Game Under, Game Over) Halves(string folder, int page, string delta) => (Game.Open(folder, page, readOnly: true), Game.Open(folder, page, readOnly: true, [delta]));
 
     private string Titled(DeltaChange change) => $"{change.Type} {Shown(change)}".TrimEnd();
 
@@ -187,44 +184,21 @@ internal sealed partial class CollaborationTab
     public void Frame()
     {
         TakeMerged();
-        if (_describedFor != null && work.Game?.Delta == null)
+        Follow(work.Game is { Delta: not null } game ? game : null);
+        if (!_merging.Running) _ownChanges?.Frame();
+    }
+
+    private void Follow(Game? game)
+    {
+        if (!ReferenceEquals(_ownChanges?.Game, game))
         {
-            _describedFor = null;
-            DeltaFolder.Forget();
+            if (_ownChanges is { } left)
+                if (game is { ReadOnly: false } && DeltaFolder.SameFolder(left.Game.Delta!, game.Delta!)) left.Cancel();
+                else _finishing = Task.WhenAll(_finishing ?? Task.CompletedTask, left.Finish());
+            _ownChanges = game == null ? null : new OwnChanges(game, work.Data, work.Log);
         }
-        if (_merging.Running || work.Game is not { Delta: { } delta } game) return;
-        if (_describing.TryTake(out var described, out var failed))
-        {
-            if (failed != null) work.Log.LogError($"Could not read the {Words.Delta} folder: " + failed.Message);
-            else if (described != null && ReferenceEquals(_describedFor, game))
-            {
-                _described = described;
-                if (!game.ReadOnly)
-                    try { DeltaFolder.Write(delta, described); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { work.Log.LogWarning($"Could not save the list of your changes: {ex.Message}"); }
-            }
-        }
-        long now = Environment.TickCount64;
-        if (now - _polled < 2000) return;
-        _polled = now;
-        int stamp;
-        try
-        {
-            var files = new HashCode();
-            foreach (string file in DeltaFolder.Files(delta)) files.Add((file, FileStamp.Of(OnDisk.Place(delta, file))));
-            stamp = files.ToHashCode();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
-        bool fresh = !ReferenceEquals(_describedFor, game);
-        if (stamp == _stamp && !fresh) return;
-        (_stamp, _describedFor) = (stamp, game);
-        if (fresh) _described = null;
-        (string folder, int page) = (game.Folder, game.CodePage);
-        string? collaborator = work.Data.Collaborator is { Length: > 0 } name ? name : null;
-        _describing.Start((cancel, _) =>
-        {
-            var (under, over) = Halves(folder, page, delta);
-            return DeltaFolder.Describe(under, over, collaborator, cancel);
-        });
+        if (_ownChanges != null || _finishing is not { IsCompleted: true }) return;
+        _finishing = null;
+        DeltaFolder.Forget();
     }
 }

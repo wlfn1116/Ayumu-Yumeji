@@ -10,6 +10,8 @@ internal static class Platform
 
     public static readonly (string Name, string Url, string Text)[] MadeWith = [];
 
+    public static string FolderPlayersCanRead => Path.GetTempPath();
+
     public static void BeforeWindow() { }
 
     public static void AfterStart() { }

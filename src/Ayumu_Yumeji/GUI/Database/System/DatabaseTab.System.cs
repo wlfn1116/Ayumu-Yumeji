@@ -150,7 +150,7 @@ internal sealed partial class DatabaseTab
 
     private void DrawSystemWindow(Game game, Bound system)
     {
-        bool extra = !_form.Is2003 || system.Int("message_stretch") != 0 || system.Int("font_id") != 0;
+        bool extra = HasBoxOf2000("window", system.Int("message_stretch") != 0 || system.Int("font_id") != 0);
         float settings = extra ? ImGui.GetFrameHeightWithSpacing() * 3f + ImGui.GetTextLineHeightWithSpacing() * 2f : ImGui.GetFrameHeightWithSpacing();
         PictureField(game, system, "Window graphic", "system_name", "System", MathF.Max(Em(4f), ImGui.GetContentRegionAvail().Y - settings));
         if (!extra) return;

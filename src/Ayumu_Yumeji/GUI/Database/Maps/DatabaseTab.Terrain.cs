@@ -24,7 +24,7 @@ internal sealed partial class DatabaseTab
         var def = LcfSchema.Struct("Terrain");
         var terrain = _form.On(def, record);
         bool later = _form.Is2003;
-        BeginPage(52f, 339f);
+        BeginPage(later ? 56f : 52f, 339f);
 
         if (later) Panel([137f, 89f, 113f], [0f, 0f, 0f, 0f, 1f], 15.5f);
         else Panel([137f, 89f, 113f], [0f, 0f, 1f], 10f);

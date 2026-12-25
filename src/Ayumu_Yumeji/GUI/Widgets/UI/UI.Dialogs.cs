@@ -207,6 +207,7 @@ internal static partial class UI
     public static Vector2 DialogButton => new(Em(6f), 0f);
 
     private const int MostListed = 12;
+    private const float MessageWidth = 30f;
 
     public static void DialogList(IReadOnlyList<string> names)
     {
@@ -217,9 +218,16 @@ internal static partial class UI
 
     public static void NameLines(IReadOnlyList<string> names)
     {
-        for (int i = 0; i < Math.Min(names.Count, MostListed); i++) ImGui.TextUnformatted(names[i]);
-        if (names.Count > MostListed) ImGui.TextUnformatted($"and {names.Count - MostListed} more");
+        foreach (string line in Shortlist(names)) ImGui.TextUnformatted(line);
     }
+
+    public static void ProblemLines(IReadOnlyList<string> problems)
+    {
+        foreach (string line in Shortlist(problems)) WrappedText(Red, line, Em(MessageWidth));
+    }
+
+    public static IEnumerable<string> Shortlist(IReadOnlyList<string> names) =>
+        names.Count > MostListed ? names.Take(MostListed).Append($"and {names.Count - MostListed} more") : names;
 
     public static bool DialogOpen => !ImGuiP.GetTopMostAndVisiblePopupModal().IsNull;
 
@@ -249,7 +257,7 @@ internal static partial class UI
     public static bool MessageDialog(string title, string text)
     {
         if (!BeginDialog(title)) return false;
-        WrappedText(text, Em(30f));
+        WrappedText(text, Em(MessageWidth));
         ImGui.Spacing();
         bool read = Theme.PrimaryButton("OK", DialogButton) | EnterKey() | EscapePressed();
         if (read) ImGui.CloseCurrentPopup();

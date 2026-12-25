@@ -108,7 +108,7 @@ internal static partial class UI
 
     public static string Fit(string text, float room)
     {
-        if (ImGui.CalcTextSize(text).X <= room) return text;
+        if (text.Length == 0 || ImGui.CalcTextSize(text).X <= room) return text;
         var key = (text, (int)room, ImGui.GetFontSize());
         if (!Fitted.TryGetValue(key, out string? shown))
         {

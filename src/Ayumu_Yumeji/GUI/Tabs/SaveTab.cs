@@ -22,7 +22,7 @@ internal sealed class SaveTab(Workspace work) : ITab
     private (int Save, int Game, int Translation) _partyFor = (-1, -1, -1);
     private readonly List<int> _actorRows = [], _itemRows = [];
     private (SaveFile?, int, int, int, string) _actorsFor;
-    private (SaveFile?, int, int, int, string, bool) _itemsFor;
+    private (SaveFile?, int Save, int, int, string, bool) _itemsFor;
 
     public void SaveAll()
     {
@@ -192,7 +192,7 @@ internal sealed class SaveTab(Workspace work) : ITab
             NumberColumn(widest);
             ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthFixed, Em(16f));
             ControlColumn("Level", NumberWidth);
-            ImGui.TableSetupColumn("Skills", ImGuiTableColumnFlags.WidthStretch);
+            ControlColumn("Skills", HeaderWidth("Skills"), stretch: true);
             HeadersRow("save_actors", _actorRows, fresh, column => ActorOrder(game, save, column));
             foreach (int id in _actorRows)
             {
@@ -234,7 +234,7 @@ internal sealed class SaveTab(Workspace work) : ITab
         HelpMarker(MostHeld);
 
         string filter = _itemFilter.Trim();
-        var listed = (save, work.SaveVersion, work.GameVersion, work.TranslationVersion, filter, _onlyHeld);
+        var listed = (save, ImGui.IsAnyItemActive() ? _itemsFor.Save : work.SaveVersion, work.GameVersion, work.TranslationVersion, filter, _onlyHeld);
         bool fresh = listed != _itemsFor;
         if (fresh)
         {
@@ -254,7 +254,7 @@ internal sealed class SaveTab(Workspace work) : ITab
             NumberColumn(widest);
             ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthFixed, Em(16f));
             ControlColumn("Held", NumberWidth);
-            ImGui.TableSetupColumn("Description", ImGuiTableColumnFlags.WidthStretch);
+            ControlColumn("Description", HeaderWidth("Description"), stretch: true);
             HeadersRow("save_items", _itemRows, fresh, column => ItemOrder(game, save, column));
             foreach (int id in _itemRows)
             {

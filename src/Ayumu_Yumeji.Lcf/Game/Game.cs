@@ -161,20 +161,23 @@ public sealed partial class Game
 
     public string? FileOf(string relative) => Resolve(relative, 0);
 
+    internal string FileTarget(string relative) => OnDisk.Place(WriteFolder, OnDisk.Named(Layers, relative));
+
     private string Under(string relative) => Resolve(relative, 1) ?? OnDisk.Place(Folder, relative);
 
     private StoredFile InWriteFolder(StoredFile read) => new(Path.Combine(WriteFolder, read.Name), Under(read.Name), read.Stamp);
 
     private string? Resolve(string relative, int skip)
     {
+        string named = OnDisk.Named(Layers, relative);
         foreach (string layer in Layers.Skip(skip))
-            if (OnDisk.Place(layer, relative) is var path && File.Exists(path)) return path;
+            if (OnDisk.Place(layer, named) is var path && File.Exists(path)) return path;
         return null;
     }
 
     public void Put(string relative, byte[] bytes, int keep)
     {
-        string target = OnDisk.Place(WriteFolder, relative);
+        string target = FileTarget(relative);
         if (Delta == null) Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         SafeWrite.Over(target, Delta == null ? null : Under(relative), bytes, keep, null, game: WriteFolder);
     }
@@ -198,7 +201,11 @@ public sealed partial class Game
         if (path == null) return keys;
         byte[] bytes;
         try { bytes = File.ReadAllBytes(path); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return keys; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            CouldNotRead(Path.GetFileName(path), ex.Message);
+            return keys;
+        }
         utf8 = LooksUtf8(bytes);
         foreach (string line in Encoding.Latin1.GetString(bytes).Split('\n'))
         {

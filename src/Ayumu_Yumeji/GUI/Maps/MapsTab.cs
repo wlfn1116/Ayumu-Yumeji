@@ -160,7 +160,12 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         if (Map is not { } open) return;
         if (work.Asks.Take(out PaneAsk pane)) ShowPane(pane.Pane);
         EndTyping();
-        if (!io.WantTextInput && !AnyPopup) Keys(open);
+        if (SavePressed())
+        {
+            if (io.KeyShift) SaveAll();
+            else Save(open);
+        }
+        else if (!io.WantTextInput && !AnyPopup) Keys();
         Refit(game);
     }
 
@@ -259,7 +264,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         }
     }
 
-    private void Keys(Map map)
+    private void Keys()
     {
         var io = ImGui.GetIO();
         if (ImGui.IsKeyPressed(ImGuiKey.F5, false)) SetLayer(EditLayer.Lower);
@@ -275,11 +280,6 @@ internal sealed partial class MapsTab(Workspace work) : ITab
             else TakeBack();
         }
         else if (ImGui.IsKeyPressed(ImGuiKey.Y)) MakeAgain();
-        else if (ImGui.IsKeyPressed(ImGuiKey.S, false))
-        {
-            if (io.KeyShift) SaveAll();
-            else Save(map);
-        }
     }
 
     private bool Show(Game game, MapTarget target)

@@ -46,6 +46,11 @@ internal sealed partial class MainWindow
     private string _savedText;
     private long _inputAt;
 
+    private const int LastGameMs = 2000;
+    private readonly DiskCheck _lastCheck = new();
+    private (string Folder, bool ReadOnly)? _last;
+    private StartOptions? _asked;
+
     public MainWindow(Logger log, AppSettings settings, string configDir, bool keepState = true, bool readOnly = false)
     {
         (_log, _settings, _settingsFile, _keepState) = (log, settings, Path.Combine(configDir, AppSettings.FileName), keepState && !settings.Locked);
@@ -82,7 +87,9 @@ internal sealed partial class MainWindow
         _work.UnsavedIn = title => Array.Find(_tabs, tab => tab.Title == title)?.Unsaved ?? 0;
         _work.ChangedMaps = () => [.. _maps.ChangedMaps()];
         _work.OtherMaps = _maps.OtherMaps;
+        _work.StopThumbnails = _explorer.StopThumbnails;
         _work.RecordOnMaps = (name, changes) => _maps.Record(name, changes);
+        _work.Solved = ForgetNotices;
 
         _bottomPanelHeight = settings.BottomPanelHeight;
         int saved = Array.FindIndex(_tabs, tab => tab.Title == settings.ActiveTab);
@@ -94,21 +101,41 @@ internal sealed partial class MainWindow
         log.Levels = LogLevel.Mask(settings.LogLevels);
         log.DebugAreas = DebugArea.Mask(settings.DebugAreas);
         log.LineLogged += OnLineLogged;
-        Lcf.Game.CouldNotRead = (folder, why) => log.LogError($"Could not read the {folder} folder: {why}");
+        Lcf.Game.CouldNotRead = (what, why) => log.LogError($"Could not read {what}: {why}");
         log.Log(LogColor.Color(AppInfo.NameAndVersion, 0x00C3FF));
         foreach (string note in ConfigToml.TakeNotes()) OnLineLogged(LogLevel.PrefixWarning, note);
 
-        if (settings.GameFolder.Length > 0 && Lcf.Game.LooksLikeGame(settings.GameFolder))
+        _last = (settings.GameFolder, readOnly);
+        OpenLastGame(keepState ? LastGameMs : Timeout.Infinite);
+        if (_last != null) log.LogWarning($"{settings.GameFolder} can't be reached right now. The game opens as soon as it can.");
+    }
+
+    private void OpenLastGame(int patience = 0)
+    {
+        if (_last is not var (folder, readOnly)) return;
+        string pick = _lastCheck.Problem(folder, () => folder.Length > 0 && Lcf.Game.LooksLikeGame(folder) ? ""
+            : "Open the " + LogColor.White("Game") + " tab and pick an RPG Maker 2000 or 2003 game folder.", patience);
+        if (_work.Game == null && !_lastCheck.Answered) return;
+        _last = null;
+        if (_work.Game != null) return;
+        if (pick.Length > 0)
         {
-            if (_work.OpenGame(settings.GameFolder, readOnly) && File.Exists(settings.SaveFile) && Path.GetDirectoryName(settings.SaveFile) is { } saves &&
-                (Lcf.DeltaFolder.SameFolder(saves, settings.GameFolder) || Lcf.DeltaFolder.SameFolder(saves, _work.SaveFolder(_work.Game!))))
-                _work.OpenSave(settings.SaveFile);
+            _log.Log(pick);
+            return;
         }
-        else log.Log("Open the " + LogColor.White("Game") + " tab and pick an RPG Maker 2000 or 2003 game folder.");
+        if (_work.OpenGame(folder, readOnly) && File.Exists(_settings.SaveFile) && Path.GetDirectoryName(_settings.SaveFile) is { } saves &&
+            (Lcf.DeltaFolder.SameFolder(saves, _settings.GameFolder) || Lcf.DeltaFolder.SameFolder(saves, _work.SaveFolder(_work.Game!))))
+            _work.OpenSave(_settings.SaveFile);
+        if (_asked is { } options) Ask(options);
     }
 
     internal void Ask(StartOptions options)
     {
+        if (_last != null)
+        {
+            _asked = options;
+            return;
+        }
         var asks = _work.Asks;
         if (options.Event > 0 && _settings.MapId > 0) asks.Put(new MapTarget(_settings.MapId, -1, -1, options.Event));
         if (options.Scan) asks.Put(new ScanAsk());
@@ -134,6 +161,7 @@ internal sealed partial class MainWindow
             try { tab.Dispose(); }
             catch (Exception ex) { _log.LogWarning($"Could not close the {tab.Title} tab: {ex.Message}"); }
         }
+        _work.FinishSaving();
         _log.LineLogged -= OnLineLogged;
     }
 
@@ -169,6 +197,7 @@ internal sealed partial class MainWindow
     {
         bool framed = ImGui.GetCurrentContext().NavCursorVisible;
         UI.TakeTyped(all: false);
+        OpenLastGame();
         _work.Frame(LooksOutside());
         foreach (var tab in _tabs) tab.Frame();
         if (!ReferenceEquals(_shownGame, _work.Game))
@@ -243,7 +272,11 @@ internal sealed partial class MainWindow
 
     private const long SaveDelayMs = 1500;
 
-    internal void NoteInput() => _inputAt = Environment.TickCount64;
+    internal void NoteInput()
+    {
+        _inputAt = Environment.TickCount64;
+        if (_notices.Count > 0) ForgetReadNotices();
+    }
 
     private void CaptureState()
     {

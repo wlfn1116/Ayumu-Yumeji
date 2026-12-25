@@ -16,7 +16,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
     public GameIndex? Index { get; private set; }
     public MapGraph? Graph { get; private set; }
     public GameIndex? GraphIndex { get; private set; }
-    public bool GraphFailed { get; private set; }
+    public string? GraphProblem { get; private set; }
     public SaveFile? Save { get; private set; }
     public Translation? Translation { get; private set; }
     public int TranslationVersion { get; private set; }
@@ -174,6 +174,8 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
     public Func<IReadOnlyCollection<Map>> ChangedMaps = static () => [];
     public Func<Func<int, Map?>> OtherMaps = static () => static _ => null;
     public Action<string, List<EventChange>> RecordOnMaps = static (_, _) => { };
+    public Action<string> Solved = static _ => { };
+    public Action StopThumbnails = static () => { };
 
     public bool ReadOnly => Game?.ReadOnly == true;
 
@@ -277,7 +279,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         _indexer.Cancel();
         _grapher.Cancel();
         EndProgress(_indexer);
-        (Graph, GraphIndex, _graphFor, GraphFailed) = (null, null, null, false);
+        (Graph, GraphIndex, _graphFor, GraphProblem) = (null, null, null, null);
         Game = null;
         _readAll = true;
         _changedMaps.Clear();
@@ -291,6 +293,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         _records.Clear();
         (_edits, _effectSystem, _effectsOf) = (null, null, default);
         _treeRefused = default;
+        Solved("");
         Translation = null;
         Profile = GameProfile.Unknown;
         Previews.Clear();

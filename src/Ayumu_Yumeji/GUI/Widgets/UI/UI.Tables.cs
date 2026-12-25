@@ -262,7 +262,7 @@ internal static partial class UI
         if (dragged < 0 || next >= count || least[next] == 0f || room <= 0f) return;
         var (left, right) = (TableColumn(table, dragged), TableColumn(table, next));
         float pair = left.StretchWeight + right.StretchWeight, unit = total / room, leftLeast = least[dragged] * unit, rightLeast = least[next] * unit;
-        if (left.StretchWeight <= 0f || right.StretchWeight <= 0f || pair < leftLeast + rightLeast) return;
+        if (left.StretchWeight <= 0f || right.StretchWeight <= 0f || pair - leftLeast < rightLeast) return;
         right.StretchWeight = Math.Clamp(right.StretchWeight, rightLeast, pair - leftLeast);
         left.StretchWeight = pair - right.StretchWeight;
         foreach (var column in (ReadOnlySpan<ImGuiTableColumnPtr>)[left, right])

@@ -26,7 +26,7 @@ internal sealed partial class ItemCompare(Workspace work)
     private float? _scrollTo;
     private Row? _focused;
     private IReadOnlyList<(MergeProblem Problem, MergeChange? Change)> _problems = [];
-    private readonly HashSet<MergeChange> _warned = [];
+    private readonly HashSet<MergeChange> _warned = [], _passed = [];
     private CommandText? _ourText, _theirText;
 
     public bool IsOpen => _of != null;
@@ -107,6 +107,7 @@ internal sealed partial class ItemCompare(Workspace work)
         _rows.Clear();
         _shown.Clear();
         _warned.Clear();
+        _passed.Clear();
         _cells.Clear();
         _talls.Clear();
         _palettes.Release();
@@ -205,11 +206,25 @@ internal sealed partial class ItemCompare(Workspace work)
     private void Step(int by)
     {
         if (_rows.Count == 0) return;
-        var order = _rows.Select(row => row.Change).Distinct().Where(change => change == _selected || Matches(change, View)).ToList();
-        int at = _selected == null ? by > 0 ? -1 : 0 : order.IndexOf(_selected);
-        var next = order.Count == 0 ? null : order[((at + by) % order.Count + order.Count) % order.Count];
-        Select(next != null && Matches(next, View) ? next : null);
+        var (previous, next) = Neighbors();
+        Select((by < 0 ? previous : next) ?? _selected);
         (_takeKeys, _listUsed) = (true, false);
+    }
+
+    private (MergeChange? Previous, MergeChange? Next) Neighbors()
+    {
+        _passed.Clear();
+        MergeChange? previous = null, next = null;
+        bool after = _selected == null;
+        foreach (var (change, _) in _rows)
+        {
+            if (!_passed.Add(change)) continue;
+            after |= change == _selected;
+            if (change == _selected || !Matches(change, View)) continue;
+            if (after) next ??= change;
+            if (!after || _selected == null) previous = change;
+        }
+        return (previous, next);
     }
 
     private Comparison? Beside(int by) => Array.IndexOf(_all, _of) + by is var at && at >= 0 && at < _all.Length ? _all[at] : null;

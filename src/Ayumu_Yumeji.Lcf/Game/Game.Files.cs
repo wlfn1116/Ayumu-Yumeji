@@ -127,7 +127,7 @@ public sealed partial class Game
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (_unread.TryAdd(dir, ex.Message)) CouldNotRead(Path.GetFileName(dir), ex.Message);
+            if (_unread.TryAdd(dir, ex.Message)) CouldNotRead($"the {Path.GetFileName(dir)} folder", ex.Message);
         }
         return files;
     }

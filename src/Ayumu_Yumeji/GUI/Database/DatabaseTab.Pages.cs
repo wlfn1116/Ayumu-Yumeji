@@ -14,7 +14,6 @@ internal sealed partial class DatabaseTab
 
     private void UsesBox(Game game, int column, int line, int columns = 1)
     {
-        if (_lineHeight[line] < Em(4.5f)) return;
         Box("Used in", column, line, columns);
         DrawUses(game, _picked.GetValueOrDefault(_section.Key));
         EndBox();
@@ -64,7 +63,7 @@ internal sealed partial class DatabaseTab
         if (levels == 0)
         {
             ImGui.BeginDisabled(work.ReadOnly);
-            if (ImGui.Button("Create curves")) _form.SetShorts(def, record, "parameters", new short[Levels(levels) * CurveEditor.Names.Length]);
+            if (ImGui.Button("Create curves")) _form.SetShorts(def, record, "parameters", BlankRecord.Curves(_form.Is2003));
             ImGui.EndDisabled();
         }
         else if (_curves.Draw(ImGui.GetID("parameters"), curves, levels, game.Runtime, _form.Is2003, Inner, height, toLine, work.ReadOnly, now) is { } drawn)
@@ -128,6 +127,6 @@ internal sealed partial class DatabaseTab
         return (scale, new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y)));
     }
 
-    private static (int X, int Y) Dragged(Vector2 to, Vector2 screen) =>
-        (Math.Clamp((int)MathF.Round(to.X), 0, (int)screen.X), Math.Clamp((int)MathF.Round(to.Y), 0, (int)screen.Y));
+    private static (int X, int Y) Dragged(Vector2 to, int x, int y, Vector2 screen) =>
+        (Math.Clamp((int)MathF.Round(to.X), Math.Min(0, x), Math.Max((int)screen.X, x)), Math.Clamp((int)MathF.Round(to.Y), Math.Min(0, y), Math.Max((int)screen.Y, y)));
 }

@@ -134,7 +134,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         {
             Row(RareSettings.Variable, "Variable for the roll", () =>
             {
-                if (ImGui.InputInt("##variable", ref _shown.Variable, 0, 0)) _shown.Variable = Math.Clamp(_shown.Variable, 1, FileLimits.Names);
+                if (WholeNumber("##variable", ref _shown.Variable)) _shown.Variable = Math.Clamp(_shown.Variable, 1, FileLimits.Names);
             }, width: NumberWidth);
             ImGui.SameLine();
             TextSlot(Gray, work.Records(DbSections.Variables).Name(_shown.Variable) is { Length: > 0 } named ? named : "(no name)", Em(16f));
@@ -172,7 +172,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         {
             InlineLabel(Gray, "the chance goes up by", InnerGap);
             ImGui.SetNextItemWidth(ShortNumberWidth);
-            ImGui.InputInt("##grows", ref _shown.Grows, 0, 0);
+            WholeNumber("##grows", ref _shown.Grows);
             Unit($"in {_shown.Chance}");
         }, width: Short);
         Row(RareSettings.Better, "More likely while", () =>
@@ -183,7 +183,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
             ImGui.BeginDisabled(!_better.Picked);
             InlineLabel(Gray, OneIn, InnerGap);
             ImGui.SetNextItemWidth(number);
-            ImGui.InputInt("##better_chance", ref _shown.BetterChance, 0, 0);
+            WholeNumber("##better_chance", ref _shown.BetterChance);
             ImGui.EndDisabled();
         });
         if (!_typing) (_shown.Grows, _shown.BetterChance) = (Math.Clamp(_shown.Grows, 0, _shown.Chance), Math.Clamp(_shown.BetterChance, 1, _shown.Chance));
@@ -242,7 +242,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         int weight = page.Weight;
         ImGui.BeginDisabled(!holds);
         ImGui.SetNextItemWidth(Fill);
-        if (ImGui.InputInt("##weight", ref weight, 0, 0))
+        if (WholeNumber("##weight", ref weight))
         {
             page.Weight = Math.Clamp(weight, 1, MostWeight);
             Changed();

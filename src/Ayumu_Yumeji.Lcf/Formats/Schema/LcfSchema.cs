@@ -34,6 +34,7 @@ public sealed class FieldDef
     public string Index { get; init; } = "";
     public bool Joined { get; init; }
     public bool StartsWithNone => Key == "class_set";
+    public bool IsWorn => Kind == FieldKind.Reference && Index == "Worn";
 
     public int DefaultFor(bool is2003) => is2003 ? Default2003 : Default;
 

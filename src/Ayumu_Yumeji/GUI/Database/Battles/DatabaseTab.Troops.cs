@@ -155,9 +155,9 @@ internal sealed partial class DatabaseTab
         if (scale <= 0f) return;
         Vector2 pointer = ImGui.GetIO().MousePos, mouse = (pointer - origin) / scale;
 
-        if (_troopDrag.Member > 0 && (_troopDrag.Path != path || !members.ContainsKey(_troopDrag.Member))) _troopDrag = default;
+        if (!held && !ImGui.IsMouseReleased(ImGuiMouseButton.Left) || _troopDrag.Path != path || !members.ContainsKey(_troopDrag.Member)) _troopDrag = default;
         if (_troopDrag.Member > 0 && held)
-            (_troopDrag.X, _troopDrag.Y) = Dragged(mouse - _troopDrag.Grip, TroopScreen);
+            (_troopDrag.X, _troopDrag.Y) = Dragged(mouse - _troopDrag.Grip, _troopDrag.X, _troopDrag.Y, TroopScreen);
         else if (_troopDrag.Member > 0)
         {
             var moved = _form.On(def, members[_troopDrag.Member]);
@@ -267,15 +267,19 @@ internal sealed partial class DatabaseTab
         }
     }
 
+    private static float PairedNumber(float room, long least, long most) => Math.Clamp(MathF.Floor(room * 0.5f), Em(2.6f), NumberFits(ShortNumberWidth, least, most));
+
     private bool DrawTroopRows(StructDef def, SortedDictionary<int, ChunkList> members, ref int picked)
     {
+        var style = ImGui.GetStyle();
+        float wide = PairedNumber(Inner - style.CellPadding.X * 6f - style.ScrollbarSize - Em(6f), -PlayerLimits.MostInt, PlayerLimits.MostInt);
         if (!ImGui.BeginTable("##members", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY,
                               new Vector2(0f, Rest(Em(4f), 2)))) return false;
         bool deleteRow = false;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Enemy", ImGuiTableColumnFlags.WidthStretch);
-        ControlColumn("X", NumberFits(ShortNumberWidth, -PlayerLimits.MostInt, PlayerLimits.MostInt));
-        ControlColumn("Y", NumberFits(ShortNumberWidth, -PlayerLimits.MostInt, PlayerLimits.MostInt));
+        ControlColumn("X", wide);
+        ControlColumn("Y", wide);
         HeadersRow();
         var names = work.Records(DbSections.Enemies);
         foreach (var (number, record) in members)
@@ -308,7 +312,7 @@ internal sealed partial class DatabaseTab
     private static void TroopShown(string id, int value)
     {
         ImGui.SetNextItemWidth(Fill);
-        ImGui.InputInt(id, ref value, 0, 0);
+        WholeNumber(id, ref value);
     }
 
     private void TroopArrange(SortedDictionary<int, ChunkList> members)

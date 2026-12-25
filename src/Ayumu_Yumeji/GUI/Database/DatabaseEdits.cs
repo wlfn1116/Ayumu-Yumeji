@@ -10,12 +10,13 @@ internal sealed class DatabaseEdits(Workspace work)
     public const string ReadOnly = "The game is open read-only.";
     private const string RevertTitle = "Revert database";
 
-    private sealed record Step(List<RecordEdit> Records, List<TermEdit> Terms);
+    private sealed record Step(List<RecordEdit> Records, List<TermEdit> Terms, (DbSection Section, int Id)? Page = null);
 
     private readonly UndoList<Step> _steps = new();
     private Database? _of;
     private PoFile? _termsOf;
     private uint _editing;
+    private (DbSection Section, int Id)? _page;
 
     private PoFile? Terms => work.Translation?.Terms;
 
@@ -35,9 +36,10 @@ internal sealed class DatabaseEdits(Workspace work)
         db.SetRecording(true);
     }
 
-    public void Settle(Database db)
+    public void Settle(Database db, (DbSection Section, int Id)? page = null)
     {
         db.SetRecording(false);
+        if (_editing == 0) _page = page;
         uint active = ImGuiP.GetActiveID();
         if (Recorded(db) && active != 0 && (_editing == 0 || _editing == active)) _editing = active;
         else Keep(db);
@@ -47,7 +49,7 @@ internal sealed class DatabaseEdits(Workspace work)
     {
         _editing = 0;
         if (!Recorded(db)) return;
-        var step = new Step(db.TakeEdits(), Terms?.TakeEdits() ?? []);
+        var step = new Step(db.TakeEdits(), Terms?.TakeEdits() ?? [], _page);
         if (step.Terms.Count > 0) _termsOf = Terms;
         if (step.Records.Count + step.Terms.Count > 0) _steps.Add(step, work.Settings.UndoSteps);
     }
@@ -134,7 +136,7 @@ internal sealed class DatabaseEdits(Workspace work)
         bool again = way > 0;
         Keep(db);
         if (_steps.Next(again) is not { } step) return [];
-        var (records, terms) = step;
+        var (records, terms, page) = step;
         string name = records.Count > 0 ? string.Join(" and ", records.Select(edit => Named(edit.Section, edit.Ids)))
             : $"the translation of {Named(terms[0].Place.Section, [.. terms.Select(edit => edit.Place.Id).Distinct()])}";
         if (!records.TrueForAll(edit => edit.Holds(db, after: !again)) || !terms.TrueForAll(edit => _termsOf!.Holds(edit, after: !again)))
@@ -151,7 +153,9 @@ internal sealed class DatabaseEdits(Workspace work)
         db.Refresh();
         work.GameChanged();
         work.Log.Log($"{(again ? "Redid" : "Undid")} the change to {name}.");
-        return [.. records.SelectMany(edit => edit.Ids.Select(id => (edit.Section, id))), .. terms.Select(edit => (edit.Place.Section, edit.Place.Id))];
+        List<(DbSection Section, int Id)> changed = [.. records.SelectMany(edit => edit.Ids.Select(id => (edit.Section, id))), .. terms.Select(edit => (edit.Place.Section, edit.Place.Id))];
+        if (page is { } made && !changed.Exists(place => place.Section == made.Section)) changed.Insert(0, made);
+        return changed;
     }
 
     private static string Named(DbSection section, int[] ids) =>

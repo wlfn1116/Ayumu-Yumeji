@@ -286,11 +286,11 @@ internal sealed partial class MapsTab
         var row = new OptionRow(inner);
         row.Place(ShortNumberWidth + inner + TextWidth("min"));
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        bool changed = ImGui.InputInt("##min", ref minutes, 0, 0);
+        bool changed = WholeNumber("##min", ref minutes);
         Trailing("min");
         row.Place(ShortNumberWidth + inner + TextWidth("sec or less"));
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        changed |= ImGui.InputInt("##sec", ref rest, 0, 0);
+        changed |= WholeNumber("##sec", ref rest);
         ImGui.SameLine(0, inner);
         TextFitted("sec or less");
         ImGui.PopID();

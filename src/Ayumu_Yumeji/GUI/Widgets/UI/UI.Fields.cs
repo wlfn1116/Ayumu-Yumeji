@@ -17,10 +17,29 @@ internal static partial class UI
     public static float NumberFits(float width, long least, long most) =>
         MathF.Max(width, MathF.Max(TextWidth(least.ToString()), TextWidth(most.ToString())) + ImGui.GetStyle().FramePadding.X * 2f);
 
+    // ImGui.InputInt turns numbers that don't fit into other ones.
+    public static unsafe bool WholeNumber(string id, ref int value)
+    {
+        long read = value;
+        if (!ImGui.InputScalar(id, ImGuiDataType.S64, &read, null, null, "%lld")) return false;
+        value = AsInt(read);
+        return true;
+    }
+
+    public static unsafe bool TwoNumbers(string id, ref int first, ref int second)
+    {
+        long* read = stackalloc long[] { first, second };
+        if (!ImGui.InputScalarN(id, ImGuiDataType.S64, read, 2, null, null, "%lld")) return false;
+        (first, second) = (AsInt(read[0]), AsInt(read[1]));
+        return true;
+    }
+
+    private static int AsInt(long number) => (int)Math.Clamp(number, int.MinValue, int.MaxValue);
+
     public static bool NumberInput(string id, ref int value, string? note)
     {
         BeginNote(note);
-        bool typed = ImGui.InputInt(id, ref value, 0, 0);
+        bool typed = WholeNumber(id, ref value);
         EndNote(note);
         return typed;
     }
@@ -57,7 +76,7 @@ internal static partial class UI
         bool moved = ImGui.SliderInt(Id("##slide", id), ref value, least, most, "");
         ImGui.SameLine(0, InnerGap);
         ImGui.SetNextItemWidth(NumberWidth);
-        return ImGui.InputInt(id, ref value, 0, 0) || moved;
+        return WholeNumber(id, ref value) || moved;
     }
 
     public static bool SliderInt(string label, ref int value, int min, int max, string format = "%d")

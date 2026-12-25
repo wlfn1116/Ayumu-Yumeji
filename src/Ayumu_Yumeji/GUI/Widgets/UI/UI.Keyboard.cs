@@ -82,7 +82,15 @@ internal static partial class UI
         return !io.KeyCtrl || io.WantTextInput ? 0 : ImGui.IsKeyPressed(ImGuiKey.Y) ? 1 : !ImGui.IsKeyPressed(ImGuiKey.Z) ? 0 : io.KeyShift ? 1 : -1;
     }
 
-    public static bool SavePressed() => ImGui.GetIO() is { KeyCtrl: true, WantTextInput: false } && ImGui.IsKeyPressed(ImGuiKey.S, false) && !AnyPopup;
+    public static bool CtrlNotAltGr => ImGui.GetIO() is { KeyCtrl: true, KeyAlt: false };
+
+    public static bool SavePressed()
+    {
+        if (!CtrlNotAltGr || !ImGui.IsKeyPressed(ImGuiKey.S, false) || AnyPopup) return false;
+        TakeTyped();
+        KeepTypedOnEscape();
+        return true;
+    }
 
     public static bool Inside(Vector2 at, Vector2 min, Vector2 max) => at.X >= min.X && at.Y >= min.Y && at.X < max.X && at.Y < max.Y;
 
@@ -121,7 +129,7 @@ internal static partial class UI
 
     public static bool CtrlEnterInDialog()
     {
-        if (!ImGui.GetIO().KeyCtrl || !EnterKey() || !ImGui.IsWindowFocused(InDialog)) return false;
+        if (!CtrlNotAltGr || !EnterKey() || !ImGui.IsWindowFocused(InDialog)) return false;
         var context = ImGui.GetCurrentContext();
         DropPress(context, context.NavId);
         return true;

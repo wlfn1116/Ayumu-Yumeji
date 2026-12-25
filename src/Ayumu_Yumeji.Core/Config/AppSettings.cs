@@ -197,6 +197,10 @@ internal sealed partial class AppSettings
                 field(s) = new PanePlace((float)Math.Clamp(across, 0, 1), (float)Math.Clamp(down, 0, 1), (float)Math.Max(width, 0), (float)Math.Max(height, 0));
         }, s => Numbers(field(s)));
 
+    private const string None = "none";
+
+    private static TomlArray Ticked(List<string> names) => StringArray(names.Count > 0 ? names : [None]);
+
     private static readonly (string Name, Key[] Keys)[] Sections =
     [
         ("game",
@@ -230,11 +234,11 @@ internal sealed partial class AppSettings
             new("log_levels", (s, t) =>
             {
                 if (t.ContainsKey("log_levels")) s.LogLevels = StrList(t, "log_levels");
-            }, s => StringArray(s.LogLevels)),
+            }, s => Ticked(s.LogLevels)),
             new("debug_areas", (s, t) =>
             {
-                if (t.ContainsKey("debug_areas") && StrList(t, "debug_areas") is var areas && (areas.Count == 0 || DebugArea.Mask(areas) != 0)) s.DebugAreas = areas;
-            }, s => StringArray(s.DebugAreas)),
+                if (t.ContainsKey("debug_areas") && StrList(t, "debug_areas") is var areas && (areas is [] or [None] || DebugArea.Mask(areas) != 0)) s.DebugAreas = areas;
+            }, s => Ticked(s.DebugAreas)),
         ]),
         ("problems",
         [

@@ -98,11 +98,11 @@ internal sealed partial class DatabaseTab
     }
 
     private bool SkillSaysUsage(Bound skill) =>
-        !_form.Is2003 || skill.Str("using_message1").Length > 0 || skill.Str("using_message2").Length > 0;
+        HasBoxOf2000("usage", skill.Str("using_message1").Length > 0 || skill.Str("using_message2").Length > 0);
 
     private void DrawSkillNormal(Game game, Database db, Bound skill)
     {
-        bool later = _form.Is2003, usage = SkillSaysUsage(skill), failure = !later || skill.Int("failure_message") != 0, helps = RecordFields.HelpsAllies(skill.Record, later);
+        bool later = _form.Is2003, usage = SkillSaysUsage(skill), failure = HasBoxOf2000("failure", skill.Int("failure_message") != 0), helps = RecordFields.HelpsAllies(skill.Record, later);
         int gone = usage ? 0 : 1;
         if (usage) Panel(later ? SkillColumns2003 : SkillColumns, [0f, 0f, 0f, 0f, 0f, 0f, 1f], 9f);
         else Panel(SkillColumns2003, [0f, 0f, 0f, 0f, 0f, 1f], 9f);
@@ -141,7 +141,7 @@ internal sealed partial class DatabaseTab
         skill.Pick("animation_id");
         if (later) DrawBattlerData(game, db, skill, "battler_animation_data", weapon: false, Fill);
         EndBox();
-        Box(helps ? "Increase parameter" : "Reduce parameter", 5, 0, 1, 3 + gone);
+        Box(helps ? "Stat increase" : "Stat decrease", 5, 0, 1, 3 + gone);
         skill.Check("affect_hp", "HP");
         skill.Check("affect_sp", "MP");
         skill.Check("affect_attack", "Attack");
@@ -156,7 +156,7 @@ internal sealed partial class DatabaseTab
         skill.Checks("attribute_effects", Rest(Em(3f), 1));
         skill.Check("affect_attr_defence", helps ? "Elemental defense up" : "Reduce resistance");
         EndBox();
-        Box(later ? "States" : helps ? "Heal states" : "Inflict state", 5, 3 + gone, 1, 4 - gone * 2);
+        Box(later ? "States" : helps ? "Heal states" : "State infliction", 5, 3 + gone, 1, 4 - gone * 2);
         if (later) skill.Radios("reverse_state_effect", RecordFields.StateEffects(DbSections.Skills, skill.Record, later), down: true);
         skill.Checks("state_effects", Rest(Em(3f)));
         EndBox();

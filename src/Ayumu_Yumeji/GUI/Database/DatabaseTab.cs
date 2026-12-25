@@ -30,6 +30,8 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
     private readonly HashSet<int> _chosen = [];
     private int _anchor;
     private DbSection? _chosenIn;
+    private readonly HashSet<string> _openBoxes = [];
+    private (DbSection? Section, int Id) _openBoxesFor;
 
     public int Unsaved => work.Game is { Database.Dirty: true } ? 1 : 0;
 
@@ -49,6 +51,21 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
 
     private float SaveWidth => _section == DbSections.Switches ? ImGui.GetFrameHeight() : NumberWidth;
 
+    private bool HasBoxOf2000(string box, bool holds) => !_form.Is2003 || StaysOpen(box, holds);
+    private bool HasBoxOf2003(string box, bool holds) => _form.Is2003 || StaysOpen(box, holds);
+
+    private bool StaysOpen(string box, bool holds)
+    {
+        var record = (_section, _picked.GetValueOrDefault(_section.Key));
+        if (_openBoxesFor != record)
+        {
+            _openBoxesFor = record;
+            _openBoxes.Clear();
+        }
+        if (holds) _openBoxes.Add(box);
+        return _openBoxes.Contains(box);
+    }
+
     private static float ConditionWidth(NeedKind kind) => kind == NeedKind.Variable ? NumberWidth : ImGui.GetFrameHeight();
 
     private float ListLeast(Database db)
@@ -65,7 +82,7 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
     {
         base.ForgetGame();
         _picked.Clear();
-        (_rowsFor, _troopLabelsOf) = ((null, "", false, -1, -1, null), null);
+        (_rowsFor, _troopLabelsOf, _animationFor, _openBoxesFor) = ((null, "", false, -1, -1, null), null, default, default);
         _chosen.Clear();
     }
 
@@ -80,7 +97,7 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
         var db = game.Database;
         work.Edits.Watch(db);
         DrawOpen(game, db);
-        work.Edits.Settle(db);
+        work.Edits.Settle(db, (_section, _picked.GetValueOrDefault(_section.Key)));
     }
 
     private void DrawOpen(Game game, Database db)
@@ -276,7 +293,7 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
             else if (_section == DbSections.Troops) DrawTroop(game, db, record, path);
             else if (_section == DbSections.Elements) DrawElement(game, record);
             else if (_section == DbSections.States) DrawState(game, db, record);
-            else if (_section == DbSections.Animations) DrawAnimation(game, db, record);
+            else if (_section == DbSections.Animations) DrawAnimation(game, db, record, path);
             else if (_section == DbSections.Terrain) DrawTerrain(game, record);
             else if (_section == DbSections.Tilesets) DrawTileset(game, record);
             else if (_section == DbSections.Classes) DrawClass(game, db, record);

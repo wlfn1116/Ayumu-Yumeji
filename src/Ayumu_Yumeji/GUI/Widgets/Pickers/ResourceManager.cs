@@ -44,10 +44,15 @@ internal sealed partial class ResourceManager
 
     private void Refresh(Game game)
     {
+        var rows = _filter.Rows;
+        int at = rows.FindIndex(row => _entries[row].File == _picked);
         _entries = Resources.List(game, _folder);
         _filter.Refresh();
-        if (Picked == null) _picked = _entries.Count > 0 ? _entries[0].File : "";
+        Filter();
+        if (Picked == null) _picked = rows.Count > 0 ? _entries[rows[Math.Clamp(at, 0, rows.Count - 1)]].File : "";
     }
+
+    private string Filter() => _filter.Apply(_entries.Count, i => _entries[i].File);
 
     public void Draw(Game game, Workspace work)
     {
@@ -102,7 +107,7 @@ internal sealed partial class ResourceManager
         ImGui.SetNextItemWidth(size.X);
         FilterBox("##res_filter", "Filter by name", ref _filter.Text);
         bool typed = EnterPressed();
-        string filter = _filter.Apply(_entries.Count, i => _entries[i].File);
+        string filter = Filter();
         var rows = _filter.Rows;
         if (typed && rows.Count > 0 && !rows.Exists(i => _entries[i].File == _picked)) _picked = _entries[rows[0]].File;
         ImGui.BeginChild("##res_files", size with { Y = size.Y - ImGui.GetFrameHeight() - ImGui.GetStyle().ItemSpacing.Y }, ImGuiChildFlags.Borders | ImGuiChildFlags.NavFlattened);

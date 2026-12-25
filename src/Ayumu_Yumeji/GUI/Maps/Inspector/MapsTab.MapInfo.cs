@@ -123,7 +123,7 @@ internal sealed partial class MapsTab
         FactName("Set encounter rate", framed: true);
         int steps = info.EncounterSteps;
         ImGui.SetNextItemWidth(NumberWidth);
-        if (ImGui.InputInt("##encounter_steps", ref steps, 0, 0)) game.Tree.SetEncounterSteps(info.Id, Math.Max(0, steps));
+        if (WholeNumber("##encounter_steps", ref steps)) game.Tree.SetEncounterSteps(info.Id, Math.Max(0, steps));
         Tip("Average number of steps between encounters. 0 means none.");
     }
 
@@ -277,12 +277,12 @@ internal sealed partial class MapsTab
     {
         float inner = InnerGap;
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##width", ref width, 0, 0);
+        WholeNumber("##width", ref width);
         ImGui.SameLine(0, inner);
         ImGui.TextUnformatted("x");
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##height", ref height, 0, 0);
+        WholeNumber("##height", ref height);
         (width, height) = (FileLimits.Side(Math.Max(leastWidth, width)), FileLimits.Side(Math.Max(leastHeight, height)));
     }
 
@@ -297,7 +297,7 @@ internal sealed partial class MapsTab
         ImGui.BeginDisabled(!loops || !scrolls);
         InlineLabel("Speed", inner);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        if (ImGui.InputInt("##speed", ref speed, 0, 0)) speed = Math.Clamp(speed, -PlayerLimits.ParallaxSpeed, PlayerLimits.ParallaxSpeed);
+        if (WholeNumber("##speed", ref speed)) speed = Math.Clamp(speed, -PlayerLimits.ParallaxSpeed, PlayerLimits.ParallaxSpeed);
         ImGui.EndDisabled();
         ImGui.PopID();
     }

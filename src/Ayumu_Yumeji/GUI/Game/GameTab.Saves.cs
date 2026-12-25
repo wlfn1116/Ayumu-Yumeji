@@ -60,12 +60,14 @@ internal sealed partial class GameTab
         }
     }
 
+    private bool IsOpen(SaveRow row) => string.Equals(row.Path, work.Save?.File.Path, OnDisk.PathCase);
+
     private void DrawSavesTitle(Game game, float width)
     {
         const string another = "Open another save file...", close = "Close save";
         string state = work.Save is { } current ? $"{current.File.Name} is open." : "";
         float gap = ImGui.GetStyle().ItemSpacing.X;
-        bool listed = _saves.Exists(row => row.Path == work.Save?.File.Path);
+        bool listed = _saves.Exists(IsOpen);
         BeginCardTitle("##game_saves", width, "Saves", ButtonWidth(another) + (state.Length > 0 ? TextWidth(state) + gap + (listed ? 0f : ButtonWidth(close) + gap) : 0f));
         if (state.Length > 0)
         {
@@ -86,20 +88,21 @@ internal sealed partial class GameTab
     private void DrawSaveRows(bool fresh)
     {
         var button = new Vector2(MathF.Max(ButtonWidth("Open"), ButtonWidth("Close")), 0f);
-        float level = 0f, written = 0f;
-        foreach (var row in _saves) (level, written) = (MathF.Max(level, TextWidth(row.Level.ToString())), MathF.Max(written, TextWidth(row.Written)));
+        float level = 0f, written = 0f, size = HeaderWidth("Size");
+        foreach (var row in _saves)
+            (level, written, size) = (MathF.Max(level, TextWidth(row.Level.ToString())), MathF.Max(written, TextWidth(row.Written)), MathF.Max(size, TextWidth(row.Size)));
         ControlColumn("##open", button.X);
         TextColumn("Slot", TextWidth("00"));
         ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthFixed, Em(10f));
         TextColumn("Level", level);
         TextColumn("Written", written);
         ImGui.TableSetupColumn("On map", ImGuiTableColumnFlags.WidthFixed, Em(22f));
-        ImGui.TableSetupColumn("Size", ImGuiTableColumnFlags.WidthStretch);
+        ControlColumn("Size", size, stretch: true);
         HeadersRow("saves", _saves, fresh, SaveOrder);
         foreach (var row in _saves)
         {
             ImGui.TableNextRow();
-            bool open = work.Save?.File.Path == row.Path;
+            bool open = IsOpen(row);
             ImGui.TableNextColumn();
             if (open)
             {

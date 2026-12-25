@@ -7,6 +7,7 @@ public static partial class CommandForms
     private const string Battlers = "Actor;Party member;Entire party;Enemy;Entire monster troop";
     internal const string Origins = "Center;Top left;Bottom left;Top right;Bottom right;Top;Bottom;Left;Right";
     private const string Picture = "N(1,#)";
+    private const string RotationSpeed = "P(+{0,9||-10,10}+)", WaveStrength = "P(+0,{9||10}+)";
 
     public static string[] WordingNames { get; } = Wordings.Split(';');
 
@@ -71,7 +72,7 @@ public static partial class CommandForms
     private static string Tone(string angleMode, string divisorMode, string divisorAt) =>
         Mode("17.3", "Tint", "", "Constant;Variable", "?") + ";" + Hues(8, "@17.3=0") + ";" +
         string.Join(';', HueNames.Select((name, hue) => $"{8 + hue}:{name}:V@17.3=1")) +
-        ";12:Special effects:O(None;Rotation;Sine wave;?Fixed angle);13:Speed:P(0,9+)@12=1;13:Strength:P(0,9+)@12=2;" +
+        $";12:Special effects:O(None;Rotation;Sine wave;?Fixed angle);13:Speed:{RotationSpeed}@12=1;13:Strength:{WaveStrength}@12=2;" +
         Operand(angleMode, "13", "Angle", Whole, "@12=3") + ";" + Operand(divisorMode, divisorAt, "Divisor", "N", "@12=3");
 
     private static string ZoomHeight(string mode, string at, bool flagged = false)
@@ -209,7 +210,7 @@ public static partial class CommandForms
             Operand("0.2", "4", "Zoom", "N(0,2000,%)"), "0.7:Zoom height:C(Same as zoom;Constant;;Variable;;Variable ID)@10=0",
             "23:+:N(0,2000,%)@0.7=1@10=0", "23:+:V@0.7=3@10=0", "23:+:V*@0.7=5@10=0",
             Operand("0.3", "5", "Transparency", "N(0,100,%)"), Hues(6),
-            "10:Special effects:O(None;Rotation;Sine wave;Fixed angle)", "11:Speed:P(0,9+)@10=1", "11:Strength:P(0,9+)@10=2",
+            "10:Special effects:O(None;Rotation;Sine wave;Fixed angle)", $"11:Speed:{RotationSpeed}@10=1", $"11:Strength:{WaveStrength}@10=2",
             Operand("13.6", "11", "Angle", $"N({-MostInt},{MostInt})", "@10=3"), Operand("13.7", "21", "Divisor", "N", "@10=3"),
             "12.0:Blending:C(Normal;Multiply;Add;Overlay)",
             Mode("0.4", "Window size"), Pair("0.4", "18", "Width", "19", "Height"), "1:System graphic:Segment(;System)",

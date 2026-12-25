@@ -45,15 +45,15 @@ internal sealed partial class Workspace
         if (_graphFor is not { } making || !ReferenceEquals(making.Index, index) || making.Version != version)
         {
             var snapshot = GameSnapshot.Take(game);
-            (_graphFor, making, GraphFailed) = ((index, version), (index, version), false);
+            (_graphFor, making, GraphProblem) = ((index, version), (index, version), null);
             _grapher.Start((cancel, _) => MapGraph.Build(snapshot, index, cancel));
         }
         if (!_grapher.TryTake(out var graph, out var error)) return;
         if (graph != null) (Graph, GraphIndex) = (graph, making.Index);
         else
         {
-            GraphFailed = true;
-            Log.LogError("Could not make the map graph: " + error);
+            GraphProblem = $"The map graph could not be made: {error?.Message}";
+            Log.LogError($"Could not make the map graph: {error?.Message}\n{error}");
         }
     }
 
@@ -92,7 +92,7 @@ internal sealed partial class Workspace
         if (error != null)
         {
             GameChanged();
-            Log.LogError("Could not read the maps: " + error);
+            Log.LogError($"Could not read the maps: {error.Message}\n{error}");
             return;
         }
         if (index == null || Game == null) return;

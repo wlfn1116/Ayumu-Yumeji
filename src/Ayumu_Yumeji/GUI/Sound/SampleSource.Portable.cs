@@ -100,8 +100,11 @@ internal sealed class OpusSource : SampleSource
     {
         (_file, _opus, Rate, _padding) = (file, Open(file), OpusRate, BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(file.AsSpan().IndexOf("OpusHead"u8) + 10)));
         Frames = (long)Math.Round(_opus.TotalTime.TotalSeconds * OpusRate) - _padding;
+        if (Frames <= 0) throw Damaged;
         _done = -_padding * 2L;
     }
+
+    private static InvalidDataException Damaged => new("The Opus file is damaged.");
 
     private static OpusOggReadStream Open(byte[] file) => new(OpusCodecFactory.CreateDecoder(OpusRate, 2), new MemoryStream(file, writable: false));
 
@@ -113,7 +116,7 @@ internal sealed class OpusSource : SampleSource
             if (_at == _packet.Length)
             {
                 if (!_opus.HasNextPacket) break;
-                (_packet, _at) = (_opus.DecodeNextPacket() ?? [], 0);
+                (_packet, _at) = (_opus.DecodeNextPacket() ?? (_opus.HasNextPacket ? throw Damaged : []), 0);
                 continue;
             }
             if (_done++ >= 0) stereo[done++] = _packet[_at] / 32768f;

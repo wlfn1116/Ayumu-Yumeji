@@ -197,7 +197,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         switch (field.Kind)
         {
             case FieldKind.Reference when data.Length > 0 && Group(field.Of) is { } group:
-                int was = Ber.ReadInt(data.Span), now = Get(group, was);
+                int was = LcfValue.Own(field, Ber.ReadInt(data.Span)), now = Get(group, was);
                 if (now == was) return false;
                 record[i] = new Chunk(id, Ber.Bytes(now));
                 return true;

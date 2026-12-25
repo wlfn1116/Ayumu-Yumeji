@@ -8,13 +8,14 @@ public sealed partial class Game
 
     public const int BattleCommandSlots = 6;
 
-    public static int[] BattleCommandList(IEnumerable<int> commands)
+    public static int[] BattleCommandList(FieldDef field, IEnumerable<int> commands)
     {
         var list = new List<int>();
         foreach (int command in commands)
             if (command > 0 && list.Count < BattleCommandSlots) list.Add(command);
-        list.Add(0);
-        while (list.Count < BattleCommandSlots + 1) list.Add(-1);
+        if (list.Count < BattleCommandSlots) list.Add(0);
+        while (list.Count < BattleCommandSlots) list.Add(-1);
+        list.Add(field == LcfSchema.Struct("Class").Field(field.Key) ? 0 : -1);
         return [.. list];
     }
 

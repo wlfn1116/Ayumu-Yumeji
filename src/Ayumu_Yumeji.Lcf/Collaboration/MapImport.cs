@@ -150,7 +150,7 @@ public sealed class MapImport
                 string relative = Path.Combine(folder, Path.GetFileName(path));
                 if (_game.FileOf(relative) != null) continue;
                 _game.Put(relative, File.ReadAllBytes(path), keep: 0);
-                copied.Add(OnDisk.Place(_game.WriteFolder, relative));
+                copied.Add(_game.FileTarget(relative));
             }
             var made = _game.ChangeMaps(Add, keep, force);
             _game.RefreshFiles();

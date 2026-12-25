@@ -55,7 +55,7 @@ public static class CommandRules
             {
                 case ParamKind.Number or ParamKind.Slider when param.Bounded:
                     int shown = param.Kind == ParamKind.Slider ? value / param.Scale : value;
-                    if (shown < param.Min) Warn($"{label} is {shown}, less than the {param.Min} EasyRPG Player allows.");
+                    if (shown < param.Least) Warn($"{label} is {shown}, less than the {param.Least} EasyRPG Player allows.");
                     else if (!param.Numbering && shown > param.Most) Warn($"{label} is {shown}, more than the {param.Most} EasyRPG Player allows.");
                     break;
                 case ParamKind.Flag when param.Mask == 0 && value is not (0 or 1):

@@ -79,7 +79,7 @@ public sealed partial class Map
         if (!Transcode.Same(from, to))
         {
             foreach (var ev in Events.Values) Reencode(ev, from, to, lost);
-            if (!Transcode.Fits(ParallaxName, to)) lost?.Add(ParallaxName);
+            ParallaxName = Transcode.Text(ParallaxName, to, lost);
             _encoding = to;
             Dirty = _settingsChanged = true;
         }

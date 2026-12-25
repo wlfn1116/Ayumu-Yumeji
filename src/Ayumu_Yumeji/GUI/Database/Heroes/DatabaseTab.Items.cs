@@ -18,14 +18,14 @@ internal sealed partial class DatabaseTab
     private static readonly string[] ItemModifiers = ["Attack", "Defense", "Mind", "Agility"];
     private static readonly string[] ItemModifierKeys = ["atk_points1", "def_points1", "spi_points1", "agi_points1"];
     private static readonly string[] ItemSeedKeys = ["max_hp_points", "max_sp_points", "atk_points2", "def_points2", "spi_points2", "agi_points2"];
-    private static readonly float[] ItemColumns = [137f, 107f, 87f, 145f, 145f];
+    private static readonly float[] ItemColumns = [213f, 107f, 84f, 108f, 109f];
 
     private void DrawItem(Game game, Database db, ChunkList record)
     {
         var def = LcfSchema.Struct("Item");
         var item = _form.On(def, record);
         int type = item.Int("type");
-        BeginPage(58f, 649f);
+        BeginPage(59f, 649f);
 
         switch (type)
         {
@@ -87,7 +87,7 @@ internal sealed partial class DatabaseTab
     {
         bool later = _form.Is2003;
         int lists = later ? 5 : 4;
-        if (later) Panel(ItemColumns, [0f, 0f, 0f, 0f, 0f, 2f, 1f], 4.6f);
+        if (later) Panel(ItemColumns, [0f, 0f, 0f, 0f, 0f, 2f, 1f], 8f);
         else Panel(ItemColumns, [0f, 0f, 0f, 0f, 2f, 1f], 8f);
         DrawItemTop(item, weapon: true);
         DrawItemDescription(item, 3);
@@ -295,7 +295,7 @@ internal sealed partial class DatabaseTab
         Box(_form.Is2003 ? "States" : armor ? "Resist state" : "Inflict state", 3, line, 2);
         if (_form.Is2003) item.Radios("reverse_state_effect", RecordFields.StateEffects(DbSections.Items, item.Record, is2003: true));
         item.Checks("state_set", Rest(Em(3f), 1));
-        Labelled("State rate");
+        Labelled(armor ? "State resistance" : "State infliction");
         UnitNumber(item, "state_chance", 0, 100, "%");
         EndBox();
     }

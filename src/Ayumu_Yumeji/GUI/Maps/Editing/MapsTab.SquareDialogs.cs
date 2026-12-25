@@ -34,10 +34,10 @@ internal sealed partial class MapsTab
         FormLabel("Copies", label);
         ImGui.SetNextItemWidth(NumberWidth);
         int most = Math.Clamp(MapEvent.MostId - map.Events.Count, 1, map.Width * map.Height);
-        if (ImGui.InputInt("##scatter_copies", ref _scatterCopies, 0, 0) || _scatterCopies > most) _scatterCopies = Math.Clamp(_scatterCopies, 1, most);
+        if (WholeNumber("##scatter_copies", ref _scatterCopies) || _scatterCopies > most) _scatterCopies = Math.Clamp(_scatterCopies, 1, most);
         FormLabel("Max distance in squares", label);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (ImGui.InputInt("##scatter_within", ref _scatterWithin, 0, 0)) _scatterWithin = Math.Clamp(_scatterWithin, 1, Math.Max(map.Width, map.Height));
+        if (WholeNumber("##scatter_within", ref _scatterWithin)) _scatterWithin = Math.Clamp(_scatterWithin, 1, Math.Max(map.Width, map.Height));
         if (DialogButtons()) Scatter(map, _scatterAt.X, _scatterAt.Y, _scatterCopies, _scatterWithin);
         ImGui.EndPopup();
     }

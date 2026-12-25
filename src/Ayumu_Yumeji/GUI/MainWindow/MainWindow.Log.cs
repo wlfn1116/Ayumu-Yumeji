@@ -21,6 +21,9 @@ internal sealed partial class MainWindow
     private float _rowsWidth;
     private int _rowsLines;
 
+    private readonly List<(int Frame, string Level, string Text)> _notices = [];
+    private long _noticeReadFrom;
+
     private readonly record struct LogRow(string Prefix, ThemeColor PrefixColor, float Indent,
                                           List<(ThemeColor Color, string Text)> Segments);
 
@@ -29,6 +32,10 @@ internal sealed partial class MainWindow
     private const int LinesPerFrame = 250;
 
     private const float LevelGap = 6f;
+
+    private const long NoticeMs = 8000;
+
+    private bool Noticed => !_settings.ShowLog && _notices.Count > 0;
 
     private void OnLineLogged(string lvl, string msg)
     {
@@ -45,6 +52,7 @@ internal sealed partial class MainWindow
             Interlocked.Decrement(ref _queued);
             _lines.Add(new LogLine(item.lvl, Colored(item.msg)));
             _newLinesThisFrame = true;
+            Notice(item.lvl, item.msg);
         }
         if (_lines.Count > MaxLines)
         {
@@ -53,6 +61,33 @@ internal sealed partial class MainWindow
             DropRows(drop);
             _rowsLines = Math.Max(0, _rowsLines - drop);
         }
+    }
+
+    private void Notice(string level, string message)
+    {
+        if (level is not (LogLevel.PrefixWarning or LogLevel.PrefixError) || _work.ShownElsewhere(message)) return;
+        string text = LogColor.Remove(message).Split('\n')[0].TrimEnd();
+        _notices.RemoveAll(notice => notice.Text == text);
+        int at = _notices.Count, frame = ImGui.GetFrameCount();
+        while (at > 0 && _notices[at - 1].Frame == frame && LogLevel.Bit(_notices[at - 1].Level) > LogLevel.Bit(level)) at--;
+        _notices.Insert(at, (frame, level, text));
+        _noticeReadFrom = 0;
+    }
+
+    private void ForgetNotices(string beginning) => _notices.RemoveAll(notice => notice.Text.StartsWith(beginning, StringComparison.Ordinal));
+
+    private void ForgetReadNotices()
+    {
+        if (_noticeReadFrom == 0) _noticeReadFrom = _inputAt;
+        else if (_inputAt - _noticeReadFrom >= NoticeMs) _notices.Clear();
+    }
+
+    private void DrawNotice(float after)
+    {
+        var (_, level, text) = _notices[^1];
+        string shown = Fit(text, ImGui.GetContentRegionAvail().X - after);
+        ColoredText(LevelStyle(level).color, shown);
+        if ((shown != text || _notices.Count > 1) && ImGui.IsItemHovered()) WrappedTooltip(string.Join('\n', Shortlist([.. Enumerable.Reverse(_notices).Select(notice => notice.Text)])));
     }
 
     private void ClearLog()

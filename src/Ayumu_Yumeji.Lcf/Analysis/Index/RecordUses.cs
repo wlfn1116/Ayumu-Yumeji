@@ -5,7 +5,7 @@ public readonly record struct RecordUse(DbSection Section, int Id, string What);
 public static class RecordUses
 {
     internal const int SwitchItem = 10, SwitchSkill = 3;
-    private const int WhenSwitchOn = 1, CastsSkill = 1, UsualRate = 2;
+    private const int WhenSwitchOn = 1, CastsSkill = 1;
 
     private static int Int(ChunkList record, DbSection section, string key, bool is2003) => Int(record, section.Struct, key, is2003);
 
@@ -64,7 +64,7 @@ public static class RecordUses
             foreach (var (record, fields) in db.Table(section))
             {
                 if (Marked(fields, marks)) yield return new RecordUse(section, record, Does(section, fields, marks!, element, db.Is2003));
-                if (ranks != null && LcfValue.Numbers(fields, ranks) is var held && id - 1 < held.Length && held[id - 1] != UsualRate)
+                if (ranks != null && LcfValue.Numbers(fields, ranks) is var held && id - 1 < held.Length && held[id - 1] != RecordFields.UsualRank(ranks))
                     yield return new RecordUse(section, record, "rate " + RecordFields.Ranks[Math.Clamp(held[id - 1], 0, 4)]);
                 if (Marked(fields, own)) yield return new RecordUse(section, record, section == DbSections.States ? "removes" : element ? "attack element" : "inflicts");
             }

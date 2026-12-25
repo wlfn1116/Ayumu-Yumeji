@@ -74,7 +74,7 @@ internal sealed class CommandPair
 
     public void Step(int by)
     {
-        if (_places.Count > 0) Go((_at + by + _places.Count) % _places.Count);
+        if (_places.Count > 0) Go(Math.Clamp(_at + by, 0, _places.Count - 1));
     }
 
     public void StepInto(int by)
@@ -190,23 +190,22 @@ internal sealed class CommandPair
         }
     }
 
-    private float HeadWidth => TextWidth(Head) + InnerGap + (Steps ? (ImGui.GetFrameHeight() + InnerGap) * 2f : 0f) + SaidWidth;
+    private float HeadWidth => TextWidth(Head) + InnerGap + (Steps ? Glyphs.ArrowsWidth + InnerGap : 0f) + SaidWidth;
 
     public float BarWidth(bool chooses) => HeadWidth +
         (chooses ? OptionRow.ControlWidth(Keep, null) + OptionRow.ControlWidth(_take, null) + OptionRow.ControlWidth(Both, null) + OptionGap * 3f : 0f);
 
     public void DrawBar(bool chooses)
     {
-        float square = ImGui.GetFrameHeight(), gap = InnerGap;
+        float gap = InnerGap;
         ImGui.PushID("##places");
         var row = new OptionRow();
         row.Place(HeadWidth);
         InlineLabel(Gray, Head, gap);
         if (Steps)
         {
-            if (Glyphs.Square("<##previous_place", Glyph.Back, "Previous change in the commands. Shift+F4", square)) Step(-1);
-            ImGui.SameLine(0, gap);
-            if (Glyphs.Square(">##next_place", Glyph.Forward, "Next change in the commands. Shift+F5", square)) Step(1);
+            int step = Glyphs.Arrows(_at > 0, _at < _places.Count - 1, "Previous change in the commands. Shift+F4", "Next change in the commands. Shift+F5");
+            if (step != 0) Step(step);
             ImGui.SameLine(0, gap);
         }
         ImGui.AlignTextToFramePadding();

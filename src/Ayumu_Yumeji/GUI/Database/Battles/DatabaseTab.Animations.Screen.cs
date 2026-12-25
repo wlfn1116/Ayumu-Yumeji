@@ -190,7 +190,7 @@ internal sealed partial class DatabaseTab
         if (_animationDrag.Was is not { } was || !cells.TryGetValue(_animationDrag.Cell, out var shown)) return;
         if (!MouseActive())
         {
-            if (_animationDragged != null) StoreAnimationCells(animation, frames, frame, cells);
+            if (_animationDragged != null && ImGui.IsMouseReleased(ImGuiMouseButton.Left)) StoreAnimationCells(animation, frames, frame, cells);
             StopCellDrag();
             return;
         }

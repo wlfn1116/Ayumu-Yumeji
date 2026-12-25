@@ -67,7 +67,7 @@ public sealed partial class CommandText
             parts.Add(A(24) switch
             {
                 1 => "Frame Variable " + Variable(A(25)),
-                2 => $"Animated {A(25)}/sec{(A(26) != 0 ? ", Once" : "")}",
+                2 => $"Animated {A(25)}/60 sec per frame{(A(26) != 0 ? ", Once" : "")}",
                 _ => "Frame " + A(25),
             });
         }

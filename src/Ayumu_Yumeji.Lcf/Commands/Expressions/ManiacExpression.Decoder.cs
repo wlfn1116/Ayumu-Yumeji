@@ -92,7 +92,7 @@ public static partial class ManiacExpression
             int count = Next();
             if ((count & LongArray) != 0) throw new Failure("A function with that many values isn't supported");
             if (id < Functions.Length && Functions[id].Args != count)
-                throw new Failure($"{Functions[id].Name} takes {Functions[id].Args} values, not {count}");
+                throw new Failure($"{Functions[id].Name} takes {Words.Counted(Functions[id].Args, "value")}, not {count}");
             return new Node(Op.Function, id, Elements(count, depth));
         }
     }

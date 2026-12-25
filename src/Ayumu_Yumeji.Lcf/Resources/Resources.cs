@@ -118,7 +118,7 @@ public static class Resources
 
     public static void ImportFile(Game game, ResourceFolder folder, string source, bool replace, int keep, bool keepDeleted)
     {
-        string name = Path.GetFileNameWithoutExtension(source), type = Path.GetExtension(source);
+        string file = OnDisk.Composed(Path.GetFileName(source)), name = Path.GetFileNameWithoutExtension(file), type = Path.GetExtension(file);
         if (type.Equals(".midi", StringComparison.OrdinalIgnoreCase)) type = ".mid";
         Write(game, folder, name, name + type, File.ReadAllBytes(source), replace, keep, keepDeleted);
     }

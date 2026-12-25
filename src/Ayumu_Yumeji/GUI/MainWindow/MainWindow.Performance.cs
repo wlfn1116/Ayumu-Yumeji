@@ -84,7 +84,7 @@ internal sealed partial class MainWindow
                 ImGui.SetNextItemWidth(NumberWidth);
                 int shown = _settings.Performance[row.Item];
                 ImGui.PushID(row.Item);
-                ImGui.InputInt("##value", ref shown, 0, 0);
+                WholeNumber("##value", ref shown);
                 ImGui.PopID();
                 if (TypedIn(out bool left)) TakePerformance(row.Item, shown, left);
                 HelpMarker(PerformanceTip(row, _settings.AllowPastSafe));

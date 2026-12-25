@@ -136,7 +136,7 @@ internal static class NamePicker
         var row = new OptionRow(inner);
         row.Place(NumberWidth);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (ImGui.InputInt("##number", ref typed, 0, 0)) value = Math.Clamp(typed, least, Math.Max(1, names.Most));
+        if (WholeNumber("##number", ref typed)) value = Math.Clamp(typed, least, Math.Max(1, names.Most));
         if (width > 0f) ImGui.SameLine(0, inner);
         else row.Place(NumberWidth - width);
         ImGui.SetNextItemWidth(width);

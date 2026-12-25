@@ -226,12 +226,12 @@ internal sealed class NpcDialog : SettingsDialog<Npc, NpcPage>
         Section("When it dies", NpcSettings.Money);
         Row(NpcSettings.Money, "Money", () =>
         {
-            if (ImGui.InputInt("##money", ref death.Money, 0, 0)) death.Money = Math.Max(0, death.Money);
+            if (WholeNumber("##money", ref death.Money)) death.Money = Math.Max(0, death.Money);
             ImGui.BeginDisabled(death.Money == 0);
             ImGui.SameLine(0, InnerGap);
             InlineLabel(Gray, "1 time in", InnerGap);
             ImGui.SetNextItemWidth(ShortNumberWidth);
-            if (ImGui.InputInt("##odds", ref death.OneIn, 0, 0)) death.OneIn = Math.Max(1, death.OneIn);
+            if (WholeNumber("##odds", ref death.OneIn)) death.OneIn = Math.Max(1, death.OneIn);
             ImGui.EndDisabled();
         }, width: NumberWidth);
         Row(NpcSettings.MoneyAnimation, "Money animation", () => Animation("##money_animation", ref death.MoneyAnimation));
@@ -248,7 +248,7 @@ internal sealed class NpcDialog : SettingsDialog<Npc, NpcPage>
         Row(NpcSettings.Notices, "Chases", () => Dropdown("##notices", ref chase.Notices, Notices));
         Row(NpcSettings.Distance, "Distance", () =>
         {
-            if (ImGui.InputInt("##distance", ref chase.Distance, 0, 0)) chase.Distance = Math.Max(1, chase.Distance);
+            if (WholeNumber("##distance", ref chase.Distance)) chase.Distance = Math.Max(1, chase.Distance);
             Unit("squares or closer");
         }, width: ShortNumberWidth);
         Tick(NpcSettings.Facing, "", "Only when it's facing the player", ref chase.Facing);
@@ -269,7 +269,7 @@ internal sealed class NpcDialog : SettingsDialog<Npc, NpcPage>
         Row(NpcSettings.Catching, "Sound", () => _form.Sound("catching", ref chase.Catching, Field));
         Row(NpcSettings.Holds, "Can't move for", () =>
         {
-            if (ImGui.InputInt("##holds", ref chase.Holds, 0, 0)) chase.Holds = Math.Max(0, chase.Holds);
+            if (WholeNumber("##holds", ref chase.Holds)) chase.Holds = Math.Max(0, chase.Holds);
             Unit("x0.1 sec");
         }, width: ShortNumberWidth);
         Tick(NpcSettings.OwnCommands, "", "Run the page's own commands", ref chase.OwnCommands);

@@ -5,6 +5,16 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class Workspace
 {
+    private Task _saving = Task.CompletedTask;
+
+    public void SaveBeside(string what, Action save) => _saving = Task.WhenAll(_saving, Task.Run(() =>
+    {
+        try { save(); }
+        catch (Exception ex) { Log.LogError($"Could not save {what}: {ex.Message}"); }
+    }));
+
+    public void FinishSaving() => _saving.Wait();
+
     public void OpenSave(string path)
     {
         if (Game == null || ReadSave(path) is not { } save) return;

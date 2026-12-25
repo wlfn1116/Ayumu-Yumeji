@@ -75,8 +75,8 @@ internal sealed partial class DatabaseTab
                 new("Battle messages 2",
                 [
                     [new("attacking", "Normal attack [%S = attacker name]")],
-                    [new("enemy_critical", "Critical hit on actor [%S = attacker, %O = target]")],
-                    [new("actor_critical", "Critical hit on enemy [%S = attacker, %O = target]")],
+                    [new("enemy_critical", "Critical hit on enemy [%S = attacker, %O = target]")],
+                    [new("actor_critical", "Critical hit on actor [%S = attacker, %O = target]")],
                     [new("defending", "Defending [%S = actor/enemy name]")],
                     [new("observing", "Waiting [%S = enemy name]")],
                     [new("focus", "Charging [%S = enemy name]")],

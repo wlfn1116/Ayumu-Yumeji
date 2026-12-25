@@ -155,6 +155,6 @@ internal sealed partial class GameData(string configDir, string key)
     public string Play(string game) =>
         new[] { Path.Combine(Templates, "play"), Path.Combine(Path.GetTempPath(), "ayumu-yumeji-play", key) }.FirstOrDefault(folder => PlayFolder.SameDrive(folder, game))
         ?? Path.Combine(Templates, "play");
-    public string Playtest { get; } = Path.Combine(Path.GetTempPath(), "ayumu-yumeji-playtest", key);
+    public string Playtest { get; } = Path.Combine(Platform.FolderPlayersCanRead, "ayumu-yumeji-playtest", key);
     public string Copy => Path.Combine(Playtest, "game");
 }

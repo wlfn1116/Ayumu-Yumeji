@@ -1,16 +1,17 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace Ayumu_Yumeji.Lcf;
 
-public readonly record struct ThumbnailKey(long Length, long Time, int X, int Y, long Tileset);
+public readonly record struct ThumbnailKey(long Length, long Time, int X, int Y, long Records, long Pictures);
 
 public sealed class ThumbnailFile : IDisposable
 {
     private const uint Magic = 0x48545941, Mark = 0x424D4854;
-    private const ushort Version = 4;
-    private const int HeaderBytes = 12, EntryBytes = 52;
+    private const ushort Version = 5;
+    private const int HeaderBytes = 12, EntryBytes = 64;
 
     private readonly record struct Entry(ThumbnailKey Key, long At, int Bytes, int Width, int Height);
     private readonly SafeFileHandle _handle;
@@ -20,14 +21,14 @@ public sealed class ThumbnailFile : IDisposable
     private long _stale;
     private bool _closed;
 
-    private readonly record struct Stored(int Id, ThumbnailKey Key, int Width, int Height, int SmallWidth, int SmallHeight, int SmallBytes, int LargeBytes)
+    private readonly record struct Stored(int Id, ThumbnailKey Key, int Width, int Height, int SmallWidth, int SmallHeight, int ShowsBytes, int SmallBytes, int LargeBytes)
     {
-        public int Bytes => EntryBytes + SmallBytes + LargeBytes;
+        public int Bytes => EntryBytes + ShowsBytes + SmallBytes + LargeBytes;
     }
 
     private ThumbnailFile(SafeFileHandle handle) => _handle = handle;
 
-    public static ThumbnailFile Open(string path, Action<int, ThumbnailKey, Picture> found)
+    public static ThumbnailFile Open(string path, Action<int, ThumbnailKey, string, Picture> found)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var handle = File.OpenHandle(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
@@ -46,17 +47,18 @@ public sealed class ThumbnailFile : IDisposable
             return file;
         }
 
-        var small = new Dictionary<int, (ThumbnailKey Key, Picture Picture)>();
+        var small = new Dictionary<int, (ThumbnailKey Key, string Shows, Picture Picture)>();
         long at = HeaderBytes;
         byte[] entry = new byte[EntryBytes], packed = new byte[4096];
         while (Next(handle, at, length, entry) is { } stored && stored.Width is > 0 and <= MapThumbnails.Width && stored.Height is > 0 and <= MapThumbnails.Height)
         {
-            if (packed.Length < stored.SmallBytes) packed = new byte[stored.SmallBytes];
-            RandomAccess.Read(handle, packed.AsSpan(0, stored.SmallBytes), at + EntryBytes);
-            if (Unpack(packed.AsSpan(0, stored.SmallBytes), stored.SmallWidth, stored.SmallHeight) is { } picture)
+            int first = stored.ShowsBytes + stored.SmallBytes;
+            if (packed.Length < first) packed = new byte[first];
+            RandomAccess.Read(handle, packed.AsSpan(0, first), at + EntryBytes);
+            if (Unpack(packed.AsSpan(stored.ShowsBytes, stored.SmallBytes), stored.SmallWidth, stored.SmallHeight) is { } picture)
             {
                 if (file._entries.TryGetValue(stored.Id, out var before)) file._stale += before.Bytes;
-                small[stored.Id] = (stored.Key, picture);
+                small[stored.Id] = (stored.Key, Encoding.UTF8.GetString(packed, 0, stored.ShowsBytes), picture);
                 file._entries[stored.Id] = new Entry(stored.Key, at, stored.Bytes, stored.Width, stored.Height);
             }
             else file._stale += stored.Bytes;
@@ -64,7 +66,7 @@ public sealed class ThumbnailFile : IDisposable
         }
         file._end = at;
         if (at < length) RandomAccess.SetLength(handle, at);
-        foreach (var (id, (key, picture)) in small) found(id, key, picture);
+        foreach (var (id, (key, shows, picture)) in small) found(id, key, shows, picture);
         return file;
     }
 
@@ -90,7 +92,7 @@ public sealed class ThumbnailFile : IDisposable
             {
                 if (!latest.TryGetValue(id, out var kept) || kept.Stored.Key != key) continue;
                 byte[] packed = new byte[kept.Stored.SmallBytes];
-                if (RandomAccess.Read(handle, packed, kept.At + EntryBytes) != packed.Length) continue;
+                if (RandomAccess.Read(handle, packed, kept.At + EntryBytes + kept.Stored.ShowsBytes) != packed.Length) continue;
                 if (Unpack(packed, kept.Stored.SmallWidth, kept.Stored.SmallHeight) is { } picture) found[id] = picture;
             }
         }
@@ -112,11 +114,12 @@ public sealed class ThumbnailFile : IDisposable
         var stored = new Stored(BinaryPrimitives.ReadInt32LittleEndian(entry.AsSpan(4)),
             new ThumbnailKey(BinaryPrimitives.ReadInt64LittleEndian(entry.AsSpan(8)), BinaryPrimitives.ReadInt64LittleEndian(entry.AsSpan(16)),
                              BinaryPrimitives.ReadInt16LittleEndian(entry.AsSpan(24)), BinaryPrimitives.ReadInt16LittleEndian(entry.AsSpan(26)),
-                             BinaryPrimitives.ReadInt64LittleEndian(entry.AsSpan(44))),
+                             BinaryPrimitives.ReadInt64LittleEndian(entry.AsSpan(44)), BinaryPrimitives.ReadInt64LittleEndian(entry.AsSpan(52))),
             BinaryPrimitives.ReadUInt16LittleEndian(entry.AsSpan(28)), BinaryPrimitives.ReadUInt16LittleEndian(entry.AsSpan(30)),
             BinaryPrimitives.ReadUInt16LittleEndian(entry.AsSpan(32)), BinaryPrimitives.ReadUInt16LittleEndian(entry.AsSpan(34)),
-            BinaryPrimitives.ReadInt32LittleEndian(entry.AsSpan(36)), BinaryPrimitives.ReadInt32LittleEndian(entry.AsSpan(40)));
-        return stored.SmallBytes < 0 || stored.LargeBytes < 0 || at + EntryBytes + stored.SmallBytes + stored.LargeBytes > length ||
+            BinaryPrimitives.ReadInt32LittleEndian(entry.AsSpan(60)), BinaryPrimitives.ReadInt32LittleEndian(entry.AsSpan(36)),
+            BinaryPrimitives.ReadInt32LittleEndian(entry.AsSpan(40)));
+        return stored.ShowsBytes < 0 || stored.SmallBytes < 0 || stored.LargeBytes < 0 || at + EntryBytes + stored.ShowsBytes + stored.SmallBytes + stored.LargeBytes > length ||
                stored.SmallWidth is 0 or > MapThumbnails.SmallWidth || stored.SmallHeight is 0 or > MapThumbnails.SmallHeight ? null : stored;
     }
 
@@ -135,14 +138,15 @@ public sealed class ThumbnailFile : IDisposable
             catch (IOException) { return null; }
         }
         int smallBytes = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(36)), largeBytes = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(40));
-        if (smallBytes < 0 || largeBytes < 0 || EntryBytes + (long)smallBytes + largeBytes != bytes.Length) return null;
-        return Unpack(bytes.AsSpan(EntryBytes + smallBytes, largeBytes), entry.Width, entry.Height);
+        int showsBytes = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(60));
+        if (showsBytes < 0 || smallBytes < 0 || largeBytes < 0 || EntryBytes + (long)showsBytes + smallBytes + largeBytes != bytes.Length) return null;
+        return Unpack(bytes.AsSpan(EntryBytes + showsBytes + smallBytes, largeBytes), entry.Width, entry.Height);
     }
 
-    public void Add(int id, ThumbnailKey key, Picture large, Picture small)
+    public void Add(int id, ThumbnailKey key, string shows, Picture large, Picture small)
     {
-        byte[] smallBytes = Pack(small), largeBytes = Pack(large);
-        byte[] bytes = new byte[EntryBytes + smallBytes.Length + largeBytes.Length];
+        byte[] showsBytes = Encoding.UTF8.GetBytes(shows), smallBytes = Pack(small), largeBytes = Pack(large);
+        byte[] bytes = new byte[EntryBytes + showsBytes.Length + smallBytes.Length + largeBytes.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(bytes, Mark);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), id);
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(8), key.Length);
@@ -155,9 +159,12 @@ public sealed class ThumbnailFile : IDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(34), (ushort)small.Height);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(36), smallBytes.Length);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(40), largeBytes.Length);
-        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(44), key.Tileset);
-        smallBytes.CopyTo(bytes, EntryBytes);
-        largeBytes.CopyTo(bytes, EntryBytes + smallBytes.Length);
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(44), key.Records);
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(52), key.Pictures);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(60), showsBytes.Length);
+        showsBytes.CopyTo(bytes, EntryBytes);
+        smallBytes.CopyTo(bytes, EntryBytes + showsBytes.Length);
+        largeBytes.CopyTo(bytes, EntryBytes + showsBytes.Length + smallBytes.Length);
         lock (_lock)
         {
             if (_closed) return;

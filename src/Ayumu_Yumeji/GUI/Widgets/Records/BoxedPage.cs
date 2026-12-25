@@ -19,8 +19,7 @@ internal abstract class BoxedPage(Workspace workspace)
     private readonly float[] _panelAt = new float[MostPanels], _panelWidth = new float[MostPanels];
     private int _panel;
     private readonly float[] _columnAt = new float[MostColumns], _columnWidth = new float[MostColumns];
-    private readonly float[] _lineAt = new float[MostLines];
-    protected readonly float[] _lineHeight = new float[MostLines];
+    private readonly float[] _lineAt = new float[MostLines], _lineHeight = new float[MostLines];
     private readonly bool[] _lineFits = new bool[MostLines];
     private readonly float[,] _needed = new float[MostPanels, MostLines], _needs = new float[MostPanels, MostLines];
     private readonly float[] _panelNeeded = new float[MostPanels], _panelNeeds = new float[MostPanels];
@@ -177,13 +176,17 @@ internal abstract class BoxedPage(Workspace workspace)
         Unit(unit);
     }
 
+    private static bool NameBelow => Inner < ButtonWidth("Set...") + ImGui.GetStyle().ItemSpacing.X + Em(4f);
+
+    private static Vector2 PictureSize(float height) => new(Inner, NameBelow ? height - ImGui.GetFrameHeightWithSpacing() : height);
+
     private bool AsksPicture(string key, string name, string? note = null)
     {
-        bool asks = !work.ReadOnly && DoubleClicked();
+        bool asks = !work.ReadOnly && DoubleClicked(), below = NameBelow;
         ImGui.BeginDisabled(work.ReadOnly);
         asks |= ImGui.Button(Id("Set...##", key));
         ImGui.EndDisabled();
-        ImGui.SameLine();
+        if (!below) ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         NotedText(note, Gray, name.Length == 0 ? Words.None : name);
         return asks;
@@ -193,7 +196,7 @@ internal abstract class BoxedPage(Workspace workspace)
     {
         uint field = ImGui.GetID(key);
         string name = of.Str(key);
-        GameArt.PictureBox(Id("##", key), work.Previews.Get(game, folder, name, keyed, hue), new Vector2(ImGui.GetContentRegionAvail().X, height));
+        GameArt.PictureBox(Id("##", key), work.Previews.Get(game, folder, name, keyed, hue), PictureSize(height));
         if (AsksPicture(key, name)) _graphics.Ask(field, title, folder, name, 0, GraphicKind.Whole, keyed);
         if (_graphics.Took(field, out string picked, out _) && picked != name) of.Set(key, picked);
     }
@@ -204,8 +207,7 @@ internal abstract class BoxedPage(Workspace workspace)
         string name = of.Str(key);
         folder ??= kind == GraphicKind.Face ? "FaceSet" : "CharSet";
         int index = of.Int(indexKey);
-        Vector2 size = new(ImGui.GetContentRegionAvail().X, height);
-        Vector2 at = GameArt.Box(Id("##", key), size);
+        Vector2 size = PictureSize(height), at = GameArt.Box(Id("##", key), size);
         if (work.Previews.Get(game, folder, name) is { } sheet) GameArt.Fit(ImGui.GetWindowDrawList(), GameArt.Frame(sheet, kind, index, ImGui.GetTime(), speed), at, size);
         if (AsksPicture(key, name, kind == GraphicKind.Character ? work.Previews.CharSetNote(game, name) : null)) _graphics.Ask(field, title, folder, name, index, kind);
         if (!_graphics.Took(field, out string picked, out int place) || picked == name && place == index) return;
