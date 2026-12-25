@@ -29,7 +29,7 @@ internal sealed partial class MainWindow
 
     private static readonly string[] AboutNames = ["Made by", "Source code", "Licence", "Settings", .. MadeWith.Select(m => m.Name), .. ThanksTo.Select(t => t.Name)];
 
-    private const string Author = "https://github.com/wlfn1116", Licence = "https://www.gnu.org/licenses/gpl-3.0.html",
+    private const string Author = "https://x.com/wlfn_", Licence = "https://www.gnu.org/licenses/gpl-3.0.html",
                          Somnidiscotheque = "https://www.youtube.com/watch?v=o9wuB4CFJlw";
 
     private static readonly ImGuiKey[] Code =
