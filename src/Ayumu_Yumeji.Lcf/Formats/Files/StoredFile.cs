@@ -12,9 +12,9 @@ public sealed class StoredFile(string path, string? under, FileStamp stamp)
 
     internal void CheckUnchanged() => FileChangedException.ThrowIfChanged(Path, Stamp, Now);
 
-    internal string? Write(byte[] bytes, int keep, bool force)
+    internal string? Write(byte[] bytes, int keep, bool force, Func<string, bool>? same = null)
     {
-        var written = SafeWrite.Over(Path, Under, bytes, keep, force ? null : Stamp);
+        var written = SafeWrite.Over(Path, Under, bytes, keep, force ? null : Stamp, same);
         Stamp = written.Stamp;
         return written.Backup;
     }

@@ -58,8 +58,9 @@ public sealed partial class NpcEvents
         making.Finish(units.Select(unit => unit.Page));
         _change.Arrange(ev, making.Order);
 
-        bool dreams = marks.Dead > 0 && death!.Death.Stays == StaysDead.ThisDream;
-        if (!again && npc.Stays == StaysDead.ThisDream && !dreams && !Shared(ev, npc.Marks.Dead)) DreamEvents.StayDead(Database, npc.Marks.Dead);
+        var stays = death?.Death.Stays ?? StaysDead.ThisVisit;
+        bool dreams = marks.Dead > 0 && stays == StaysDead.ThisDream;
+        if (!again && npc.Stays == StaysDead.ThisDream && (!dreams || death!.Death.Wakes != npc.Revives) && !Shared(ev, npc.Marks.Dead)) DreamEvents.StayDead(Database, npc.Marks.Dead, stays);
         if (dreams && (marks.Dead, death!.Death.Wakes) != (npc.Marks.Dead, npc.Revives)) DreamEvents.BringBackOnWaking(_records, death.Death.Wakes, marks.Dead);
         return (npc, marks, chaser);
     }

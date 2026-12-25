@@ -11,7 +11,7 @@ internal sealed partial class MapsTab
         var rows = new (int First, int Last)[height];
         Array.Fill(rows, (width, -1));
         int right = (width - 1) * Fine, bottom = (height - 1) * Fine, middleX = right / 2, middleY = bottom / 2;
-        int nearX = (int)Math.Round(right / 2.0 * (1 - Bend)), nearY = (int)Math.Round(bottom / 2.0 * (1 - Bend));
+        int nearX = (int)Math.Floor(right / 2.0 * (1 - Bend)), nearY = (int)Math.Ceiling(bottom / 2.0 * (1 - Bend));
         ReadOnlySpan<(int X, int Y)> around =
         [
             (right, middleY), (right, nearY), (right - nearX, 0), (middleX, 0), (nearX, 0), (0, nearY), (0, middleY),
@@ -70,12 +70,27 @@ internal sealed partial class MapsTab
     {
         double x = (double)from.X / Fine, y = (double)from.Y / Fine, endX = (double)to.X / Fine, endY = (double)to.Y / Fine, across = endX - x, down = endY - y;
         static int Nearest(double value) => (int)Math.Ceiling(value - 0.5);
-        void Mark(int column, int row) => rows[row] = (Math.Min(rows[row].First, column), Math.Max(rows[row].Last, column));
-        if (Math.Abs(endX - Math.Round(endX)) + Math.Abs(endY - Math.Round(endY)) < 0.5) Mark(Nearest(endX), Nearest(endY));
-        if (across != 0)
-            for (int column = (int)Math.Ceiling(Math.Min(x, endX)); column <= Math.Max(x, endX); column++) Mark(column, Nearest(y + (column - x) * down / across));
-        if (down != 0)
-            for (int row = (int)Math.Ceiling(Math.Min(y, endY)); row <= Math.Max(y, endY); row++) Mark(Nearest(x + (row - y) * across / down), row);
+        bool steep = Math.Abs(down) > Math.Abs(across);
+        int way = Math.Sign(steep ? down : across), end = Reached(endX, endY);
+        for (int at = Reached(x, y); (end - at) * way > 0; at += way)
+        {
+            var (column, row) = steep ? (Nearest(x + (at - y) * across / down), at) : (at, Nearest(y + (at - x) * down / across));
+            rows[row] = (Math.Min(rows[row].First, column), Math.Max(rows[row].Last, column));
+        }
+        for (int row = (int)Math.Ceiling(Math.Min(y, endY)); row < Math.Max(y, endY); row++)
+        {
+            int edge = (int)Math.Ceiling(x + (row - y) * across / down);
+            if (down > 0) rows[row].First = Math.Min(rows[row].First, edge);
+            else rows[row].Last = Math.Max(rows[row].Last, edge - 1);
+        }
+
+        int Reached(double pointX, double pointY)
+        {
+            int column = across == down ? (int)Math.Floor(pointX + 0.5) : Nearest(pointX), row = Nearest(pointY);
+            double off = Math.Abs(pointX - column) + Math.Abs(pointY - row), along = steep ? pointY : pointX;
+            bool inDiamond = off < 0.5 || off == 0.5 && (pointX == column || pointY == row || pointY > row && -down == Math.Abs(across));
+            return inDiamond ? steep ? row : column : (int)(way > 0 ? Math.Ceiling(along) : Math.Floor(along));
+        }
     }
 
     private struct CurveStep(int a, int b, int c, int d)

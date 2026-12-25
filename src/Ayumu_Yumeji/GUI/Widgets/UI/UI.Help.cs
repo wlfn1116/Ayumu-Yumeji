@@ -29,7 +29,7 @@ internal static partial class UI
         ImGui.PopStyleColor(4);
         ImGui.PopStyleVar(2);
         ImGui.PopID();
-        if (ImGui.IsItemHovered()) WrappedTooltip(desc);
+        if (ImGui.IsItemHovered()) WrappedTooltip(Platform.Keys(desc));
     }
 
     public static bool HelpHovered(bool disabled = false) =>
@@ -37,7 +37,7 @@ internal static partial class UI
 
     public static void Tip(string text, bool disabled = false)
     {
-        if (HelpHovered(disabled)) WrappedTooltip(text);
+        if (HelpHovered(disabled)) WrappedTooltip(Platform.Keys(text));
     }
 
     public static void HelpLine(string text)
@@ -55,7 +55,7 @@ internal static partial class UI
     public static void WrappedTooltip(string desc)
     {
         ImGui.BeginTooltip();
-        TooltipText(Platform.Keys(desc));
+        TooltipText(desc);
         ImGui.EndTooltip();
     }
 

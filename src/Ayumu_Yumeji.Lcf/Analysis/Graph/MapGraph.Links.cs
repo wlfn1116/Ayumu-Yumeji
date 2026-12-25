@@ -62,13 +62,12 @@ public sealed partial class MapGraph
             if (!_nodes.TryGetValue(at.Map, out int from)) return;
             int guard = Visit(way, at.Map);
             bool several = maps.Size - (maps.Contains(at.Map) ? 1 : 0) > 1 && !_guards[guard].Odds.Chance;
-            foreach (var (first, last) in maps.Runs)
-                for (int map = first; map <= last; map++)
-                {
-                    if (map == at.Map || !_nodes.TryGetValue(map, out int to)) continue;
-                    Add(from, to, new WayTeleport(at, -1, -1, through, guard, several), toX, toY);
-                    AddLead(to, new Lead(at, map, toX, toY, guard, several));
-                }
+            foreach (int map in maps.All())
+            {
+                if (map == at.Map || !_nodes.TryGetValue(map, out int to)) continue;
+                Add(from, to, new WayTeleport(at, -1, -1, through, guard, several), toX, toY);
+                AddLead(to, new Lead(at, map, toX, toY, guard, several));
+            }
         }
 
         private void AddLead(int to, Lead lead)

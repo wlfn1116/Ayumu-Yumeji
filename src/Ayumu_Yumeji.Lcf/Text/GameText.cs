@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -28,15 +29,24 @@ public static partial class GameText
             or >= '\uFE30' and <= '\uFE4F' or >= '\uFF01' and <= '\uFF60' or >= '\uFFE0' and <= '\uFFE6' || char.IsHighSurrogate(c) ? 2
         : char.IsLowSurrogate(c) ? 0 : 1;
 
+    private static int Width(char c, Encoding font) =>
+        !font.IsSingleByte && font.CodePage != Encoding.UTF8.CodePage && font.GetByteCount([c]) == 2 ? 2 : Width(c);
+
     [GeneratedRegex(@"\$\$|\$(?:[A-Za-z]|\[[^\]]*\])")]
     private static partial Regex Symbol();
 
-    public static int Width(string line)
+    public static int Width(string line, Encoding font) => (HalfColumns(line, font) + 1) / 2;
+
+    private static int HalfColumns(string line, Encoding font)
     {
-        string plain = PoEntry.ControlCode().Replace(line, code => code.Value switch { @"\\" => @"\", @"\_" => " ", _ => "" });
-        int width = 0;
-        foreach (char c in Symbol().Replace(plain, symbol => symbol.Value == "$$" ? "$" : "  ")) width += Width(c);
-        return width;
+        int halves = 0;
+        string plain = PoEntry.ControlCode().Replace(line, code =>
+        {
+            if (code.ValueSpan is @"\_") halves++;
+            return code.ValueSpan is @"\\" ? @"\" : "";
+        });
+        foreach (char c in Symbol().Replace(plain, symbol => symbol.Value == "$$" ? "$" : "  ")) halves += 2 * Width(c, font);
+        return halves;
     }
 
     private static int Piece(string line, int at)
@@ -46,13 +56,13 @@ public static partial class GameText
         return code.Success && code.Index == at ? code.Length : 1;
     }
 
-    internal static int FitsInBox(string line)
+    internal static int FitsInBox(string line, Encoding font)
     {
         int at = 0;
         for (int used = 0, piece; at < line.Length; at += piece)
         {
             piece = Piece(line, at);
-            if ((used += Width(line.Substring(at, piece))) > BoxColumns) break;
+            if ((used += HalfColumns(line.Substring(at, piece), font)) > 2 * BoxColumns) break;
         }
         return at;
     }

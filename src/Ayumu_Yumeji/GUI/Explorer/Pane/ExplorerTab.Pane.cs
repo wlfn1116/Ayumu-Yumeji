@@ -128,9 +128,9 @@ internal sealed partial class ExplorerTab
         DrawNote(graph, node);
         DrawLinkKey(graph, OpenWays(graph));
         DrawRoutesPart(game, graph, node, from);
-        ImGui.SeparatorText(_leadsTo);
+        GroupTitle(_leadsTo);
         Others(graph, _paneTo, "##to", tip: i => WayTip(game, graph, _links.Way(node, _paneTo[i].Node)), link: i => [node, _paneTo[i].Node]);
-        ImGui.SeparatorText(_reachedFrom);
+        GroupTitle(_reachedFrom);
         Others(graph, _paneFrom, "##from", tip: i => WayTip(game, graph, _links.Way(_paneFrom[i].Node, node)), link: i => [_paneFrom[i].Node, node]);
     }
 
@@ -209,7 +209,7 @@ internal sealed partial class ExplorerTab
     private void DrawRoutesPart(Game game, MapGraph graph, int node, int from)
     {
         if (_routesHeading.Count != _routes.Count) _routesHeading = (_routes.Count, _routes.Count > 1 ? $"Routes ({_routes.Count})" : "Routes");
-        ImGui.SeparatorText(_routesHeading.Text);
+        GroupTitle(_routesHeading.Text);
         DrawRouteEnds(graph, node, from);
         if (_routeLine.Length > 0)
         {

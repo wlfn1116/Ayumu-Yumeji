@@ -68,7 +68,7 @@ public sealed partial class MapGraph
             }
             foreach (var (from, to) in maps.Runs)
                 if ((long)to - from < _graph.Count)
-                    for (int map = Math.Max(from, 1); map <= to; map++) Reach(map);
+                    for (long map = Math.Max(from, 1); map <= to; map++) Reach((int)map);
                 else
                     foreach (int map in _graph.Ids)
                         if (from <= map && map <= to) Reach(map);

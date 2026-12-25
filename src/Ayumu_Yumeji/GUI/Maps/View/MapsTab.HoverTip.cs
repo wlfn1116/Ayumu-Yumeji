@@ -15,7 +15,7 @@ internal sealed partial class MapsTab
     private void HoverTip(Map map, (int X, int Y) square, (Vector2 Min, Vector2 Max)? beside = null)
     {
         var here = EventsAt(map, square).ToList();
-        var arriving = work.Settings.ShowLinks && _leads.Arrivals.TryGetValue(Own(map, square), out var list) ? list : [];
+        var arriving = work.Settings.ShowLinks && _arrivals.TryGetValue(Own(map, square), out var list) ? list : [];
         if (here.Count == 0 && arriving.Length == 0) return;
         _tip.Clear();
         foreach (var ev in here.Take(MostListed))
@@ -64,7 +64,7 @@ internal sealed partial class MapsTab
     private List<(Destination To, (Lead Lead, bool? Open) Way)> Judged(MapEvent ev, int map = 0)
     {
         int shows = Shows(ev);
-        return [.. _leads.Of(ev.Id).Where(to => map == 0 || to.Map == map).Select(to => (To: to, Way: MapLeads.Under(_guards, _leads.Through(ev.Id, to), work.Pages, shows)))
+        return [.. _ways.GetValueOrDefault(ev.Id, []).Where(to => map == 0 || to.Map == map).Select(to => (To: to, Way: MapLeads.Under(_guards, _leads.Through(ev.Id, to), work.Pages, shows)))
                          .OrderBy(way => MapLeads.Rank(way.Way.Open))];
     }
 

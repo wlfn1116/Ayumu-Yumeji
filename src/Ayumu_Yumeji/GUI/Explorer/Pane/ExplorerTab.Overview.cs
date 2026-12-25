@@ -94,7 +94,7 @@ internal sealed partial class ExplorerTab
         var dl = ImGui.GetWindowDrawList();
         float square = ImGui.GetFrameHeight(), gap = InnerGap, wide = Em(1.6f);
         var ticks = work.Settings.ExplorerLinkKinds;
-        ImGui.SeparatorText("Links");
+        GroupTitle("Links");
         for (var dash = ExportDash.Solid; dash <= ExportDash.Wavy; dash++)
         {
             ImGui.PushID((int)dash);
@@ -177,7 +177,7 @@ internal sealed partial class ExplorerTab
     {
         if (colour == "none") return;
         Style(graph, RoutesAlone, ConnectionsAlone);
-        ImGui.SeparatorText(colour == "distance" ? "Color: distance from the Start/Center" : "Color: map tree folder");
+        GroupTitle(colour == "distance" ? "Color: distance from the Start/Center" : "Color: map tree folder");
         if (colour == "distance")
         {
             DrawDistances(graph);

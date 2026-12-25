@@ -27,6 +27,8 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
 
     internal int EarnedMoney => Code == Cmd.Gold && Arg(0) == 0 && Arg(1) == 0 ? Arg(2) : 0;
 
+    internal int ShownPictureNumber => Code == Cmd.ShowPicture ? Arg(0) : Code == Cmd.ShowStringPicture ? Arg(1) : 0;
+
     internal bool TurnsOff => Code == Cmd.Switch && Arg(3) == 1;
 
     internal bool Calls(int commonEvent) => Code == Cmd.CallEvent && Arg(0) == 0 && Arg(1) == commonEvent;

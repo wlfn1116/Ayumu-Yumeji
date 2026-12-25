@@ -12,7 +12,6 @@ internal sealed partial class MapsTab
     private DungeonSettings _dungeon = DungeonSettings.Default;
     private readonly TilePicker _dungeonTiles = new();
     private float[] _dungeonRows = new float[4], _dungeonNeed = new float[4];
-    private int _dungeonSettle;
 
     private static readonly string[] DungeonTypes =
         ["Single winding passage", "Rooms linked with passages", "Maze-like passage structures", "Open room with obstacles"];
@@ -24,7 +23,6 @@ internal sealed partial class MapsTab
         if (Locked || !ShowMap(game, id)) return;
         if (Map is { } map) _dungeon = map.Dungeon;
         _openDungeon = true;
-        _dungeonSettle = 4;
     }
 
     private static bool Optional(int slot) => slot is DungeonSettings.UpperWallTile or DungeonSettings.FloorBTile or
@@ -53,13 +51,7 @@ internal sealed partial class MapsTab
     private void DrawDungeon(Game game)
     {
         OpenAsked("Generate dungeon", ref _openDungeon);
-        if (_dungeonSettle > 0)
-        {
-            _dungeonSettle--;
-            var view = ImGui.GetMainViewport();
-            ImGui.SetNextWindowPos(view.WorkPos + view.WorkSize * 0.5f, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
-        }
-        if (!ImGui.BeginPopupModal("Generate dungeon", ImGuiWindowFlags.AlwaysAutoResize)) return;
+        if (!BeginDialog("Generate dungeon")) return;
         var style = ImGui.GetStyle();
         float inner = style.ItemInnerSpacing.X, pad = style.WindowPadding.X * 2f + 2f, spacing = style.ItemSpacing.X;
 

@@ -15,7 +15,9 @@ internal static partial class UI
 
     public static float GridRow => ImGui.GetFrameHeight() + ImGui.GetStyle().CellPadding.Y * 2f;
 
-    public static float GridTall(int rows) => ImGui.GetTextLineHeight() + ImGui.GetStyle().CellPadding.Y * 2f + rows * GridRow + 2f;
+    public static float GridTextRow => ImGui.GetTextLineHeight() + ImGui.GetStyle().CellPadding.Y * 2f;
+
+    public static float GridTall(int rows) => GridTextRow + rows * GridRow + 2f;
 
     // ImGui draws the column lines half a pixel past the table's bottom, and for scrolling tables in a separate window on top,
     // so the outline is drawn here after the table, one pixel taller.
@@ -336,6 +338,12 @@ internal static partial class UI
             ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1,
                 ImGui.GetColorU32(hovered && ImGui.IsItemActive() ? ImGuiCol.HeaderActive : hovered ? ImGuiCol.HeaderHovered : ImGuiCol.Header));
         return clicked;
+    }
+
+    public static bool ShiftedOnto()
+    {
+        var context = ImGui.GetCurrentContext();
+        return context.NavJustMovedToId == ImGui.GetItemID() && (context.NavJustMovedToKeyMods & (int)ImGuiKey.ModShift) != 0;
     }
 
     public static void FocusRow()

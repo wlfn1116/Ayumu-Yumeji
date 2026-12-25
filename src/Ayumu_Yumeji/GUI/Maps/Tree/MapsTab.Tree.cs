@@ -93,7 +93,7 @@ internal sealed partial class MapsTab
         if (!kept.TryGetValue((info.Id, changed), out var label) || label.Room != room)
         {
             string full = Starred(NodeLabel(work, info), changed), shown = Fit(full, room);
-            kept[(info.Id, changed)] = label = (room, shown + "###n" + info.Id, !ReferenceEquals(shown, full));
+            kept[(info.Id, changed)] = label = (room, AsLabel(shown) + "###n" + info.Id, !ReferenceEquals(shown, full));
         }
         cut = label.Cut;
         return label.Label;

@@ -32,6 +32,8 @@ internal sealed partial class MapsTab
         _tabAsked = EventTab;
     }
 
+    private string Stored(string name) => work.Game!.Encoding.GetString(work.Game.Encoding.GetBytes(name));
+
     private void CenterOn(MapEvent ev) => _center = new Vector2(ev.X * 16f + 8f, ev.Y * 16f + 8f);
 
     private static string EventLabel(MapEvent ev) => EventLabel(ev.Id, ev.Name);

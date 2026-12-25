@@ -18,9 +18,7 @@ public static class Lacking
         foreach (var record in records)
         {
             Fields(game, record, LcfSchema.Struct(section.Struct), found, newer);
-            if (section == DbSections.Tilesets)
-                foreach (short terrain in LcfIO.Numbers<short>(record.Get(3)))
-                    if (terrain > 0) Record(game, DbSections.Terrain, terrain, found);
+            if (section == DbSections.Tilesets) Numbers(game, DbSections.Terrain, record.Get(3), found);
         }
         Newer(newer, found);
         Add(found, lacks);
@@ -29,7 +27,7 @@ public static class Lacking
     public static void Event(Game game, MapEvent ev, SortedSet<string> found)
     {
         ResourceUses.InEvent(ev, 0, game.Encoding, use => File(game, use.Folder, use.Name, found));
-        foreach (var page in ev.Pages) References(game, page.Commands, found);
+        Pages(game, ev, found);
     }
 
     public static void Commands(Game game, EventCommand[] commands, SortedSet<string> found)
@@ -44,8 +42,7 @@ public static class Lacking
         ResourceUses.InMap(map, game.Encoding, use => File(game, use.Folder, use.Name, found));
         foreach (var use in ResourceUses.InMapSettings(map.Id, info.MusicType, info.Music, info.BackgroundType, info.Background)) File(game, use.Folder, use.Name, found);
         foreach (int troop in info.Encounters) Record(game, DbSections.Troops, troop, found);
-        foreach (var ev in map.Events.Values)
-            foreach (var page in ev.Pages) References(game, page.Commands, found);
+        foreach (var ev in map.Events.Values) Pages(game, ev, found);
     }
 
     public static void Fields(Game game, ChunkList record, StructDef def, SortedSet<string> found, SortedSet<string> newer)
@@ -53,17 +50,37 @@ public static class Lacking
         bool is2003 = game.Database.Is2003;
         foreach (var field in def.Fields)
         {
-            if (record.Get(field.Id) is not { } data) continue;
+            if (record.Get(field.Id) is not { } data || !IsUsed(record, def, field, is2003)) continue;
             if (field.Only2003 && !is2003 &&
                 (field.Kind is FieldKind.Number or FieldKind.Flag or FieldKind.Choice or FieldKind.Reference ? LcfValue.Int(record, field, true) != field.Default2003 : data.Length > 0))
                 newer.Add(field.Label2003);
             else if (field.Kind == FieldKind.Reference && DbSections.Of(field.Of) is { } table && LcfValue.Int(record, field, is2003) is > 0 and var id) Record(game, table, id, found);
+            else if (field.Kind == FieldKind.Equipment) Numbers(game, DbSections.Items, data, found);
             else if (field.Kind == FieldKind.Records)
                 foreach (var (_, item) in LcfIO.ReadItems(data)) Fields(game, item, LcfSchema.Struct(field.Of), found, newer);
             else if (field.Kind == FieldKind.Struct) Fields(game, LcfIO.ReadStruct(data), LcfSchema.Struct(field.Of), found, newer);
             else if (field.Kind == FieldKind.Commands) Commands(game, EventCommand.ReadList(data), found);
         }
     }
+
+    private static bool IsUsed(ChunkList record, StructDef def, FieldDef field, bool is2003)
+    {
+        int Of(string key) => LcfValue.Int(record, def.Field(key)!, is2003);
+        return (def.Name, field.Of) switch
+        {
+            _ when OnlyForTheEditor(def, field) => false,
+            ("Item", "Skill") when Of("type") <= ActorStats.Slots && Of("use_skill") == 0 => false,
+            ("Item" or "Skill", _) => RecordFields.Used(DbSections.Of(def.Name)!, field.Key, Of("type")),
+            ("EnemyAction", "Skill") => Of("kind") == 1,
+            ("EnemyAction", "Enemy") => Of("kind") == 2,
+            ("BattlerAnimationPose", "Animation") => Of("animation_type") == 1,
+            ("BattlerAnimationItemSkill", "Animation") => Of("type") == 1,
+            ("TroopPageCondition", "Actor") => GameIndex.TroopNeeds(LcfIO.StructBytes(record), is2003).Any(need => need.Kind == NeedKind.Actor && need.Id == Of(field.Key)),
+            _ => true,
+        };
+    }
+
+    private static bool OnlyForTheEditor(StructDef def, FieldDef field) => def.Name is "Item" or "Skill" && field.Of == "Actor";
 
     public static void Newer(SortedSet<string> newer, SortedSet<string> found)
     {
@@ -73,6 +90,22 @@ public static class Lacking
     public static void Record(Game game, DbSection section, int id, SortedSet<string> found)
     {
         if (!DbSections.Grows(section) && !game.Database.Table(section).ContainsKey(id)) found.Add($"{section.Label} {id:0000}");
+    }
+
+    private static void Numbers(Game game, DbSection section, ReadOnlyMemory<byte>? ids, SortedSet<string> found)
+    {
+        foreach (short id in LcfIO.Numbers<short>(ids))
+            if (id > 0) Record(game, section, id, found);
+    }
+
+    private static void Pages(Game game, MapEvent ev, SortedSet<string> found)
+    {
+        foreach (var page in ev.Pages)
+        {
+            foreach (var need in Need.Of(page.Condition, game.Database.Is2003))
+                if (need is { Kind: NeedKind.Item or NeedKind.Actor, Id: > 0 }) Record(game, need.Kind == NeedKind.Item ? DbSections.Items : DbSections.Actors, need.Id, found);
+            References(game, page.Commands, found);
+        }
     }
 
     private static void File(Game game, string folder, string name, SortedSet<string> found)

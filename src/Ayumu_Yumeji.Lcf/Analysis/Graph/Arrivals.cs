@@ -21,9 +21,8 @@ internal sealed class Arrivals
                 _everywhere = (id, found.Flags);
                 break;
             }
-        if (game.Database.Parts.TryGetValue(DbSections.Terrain.Chunk, out var terrains))
-            foreach (var (id, terrain) in LcfIO.ReadArray(terrains))
-                if (terrain.Int(5, 0) != 0 || terrain.Int(6, 0) != 0) _waterways.Add(id);
+        foreach (var (id, terrain) in game.Database.Table(DbSections.Terrain))
+            if (terrain.Int(5, 0) != 0 || terrain.Int(6, 0) != 0) _waterways.Add(id);
     }
 
     internal sealed record Surface(Dictionary<(int X, int Y), int> Tiles, HashSet<(int X, int Y)> Touchable);
@@ -65,11 +64,8 @@ internal sealed class Arrivals
         if ((upper & bit) == 0) return false;
         if ((upper & Pass.Above) == 0) return true;
         int lower = map.LowerAt(x, y), pass = chipset.PassLower[TileId.LowerKind(lower)];
-        if (lower is >= TileId.Terrain and < TileId.Lower && (pass & Pass.Wall) != 0 && OpenWallShape((lower - TileId.Terrain) % 50)) return true;
-        return (pass & bit) != 0;
+        return (pass & bit) != 0 || (pass & Pass.Wall) != 0 && TileId.IsWallTop(lower);
     }
-
-    private static bool OpenWallShape(int shape) => shape is (>= 20 and <= 23) or (>= 33 and <= 37) or 42 or 43 or 45 or 46;
 
     private static int Effect(EventCommand command)
     {

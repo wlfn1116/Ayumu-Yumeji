@@ -56,6 +56,7 @@ internal sealed partial class MainWindow
         if (_keepState) _updater.Start();
         Lcf.Rtp.Override2000 = Lcf.OnDisk.Typed(settings.RtpFolder2000);
         Lcf.Rtp.Override2003 = Lcf.OnDisk.Typed(settings.RtpFolder2003);
+        UseBackupFolder();
         ApplyPerformance();
         UseSoundFont();
         _tabs =
@@ -95,7 +96,7 @@ internal sealed partial class MainWindow
         log.LineLogged += OnLineLogged;
         Lcf.Game.CouldNotRead = (folder, why) => log.LogError($"Could not read the {folder} folder: {why}");
         log.Log(LogColor.Color(AppInfo.NameAndVersion, 0x00C3FF));
-        foreach (string note in ConfigToml.TakeNotes()) _incoming.Enqueue((LogLevel.PrefixWarning, note));
+        foreach (string note in ConfigToml.TakeNotes()) OnLineLogged(LogLevel.PrefixWarning, note);
 
         if (settings.GameFolder.Length > 0 && Lcf.Game.LooksLikeGame(settings.GameFolder))
         {
@@ -174,6 +175,7 @@ internal sealed partial class MainWindow
         {
             _shownGame = _work.Game;
             UI.ForgetRows();
+            _jumpTo.Forget();
             foreach (var tab in _tabs) tab.ForgetGame();
         }
         _updater.Frame();

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -19,6 +20,9 @@ public sealed class TranslationSource
 
     private readonly GameSnapshot _game;
     private readonly List<SourceEntry> _database = [], _common, _battle, _tree;
+    private readonly ConcurrentBag<int> _unread = [];
+
+    public IReadOnlyCollection<int> Unread => _unread;
 
     private TranslationSource(Game game)
     {
@@ -88,7 +92,11 @@ public sealed class TranslationSource
 
     private PoFile? Map(MapReader reader, int id)
     {
-        if (LcfIO.Readable(() => reader.Read(id)) is not { } map) return null;
+        if (LcfIO.Readable(() => reader.Read(id)) is not { } map)
+        {
+            _unread.Add(id);
+            return null;
+        }
         var scan = new EventScan(_game.Encoding);
         foreach (var ev in map.Events.Values)
             foreach (var page in ev.Pages)

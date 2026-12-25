@@ -268,7 +268,7 @@ internal sealed partial class DatabaseTab
         var names = work.Records(classes ? DbSections.Classes : DbSections.Actors);
         var field = item.Def.Field(classes ? "class_set" : "actor_set")!;
         var set = item.Record.Get(field.Id) is { } stored ? stored.Span : default;
-        int count = names.Count, change = -1;
+        int none = field.StartsWithNone ? 1 : 0, count = names.Count + none, change = -1;
         ImGui.BeginChild(classes ? "##class_set" : "##actor_set", new Vector2(0f, Rest(Em(3f))), ImGuiChildFlags.Borders);
         ImGui.BeginDisabled(work.ReadOnly);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, 1f));
@@ -276,7 +276,7 @@ internal sealed partial class DatabaseTab
         {
             bool on = i >= set.Length || set[i] != 0;
             ImGui.PushID(i);
-            if (ImGui.Checkbox(names.Name(i + 1), ref on)) change = i;
+            if (ImGui.Checkbox(i < none ? Words.None : AsLabel(names.Name(i + 1 - none)), ref on)) change = i;
             ImGui.PopID();
         }
         ImGui.PopStyleVar();

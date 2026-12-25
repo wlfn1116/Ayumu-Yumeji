@@ -115,7 +115,8 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
     {
         var shown = new string?[commands.Length];
         if (translation is not { } language) return shown;
-        string? Found(string original) => battle ? language.BattleMessage(original) : language.Message(map, original);
+        string? Found(string original) => In("", original);
+        string? In(string context, string original) => battle ? language.BattleMessage(original, context) : language.Message(map, original, context);
         for (int i = 0; i < commands.Length; i++)
         {
             var c = commands[i];
@@ -127,9 +128,12 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
                 case Cmd.ShowChoice:
                     Choices(commands, i, shown, Found);
                     break;
-                case Cmd.HeroName or Cmd.HeroTitle:
+                case Cmd.HeroName:
                 case Cmd.Branch when c.Arg(0) == 5 && c.Arg(2) == 1:
-                    shown[i] = Found(c.Text(encoding));
+                    shown[i] = In("actors.name", c.Text(encoding));
+                    break;
+                case Cmd.HeroTitle:
+                    shown[i] = In("actors.title", c.Text(encoding));
                     break;
             }
         }

@@ -12,7 +12,7 @@ public sealed class Database : DatabaseLists
     private readonly Dictionary<int, (DbSection Section, ReadOnlyMemory<byte>? Bytes)> _before = [];
     private bool _recording;
     private bool _dirty;
-    private int _dirtyAt;
+    private int _dirtyAt, _saves;
     private readonly Dictionary<int, (int Version, int Count)> _counts = [];
 
     private Database() { }
@@ -54,12 +54,27 @@ public sealed class Database : DatabaseLists
     {
         byte[] data = ProjectFiles.Read(path, LcfPart.Database, encoding, false, out var stamp);
         var db = new Database { File = new StoredFile(path, null, stamp), _encoding = encoding, _lcf = LcfFile.Read(data, "LcfDataBase", Path.GetFileName(path)) };
+        foreach (var section in NeededToOpen)
+        {
+            try { LcfValue.Checked(section.Struct, db.Raw.Get(section.Chunk), section.IsTable); }
+            catch (Exception ex) when (LcfIO.Failed(ex)) { throw db.DamagedData(section); }
+        }
         db.ReadAll();
+        db._lcf.RequireUpTo(db.LastPart.Chunk, path);
         return db;
     }
 
+    private static readonly byte[] NoRecords = [0];
+    private static readonly DbSection[] NeededToOpen =
+        [DbSections.Switches, DbSections.Variables, DbSections.Items, DbSections.Actors, DbSections.Skills, DbSections.CommonEvents, DbSections.Tilesets, DbSections.System, DbSections.Battle];
+
+    private DbSection LastPart => Is2003 ? DbSections.BattlerAnimations : DbSections.CommonEvents;
+
+    private InvalidDataException DamagedData(DbSection section) => new($"The {section.Label} data in {Path.GetFileName(File.Path)} is damaged.");
+
     internal void Reencode(Encoding to, ICollection<string> lost)
     {
+        RequireWhole();
         Transcode.Database(Raw, _encoding, to, lost);
         _encoding = to;
         lock (Tables) Tables.Clear();
@@ -153,8 +168,8 @@ public sealed class Database : DatabaseLists
 
     private static string[] Names(ReadOnlyMemory<byte>? data, Encoding enc)
     {
-        var items = LcfIO.ReadArray(data);
-        var names = new string[FileLimits.Highest(items.Keys, FileLimits.Names) + 1];
+        var items = LcfIO.ReadItems(data);
+        var names = new string[FileLimits.Highest(items.Select(item => item.Key), FileLimits.Names) + 1];
         Array.Fill(names, "");
         foreach (var (id, c) in items)
             if (id >= 0 && id < names.Length) names[id] = c.Str(1, enc);
@@ -226,7 +241,7 @@ public sealed class Database : DatabaseLists
 
     internal void RequireWhole(DbSection section)
     {
-        if (Damaged(section)) throw new InvalidDataException($"The {section.Label} data in {Path.GetFileName(File.Path)} is damaged.");
+        if (Damaged(section)) throw DamagedData(section);
     }
 
     public void Touch(DbSection section)
@@ -248,7 +263,7 @@ public sealed class Database : DatabaseLists
     public int Count(DbSection section)
     {
         if (_counts.TryGetValue(section.Chunk, out var kept) && kept.Version == Version) return kept.Count;
-        int count = FileLimits.Highest(Table(section).Keys, Math.Max(FileLimits.Names, FileLimits.DefaultNames));
+        int count = FileLimits.Highest(Table(section).Keys, FileLimits.MostNames);
         _counts[section.Chunk] = (Version, count);
         return count;
     }
@@ -403,9 +418,33 @@ public sealed class Database : DatabaseLists
     {
         if (ReadOnly) throw new ReadOnlyGameException();
         Refresh();
-        string? backup = File.Write(ProjectFiles.ForFile(File.Path, ToBytes(), LcfPart.Database, _encoding, Is2003), keep, force);
+        int saves = Dirty ? _saves + 1 : _saves;
+        byte[] bytes = Whole(saves == 0 ? _lcf : Counted(_lcf, Single(DbSections.System).Int(RecordFields.SaveCount) + saves)).ToBytes();
+        string? backup = File.Write(ProjectFiles.ForFile(File.Path, bytes, LcfPart.Database, _encoding, Is2003), keep, force, BackAs);
+        _saves = saves;
         _fromFile.Clear();
         (_dirtyAt, _dirty) = (Version, false);
         return backup;
     }
+
+    private LcfFile Whole(LcfFile file)
+    {
+        if (!Is2003 || file.Reaches(LastPart.Chunk)) return file;
+        var whole = file.Copy();
+        foreach (var section in DbSections.All.Where(section => section.Only2003 && !file.Top.Has(section.Chunk))) whole.Top.Set(section.Chunk, NoRecords);
+        return whole;
+    }
+
+    private static LcfFile Counted(LcfFile file, int saves)
+    {
+        var counted = file.Copy();
+        var system = LcfIO.ReadStruct(file.Top.Get(DbSections.System.Chunk));
+        system.SetInt(RecordFields.SaveCount, saves);
+        counted.Top.Set(DbSections.System.Chunk, LcfIO.StructBytes(system));
+        return counted;
+    }
+
+    private bool BackAs(string under) =>
+        LcfIO.Readable(() => LcfFile.Read(ProjectFiles.Read(under, LcfPart.Database, _encoding, Is2003), "LcfDataBase", Path.GetFileName(under))) is { } below &&
+        Counted(below, 0).Top.Same(Counted(_lcf, 0).Top);
 }

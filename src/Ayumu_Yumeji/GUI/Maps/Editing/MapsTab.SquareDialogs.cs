@@ -33,7 +33,8 @@ internal sealed partial class MapsTab
         float label = LabelWidth("Copies", "Max distance in squares");
         FormLabel("Copies", label);
         ImGui.SetNextItemWidth(NumberWidth);
-        if (ImGui.InputInt("##scatter_copies", ref _scatterCopies, 0, 0)) _scatterCopies = Math.Clamp(_scatterCopies, 1, map.Width * map.Height);
+        int most = Math.Clamp(MapEvent.MostId - map.Events.Count, 1, map.Width * map.Height);
+        if (ImGui.InputInt("##scatter_copies", ref _scatterCopies, 0, 0) || _scatterCopies > most) _scatterCopies = Math.Clamp(_scatterCopies, 1, most);
         FormLabel("Max distance in squares", label);
         ImGui.SetNextItemWidth(NumberWidth);
         if (ImGui.InputInt("##scatter_within", ref _scatterWithin, 0, 0)) _scatterWithin = Math.Clamp(_scatterWithin, 1, Math.Max(map.Width, map.Height));
@@ -58,7 +59,9 @@ internal sealed partial class MapsTab
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
         InputHint("##template_name", "", ref _templateName);
         string name = string.Concat(_templateName.Trim().Split(Path.GetInvalidFileNameChars()));
-        if (DialogButtons(ready: name.Length > 0) && map.Events.TryGetValue(_templateOf, out var source)) SaveTemplate(map, source, name);
+        bool taken = _templates.Contains(Path.Combine(work.Data.Templates, name + ".event"), StringComparer.OrdinalIgnoreCase);
+        if (taken) ColoredText(Yellow, "A template with this name already exists.");
+        if ((taken ? DangerButtons("Replace") : DialogButtons(ready: name.Length > 0)) && map.Events.TryGetValue(_templateOf, out var source)) SaveTemplate(map, source, name);
         ImGui.EndPopup();
     }
 

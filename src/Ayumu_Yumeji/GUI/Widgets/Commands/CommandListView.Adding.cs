@@ -46,7 +46,7 @@ internal sealed partial class CommandListView
         for (int row = 0; row < rows.Count; row++)
         {
             int i = rows[row];
-            if (all[i].Group != group && (group = all[i].Group).Length > 0) ImGui.SeparatorText(group);
+            if (all[i].Group != group && (group = all[i].Group).Length > 0) GroupTitle(group);
             ImGui.PushStyleColor(ImGuiCol.Text, Color(CommandText.Kind(all[i].Code)));
             if (ImGui.Selectable(Id(all[i].Name, "##add", all[i].Code.ToString())) || EnterOnItem()) picked = i;
             ImGui.PopStyleColor();

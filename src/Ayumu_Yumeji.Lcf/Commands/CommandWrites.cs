@@ -40,7 +40,7 @@ internal sealed class CommandWrites
         if (c.Arg(3) == 1) return;
         if (c.Arg(0) == 0) into.Add(c.Arg(1));
         else if (c.Arg(0) == 1 && Math.Abs((long)c.Arg(2) - c.Arg(1)) < 64)
-            for (int sw = Math.Min(c.Arg(1), c.Arg(2)); sw <= Math.Max(c.Arg(1), c.Arg(2)); sw++) into.Add(sw);
+            for (long sw = Math.Min(c.Arg(1), c.Arg(2)); sw <= Math.Max(c.Arg(1), c.Arg(2)); sw++) into.Add((int)sw);
         else any = true;
     }
 

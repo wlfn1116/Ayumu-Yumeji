@@ -55,7 +55,7 @@ internal sealed partial class MapsTab
         DrawNewArea(game, OpenAsked("New area", ref _openNewArea));
         DrawRename(game, OpenAsked("###rename_node", ref _openRename));
         DrawDelete(game, OpenAsked("###delete_node", ref _openDelete));
-        DrawShift(game, OpenAsked("Shift map", ref _openShift));
+        DrawShift(OpenAsked("Shift map", ref _openShift));
     }
 
     private void DescribeDelete(Game game)
@@ -125,7 +125,7 @@ internal sealed partial class MapsTab
         Input("##rename", ref _renameText);
         if (DialogButtons("Rename"))
         {
-            game.Tree.Rename(_renameNode, _renameText);
+            game.Tree.Rename(_renameNode, Stored(_renameText));
             TreeChanged();
         }
         ImGui.EndPopup();
@@ -143,7 +143,7 @@ internal sealed partial class MapsTab
         ImGui.EndPopup();
     }
 
-    private void DrawShift(Game game, bool appearing)
+    private void DrawShift(bool appearing)
     {
         if (!BeginDialog("Shift map")) return;
         float label = LabelWidth("Shift direction", "Tile count");
@@ -170,7 +170,7 @@ internal sealed partial class MapsTab
         if (DialogButtons() && Map is { } map)
         {
             int by = _shiftDirection is 0 or 1 ? -_shiftCount : _shiftCount;
-            ShiftMap(game, map, sideways ? by : 0, sideways ? 0 : by);
+            ShiftMap(map, sideways ? by : 0, sideways ? 0 : by);
         }
         ImGui.EndPopup();
     }
@@ -184,6 +184,7 @@ internal sealed partial class MapsTab
             work.Log.Log($"Made map {info.Id:0000} {info.Name}, {_newWidth} x {_newHeight}.");
             TreeChanged();
             work.GameChanged();
+            work.Reindex([info.Id]);
             OpenTab(game, info.Id);
         }, () =>
         {

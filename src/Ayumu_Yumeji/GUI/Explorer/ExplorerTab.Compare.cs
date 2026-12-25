@@ -148,7 +148,7 @@ internal sealed partial class ExplorerTab
     {
         if (_compared is not { } compared) return;
         MakeCompareLines(graph);
-        ImGui.SeparatorText("Compared with another version");
+        GroupTitle("Compared with another version");
         WrappedText(compared.Folder);
         if (compared.GameVersion != work.GameVersion) WrappedText(Gray, "This version has changed since. Compare again to bring the lists up to date.");
         if (ImGui.Button("Stop comparing")) (_compared, _comparingFolder) = (null, "");

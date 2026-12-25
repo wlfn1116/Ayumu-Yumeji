@@ -41,5 +41,11 @@ public sealed record Clip(string Kind, IReadOnlyList<string> Fields, int CodePag
 
     public int Number(string key) => int.TryParse(Field(key), NumberStyles.None, CultureInfo.InvariantCulture, out int value) ? value : 0;
 
+    internal static ChunkList Whole(ReadOnlyMemory<byte>? item, int from = 0)
+    {
+        var fields = LcfIO.ReadStruct(item ?? default, ref from, out bool ended);
+        return ended && from == item?.Length ? fields : throw new InvalidDataException();
+    }
+
     public static bool Unreadable(Exception ex) => ex is FormatException or InvalidDataException or IndexOutOfRangeException or ArgumentException or NotSupportedException;
 }

@@ -19,6 +19,8 @@ internal sealed partial class MapsTab
     private (MapEvent Event, EventPage? Page)[] _shown = [];
     private (PageOverlay? Pages, bool Editor) _shownFor;
     private readonly List<MapLink> _links = [];
+    private readonly Dictionary<int, Destination[]> _ways = [];
+    private readonly Dictionary<(int X, int Y), Lead[]> _arrivals = [];
     private MapLeads _leads = MapLeads.None;
     private Guard[] _guards = [Guard.None];
     private readonly List<(int X, int Y)> _marks = [];
@@ -43,21 +45,45 @@ internal sealed partial class MapsTab
         (_linksVersion, _linksMap, _linksGraph) = (work.GameVersion, map.Id, graph);
         _linksStamp++;
         _links.Clear();
+        _ways.Clear();
+        _arrivals.Clear();
         _marks.Clear();
         _marked.Clear();
         _waits.Clear();
         (_leads, _guards) = (MapLeads.None, [Guard.None]);
         if (work.Index is not { } index) return;
         foreach (var link in index.Links)
-            if (link.At.Map == map.Id)
+            if (link.At.Map == map.Id && Source(map, new Lead(link.At, link.ToMap, link.ToX, link.ToY, link.Guard, false, link.X, link.Y)) is { } from &&
+                map.Holds(from.X, from.Y))
             {
-                _links.Add(link);
-                if (_marked.Add((link.X, link.Y))) _marks.Add((link.X, link.Y));
+                _links.Add(link with { X = from.X, Y = from.Y });
+                if (_marked.Add((from.X, from.Y))) _marks.Add((from.X, from.Y));
             }
         (_leads, _guards) = graph != null ? (graph.LeadsOf(map.Id), graph.Guards) : (MapLeads.FromIndex(index, map.Id), index.Guards);
-        foreach (int id in _leads.Events.Keys)
-            if (map.Events.TryGetValue(id, out var ev) && _marked.Add((ev.X, ev.Y))) _marks.Add((ev.X, ev.Y));
+        foreach (var ev in map.Events.Values)
+        {
+            if (_leads.Of(ev.Id) is not { Length: > 0 } known) continue;
+            _ways[ev.Id] = Array.FindAll(known, to => Has(ev, to.Lead));
+            if ((_ways[ev.Id].Length > 0 || Has(ev, c => c.PartyTarget != null || c.PartyMapVariable > 0)) && map.Holds(ev.X, ev.Y) && _marked.Add((ev.X, ev.Y)))
+                _marks.Add((ev.X, ev.Y));
+        }
+        foreach (var (square, leads) in _leads.Arrivals)
+            if (leads.Select(lead => Present(map, lead)).OfType<Lead>().ToArray() is { Length: > 0 } arriving) _arrivals[square] = arriving;
     }
+
+    private static bool Has(MapEvent ev, Predicate<EventCommand> command) => ev.Pages.Exists(page => Array.Exists(page.Commands, command));
+
+    private static bool Has(MapEvent ev, Lead lead) =>
+        lead.FromX >= 0 ? Has(ev, c => c.PartyTarget == (lead.ToMap, lead.ToX, lead.ToY)) : Has(ev, c => c.PartyMapVariable > 0 || c.Code == Cmd.CallEvent);
+
+    private MapEvent? Source(Map map, Lead lead) =>
+        map.Events.TryGetValue(lead.At.Event, out var ev) && Has(ev, lead) ? ev
+        : lead.FromX < 0 ? null : EventsAt(map, (lead.FromX, lead.FromY)).FirstOrDefault(other => Has(other, lead));
+
+    private Lead? Present(Map map, Lead lead) =>
+        lead.At.Map != map.Id ? lead
+        : Source(map, lead) is not { } ev ? null
+        : lead.FromX < 0 ? lead : lead with { At = lead.At with { Event = ev.Id }, FromX = ev.X, FromY = ev.Y };
 
     private string Waits(Lead lead)
     {

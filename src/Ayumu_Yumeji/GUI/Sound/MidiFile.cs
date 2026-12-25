@@ -4,6 +4,9 @@ internal readonly record struct MidiMessage(long Micros, uint Short, byte[]? Lon
 
 internal static class MidiFile
 {
+    private const int LoopPoint = 111;
+    private const long Longest = 1L << 50;
+
     public static bool Resets(byte[] bytes) =>
         bytes is [0xF0, 0x7E, _, 0x09, 0x01 or 0x03, 0xF7] or [0xF0, 0x41, _, 0x42, 0x12, 0x40, 0x00, 0x7F, 0x00, _, 0xF7] or
                  [0xF0, 0x43, _, 0x4C, 0x00, 0x00, 0x7E, 0x00, 0xF7];
@@ -25,7 +28,7 @@ internal static class MidiFile
         return value;
     }
 
-    public static (MidiMessage[] Messages, long Length)? Read(byte[] file)
+    public static (MidiMessage[] Messages, long Length, long LoopFrom)? Read(byte[] file)
     {
         if (file.Length < 14 || !file.AsSpan(0, 4).SequenceEqual("MThd"u8) || Big32(file, 4) < 6) return null;
         int division = file[12] << 8 | file[13];
@@ -35,11 +38,11 @@ internal static class MidiFile
 
         var events = new List<(long Tick, int Order, uint Short, byte[]? Long, int Tempo)>();
         long last = 0;
-        int at = 8 + (int)Math.Min(Big32(file, 4), int.MaxValue - 8);
-        while (at > 0 && at + 8 <= file.Length)
+        long at = 8 + Big32(file, 4);
+        while (at + 8 <= file.Length)
         {
-            bool track = file.AsSpan(at, 4).SequenceEqual("MTrk"u8);
-            int start = at + 8, end = (int)Math.Min(start + Big32(file, at + 4), file.Length);
+            int start = (int)at + 8, end = (int)Math.Min(start + Big32(file, start - 4), file.Length);
+            bool track = file.AsSpan(start - 8, 4).SequenceEqual("MTrk"u8);
             at = end;
             if (!track) continue;
             long tick = 0;
@@ -58,7 +61,6 @@ internal static class MidiFile
                     if (p + length > end) break;
                     if (type == 0x51 && length >= 3) events.Add((tick, events.Count, 0, null, file[p] << 16 | file[p + 1] << 8 | file[p + 2]));
                     p += length;
-                    status = 0;
                 }
                 else if (lead is 0xF0 or 0xF7)
                 {
@@ -68,7 +70,6 @@ internal static class MidiFile
                     byte[] bytes = lead == 0xF0 ? [0xF0, .. file.AsSpan(p, length)] : file.AsSpan(p, length).ToArray();
                     if (bytes.Length > 0) events.Add((tick, events.Count, 0, bytes, 0));
                     p += length;
-                    status = 0;
                 }
                 else
                 {
@@ -91,7 +92,7 @@ internal static class MidiFile
 
         events.Sort(static (a, b) => a.Tick != b.Tick ? a.Tick.CompareTo(b.Tick) : a.Order.CompareTo(b.Order));
         var messages = new List<MidiMessage>(events.Count);
-        long micros = 0, from = 0;
+        long micros = 0, from = 0, loopFrom = 0;
         int tempo = 500000;
         long Span(long ticks) => film ? (long)(ticks * perTick) : ticks * tempo / division;
         foreach (var e in events)
@@ -100,7 +101,8 @@ internal static class MidiFile
             from = e.Tick;
             if (e.Tempo > 0) tempo = e.Tempo;
             else messages.Add(new MidiMessage(micros, e.Short, e.Long));
+            if ((e.Short & 0x7FF0) == (0xB0 | LoopPoint << 8)) loopFrom = micros;
         }
-        return ([.. messages], micros + Span(last - from));
+        return ([.. messages], Math.Clamp(micros + Span(last - from), 0, Longest), loopFrom);
     }
 }

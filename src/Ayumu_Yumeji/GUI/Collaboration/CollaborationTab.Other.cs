@@ -119,7 +119,7 @@ internal sealed partial class CollaborationTab
         if (FittedCombo("##import", picked))
         {
             foreach (int id in other.Tree.Order)
-                if (other.Tree.Maps.TryGetValue(id, out var info) && info.IsMap && ComboRow(MapsTab.NodeLabel(work, info) + "##" + id, id == _import)) _import = id;
+                if (other.Tree.Maps.TryGetValue(id, out var info) && info.IsMap && ComboRow(MapsTab.NodeLabel(work, info), id == _import, id)) _import = id;
             ImGui.EndCombo();
         }
         ImGui.SameLine();

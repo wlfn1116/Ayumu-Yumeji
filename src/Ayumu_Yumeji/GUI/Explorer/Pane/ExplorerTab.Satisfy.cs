@@ -123,10 +123,10 @@ internal sealed partial class ExplorerTab
 
     private static bool Entry(Pick pick, bool enabled)
     {
-        if (!pick.Padded) return ImGui.MenuItem(pick.Label, "", false, enabled);
+        if (!pick.Padded) return ImGui.MenuItem(AsLabel(pick.Label), "", false, enabled);
         float side = ImGui.GetTextLineHeight();
         int pad = (int)MathF.Ceiling((side + InnerGap) / TextWidth(" "));
-        bool chosen = ImGui.MenuItem(new string(' ', pad) + pick.Label, "", false, enabled);
+        bool chosen = ImGui.MenuItem(new string(' ', pad) + AsLabel(pick.Label), "", false, enabled);
         if (pick.Colour == 0) return chosen;
         Vector2 min = ImGui.GetItemRectMin();
         float top = MathF.Round(min.Y + (ImGui.GetItemRectMax().Y - min.Y - side) * 0.5f);

@@ -107,14 +107,14 @@ internal sealed partial class DatabaseTab
         if (save != null) ControlColumn("In save", SaveWidth);
         if (kind != null) ControlColumn("Conditions", ConditionWidth(kind.Value));
         HeadersRow("database", _rows, fresh, column => RecordOrder(column, names, save, kind, work.Pages));
+        float row = framed ? GridRow : GridTextRow;
         if (_scrollToPicked)
         {
             int at = _rows.IndexOf(picked);
-            float row = (framed ? ImGui.GetFrameHeight() : ImGui.GetTextLineHeight()) + ImGui.GetStyle().CellPadding.Y * 2f;
             if (at >= 0) ImGui.SetScrollY(MathF.Max(0f, at * row - ImGui.GetWindowHeight() * 0.3f));
             _scrollToPicked = false;
         }
-        foreach (int i in VisibleRows(_rows.Count, _focusPicked ? _rows.IndexOf(picked) : -1))
+        foreach (int i in VisibleRows(_rows.Count, row, _focusPicked ? _rows.IndexOf(picked) : -1))
         {
             int id = _rows[i];
             ImGui.PushID(id);
@@ -143,7 +143,8 @@ internal sealed partial class DatabaseTab
 
     private void DrawRecordNumber(int id, bool framed, ref int picked)
     {
-        if (RowSelectable(id.ToString("0000"), _chosen.Count > 0 ? _chosen.Contains(id) : id == picked, framed: framed, overlap: true)) picked = ClickRecord(id);
+        bool clicked = RowSelectable(id.ToString("0000"), _chosen.Count > 0 ? _chosen.Contains(id) : id == picked, framed: framed, overlap: true), onto = ShiftedOnto();
+        if (clicked || onto) picked = ClickRecord(id, onto);
         if (_focusPicked && id == picked)
         {
             _focusPicked = false;
@@ -185,11 +186,11 @@ internal sealed partial class DatabaseTab
 
     private enum RecordTool { None, Copy, Paste, Clear }
 
-    private int ClickRecord(int id)
+    private int ClickRecord(int id, bool extend)
     {
         var io = ImGui.GetIO();
         int was = _picked.GetValueOrDefault(_section.Key);
-        if (io.KeyShift && _rows.IndexOf(_anchor) is >= 0 and var from && _rows.IndexOf(id) is >= 0 and var to)
+        if ((extend || io.KeyShift) && _rows.IndexOf(_anchor) is >= 0 and var from && _rows.IndexOf(id) is >= 0 and var to)
         {
             _chosen.Clear();
             for (int row = Math.Min(from, to); row <= Math.Max(from, to); row++) _chosen.Add(_rows[row]);
@@ -289,7 +290,7 @@ internal sealed partial class DatabaseTab
     {
         if (work.Unpacked(game, "records", clip.For, out var lost, out var lacks) is not { } records) return;
         var table = db.Table(_section);
-        int last = Math.Min(first + records.Count, DbSections.Most(_section) + 1);
+        int last = Math.Min(first + records.Count, Math.Max(db.Count(_section), DbSections.Most(_section)) + 1);
         for (int id = first; id < last; id++) table[id] = records[id - first];
         db.Touch(_section);
         _chosen.Clear();

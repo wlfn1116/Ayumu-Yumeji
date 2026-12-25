@@ -171,7 +171,7 @@ internal sealed partial class MapsTab
     private void ReopenTab(Game game)
     {
         _reopenTab = false;
-        if (_tabs.ToReopen(game.HasMap) is > 0 and int id) Go(game, id, _tabs.Reopen);
+        while (_tabs.ToReopen(game.HasMap) is > 0 and int id && !Go(game, id, _tabs.Reopen)) _tabs.ForgetClosed();
     }
 
     private void ActivateTab(Game game, int index)
@@ -267,7 +267,13 @@ internal sealed partial class MapsTab
         if (!work.ReadOnly) ImGui.SameLine();
         if (ImGui.Button("Discard changes"))
         {
-            foreach (var map in _promptMaps) DiscardMap(game, map.Id);
+            foreach (var map in _promptMaps)
+            {
+                DiscardMap(game, map.Id);
+                if (_doc is not { } unread || !ReferenceEquals(unread.Map, map)) continue;
+                GiveUp(game, unread);
+                _doc = null;
+            }
             close = true;
         }
         ImGui.SameLine();
@@ -292,8 +298,8 @@ internal sealed partial class MapsTab
         var style = ImGui.GetStyle();
         float around = style.FramePadding.X * 2f + style.ItemInnerSpacing.X + MathF.Round(font);
         string full = Starred(TreeLabel(game, tab.Map), changed), shown = Fit(full, most - around);
-        _tabNames[tab.Key] = name = new TabName(tab.Map, changed, font, most, $"{shown}###map_tab{tab.Key}", $"###map_tab{tab.Key}", !ReferenceEquals(shown, full),
-                                                MathF.Ceiling(TextWidth(shown) + around));
+        _tabNames[tab.Key] = name = new TabName(tab.Map, changed, font, most, $"{AsLabel(shown)}###map_tab{tab.Key}", $"###map_tab{tab.Key}", !ReferenceEquals(shown, full),
+                                                MathF.Ceiling(ImGui.CalcTextSize(shown).X + around));
         return name;
     }
 

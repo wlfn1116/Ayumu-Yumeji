@@ -7,7 +7,7 @@ public sealed class MapInfo : ITreeEntry
     public int Id { get; init; }
     public string Name { get; internal set; } = "";
     public int Parent { get; internal set; }
-    public int Type { get; init; }
+    public int Type { get; internal set; }
     public int MusicType { get; internal set; }
     public string Music { get; internal set; } = "";
     public ChunkList MusicSound { get; internal set; } = [];

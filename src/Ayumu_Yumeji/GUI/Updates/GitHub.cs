@@ -27,12 +27,17 @@ internal static class GitHub
         own == other ? (0, 0) :
         Ask($"compare/{own}...{other}?per_page=1&page=2", cancel) is { } compared ? (compared.GetProperty("ahead_by").GetInt32(), compared.GetProperty("behind_by").GetInt32()) : null;
 
-    public static string Changes(string commit, int count, CancellationToken cancel)
+    public static string Changes(string own, string other, CancellationToken cancel)
     {
-        if (Ask($"commits?sha={commit}&per_page={Math.Min(count, MostCommits)}", cancel) is not { } commits) return "";
-        return string.Join('\n', commits.EnumerateArray().Where(change => change.GetProperty("parents").GetArrayLength() < 2)
+        var known = Commits(own, cancel).Select(Hash).ToHashSet();
+        return string.Join('\n', Commits(other, cancel).Where(change => !known.Contains(Hash(change)) && change.GetProperty("parents").GetArrayLength() < 2)
             .Select(change => "-" + change.GetProperty("commit").GetProperty("message").GetString()!.Split('\n')[0].Trim()));
+
+        static string Hash(JsonElement change) => change.GetProperty("sha").GetString()!;
     }
+
+    private static IEnumerable<JsonElement> Commits(string from, CancellationToken cancel) =>
+        Ask($"commits?sha={from}&per_page={MostCommits}", cancel) is { } commits ? commits.EnumerateArray() : [];
 
     public static byte[] Download(ReleaseFile file, CancellationToken cancel, Action<int, int> progress)
     {

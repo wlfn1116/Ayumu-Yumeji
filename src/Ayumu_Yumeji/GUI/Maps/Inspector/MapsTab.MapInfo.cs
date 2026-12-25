@@ -76,7 +76,7 @@ internal sealed partial class MapsTab
         FactName("Parallax background", framed: true);
         string picture = settings.HasParallax ? settings.ParallaxName : "";
         ImGui.SetNextItemWidth(Fill);
-        if (NamePicker.File("##parallax", ref picture, work, "Panorama", Words.None)) to = to with { HasParallax = picture.Length > 0, ParallaxName = picture };
+        if (NamePicker.File("##parallax", ref picture, work, "Panorama", Words.None)) to = to with { HasParallax = picture.Length > 0, ParallaxName = Stored(picture) };
         if (settings.HasParallax) to = DrawParallaxRows(settings, to);
         if (info != null)
         {
@@ -93,9 +93,12 @@ internal sealed partial class MapsTab
     {
         FactName("Name", framed: true);
         ImGui.SetNextItemWidth(Fill);
-        if (!Input("##map_name", ref _mapName) || _mapName == info.Name) return;
-        tree.Rename(info.Id, _mapName);
-        TreeChanged();
+        if (Input("##map_name", ref _mapName) && Stored(_mapName) is var name && name != info.Name)
+        {
+            tree.Rename(info.Id, name);
+            TreeChanged();
+        }
+        if (!ImGui.IsItemActive()) _mapName = info.Name;
     }
 
     private void DrawSizeRow(Map map)
@@ -208,7 +211,7 @@ internal sealed partial class MapsTab
             _reachedFrom = $"Reached from ({Words.Counted(_leads.Sources.Length, "map")})";
         }
 
-        ImGui.SeparatorText(_leadsTo);
+        GroupTitle(_leadsTo);
         for (int i = 0; i < _leads.Maps.Length; i++)
         {
             var way = _leads.Maps[i];
@@ -223,8 +226,8 @@ internal sealed partial class MapsTab
     private void TeleportsTip(int map)
     {
         var events = _scene!.Map.Events;
-        var ways = _leads.Events.Where(leads => events.ContainsKey(leads.Key) && Array.Exists(leads.Value, to => to.Map == map))
-                                .SelectMany(leads => Judged(events[leads.Key], map), (leads, way) => (leads.Key, way.To, way.Way)).OrderBy(way => MapLeads.Rank(way.Way.Open)).ToList();
+        var ways = _ways.Where(leads => events.ContainsKey(leads.Key) && Array.Exists(leads.Value, to => to.Map == map))
+                        .SelectMany(leads => Judged(events[leads.Key], map), (leads, way) => (leads.Key, way.To, way.Way)).OrderBy(way => MapLeads.Rank(way.Way.Open)).ToList();
         if (ways.Count == 0) return;
         _tip.Clear();
         foreach (var (ev, to, way) in ways.Take(MostTeleports))
@@ -235,7 +238,7 @@ internal sealed partial class MapsTab
 
     private void DrawReachedFrom(Game game)
     {
-        ImGui.SeparatorText(_reachedFrom);
+        GroupTitle(_reachedFrom);
         for (int i = 0; i < _leads.Sources.Length; i++)
         {
             var way = _leads.Sources[i];
@@ -294,8 +297,7 @@ internal sealed partial class MapsTab
         ImGui.BeginDisabled(!loops || !scrolls);
         InlineLabel("Speed", inner);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        ImGui.InputInt("##speed", ref speed, 0, 0);
-        speed = Math.Clamp(speed, -PlayerLimits.ParallaxSpeed, PlayerLimits.ParallaxSpeed);
+        if (ImGui.InputInt("##speed", ref speed, 0, 0)) speed = Math.Clamp(speed, -PlayerLimits.ParallaxSpeed, PlayerLimits.ParallaxSpeed);
         ImGui.EndDisabled();
         ImGui.PopID();
     }

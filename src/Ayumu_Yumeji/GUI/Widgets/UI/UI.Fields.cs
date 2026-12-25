@@ -112,17 +112,19 @@ internal static partial class UI
     {
         float padding = ImGui.GetStyle().FramePadding.X, room = ImGui.CalcItemWidth() - ImGui.GetFrameHeight() - padding;
         string shown = ImGui.CalcTextSize(preview).X <= room ? preview : Fit(preview, room - padding);
-        if (ImGui.BeginCombo(id, shown, flags)) return true;
+        if (ImGui.BeginCombo(id, AsLabel(shown), flags)) return true;
         if (!ReferenceEquals(shown, preview) && ImGui.IsItemHovered()) WrappedTooltip(preview);
         return false;
     }
 
     private const int RowsAboveCurrent = 4;
 
-    public static bool ComboRow(string label, bool current)
+    public static bool ComboRow(string text, bool current, int id = 0)
     {
         float top = ImGui.GetCursorPosY();
-        bool picked = ImGui.Selectable(label, current);
+        ImGui.PushID(id);
+        bool picked = ImGui.Selectable(AsLabel(text), current);
+        ImGui.PopID();
         if (!current || !ImGui.IsWindowAppearing()) return picked;
         ImGui.SetItemDefaultFocus();
         ImGui.SetScrollY(MathF.Max(0f, top - ImGuiP.GetCurrentWindow().WindowPadding.Y - RowsAboveCurrent * ImGui.GetTextLineHeightWithSpacing()));
@@ -134,7 +136,7 @@ internal static partial class UI
         int before = value, at = value - first;
         if (!FittedCombo(id, at >= 0 && at < names.Length ? names[at] : value.ToString(), ImGuiComboFlags.HeightLarge)) return false;
         for (int i = 0; i < names.Length; i++)
-            if (ComboRow(names[i], i == at)) value = i + first;
+            if (ComboRow(names[i], i == at, i)) value = i + first;
         ImGui.EndCombo();
         return value != before;
     }
@@ -144,7 +146,7 @@ internal static partial class UI
         int before = value;
         if (!FittedCombo(id, name(value), ImGuiComboFlags.HeightLarge)) return false;
         foreach (int other in values)
-            if (ComboRow(name(other), other == before)) value = other;
+            if (ComboRow(name(other), other == before, other)) value = other;
         ImGui.EndCombo();
         return value != before;
     }

@@ -71,14 +71,15 @@ internal sealed class PlayerSettings
 
     private static readonly (string Value, string Name)[] Engines = [("", "Automatic"), .. RuntimeLimits.Engines];
 
-    public void Ask() => _open = true;
+    public void Ask(Game game, Workspace work) => _open = Load(game, work);
 
     private static int Parse(string? text) =>
         text == null ? 0 : int.TryParse(text, out int number) ? number : text.ToLowerInvariant() is "true" or "yes" or "on" ? 1 : 0;
 
-    private void Load(Game game)
+    private bool Load(Game game, Workspace work)
     {
-        var (runtime, player, encoding) = (game.Ini(RuntimeFile), game.Ini(PlayerFile), game.IniEncoding);
+        if (work.TryRead("the player settings", () => (IniText[])[game.Ini(RuntimeFile), game.Ini(PlayerFile)]) is not [var runtime, var player]) return false;
+        var encoding = game.IniEncoding;
         string? Read(Entry entry) => (entry.File == RuntimeFile ? runtime : player).Get(entry.Section, entry.Key, encoding);
         _values.Clear();
         _was.Clear();
@@ -94,6 +95,7 @@ internal sealed class PlayerSettings
                 if (Array.Find(Ticks, entry => entry.Key == key) is { } found) _was[found.Id] = _values[found.Id] = 1;
         _players = _wasPlayers = game.Runtime.Targets;
         _failed = "";
+        return true;
     }
 
     private bool Changed(Entry entry) => _values[entry.Id] != _was[entry.Id];
@@ -155,7 +157,6 @@ internal sealed class PlayerSettings
     public void Draw(Game game, Workspace work)
     {
         bool appearing = OpenAsked(Title, ref _open);
-        if (appearing) Load(game);
         if (!BeginDialog(Title)) return;
         bool destiny = game.FileOf(DestinyFile) != null;
 
@@ -163,16 +164,16 @@ internal sealed class PlayerSettings
         ImGui.BeginDisabled(work.ReadOnly);
         DrawScreen(appearing);
         ImGui.Spacing();
-        ImGui.SeparatorText("Patches");
+        GroupTitle("Patches");
         DrawPatches(game, destiny);
-        ImGui.SeparatorText("Switches and variables");
+        GroupTitle("Switches and variables");
         DrawPickers(work);
         ImGui.EndDisabled();
 
         if (destiny && !_overridden && !DestinyKept(game)) ColoredText(Yellow, "EasyRPG Player stops using Destiny.dll once EasyRPG.ini sets a patch.");
         if (_failed.Length > 0) ColoredText(Red, _failed);
         ImGui.Spacing();
-        if (Theme.PrimaryButton("OK", DialogButton))
+        if (Theme.PrimaryButton("OK", DialogButton) | EnterInBox())
         {
             _failed = Apply(work, game) ?? "";
             if (_failed.Length == 0) ImGui.CloseCurrentPopup();
@@ -181,6 +182,8 @@ internal sealed class PlayerSettings
         CancelButton();
         ImGui.EndPopup();
     }
+
+    private const float PathBeside = 48f, PickerName = 9f;
 
     private static float WideGap => ImGui.GetStyle().ItemSpacing.X * 2f;
 
@@ -221,7 +224,7 @@ internal sealed class PlayerSettings
         }
         Tip("The engine the game was made with. Automatic reads it from the game's RPG_RT.exe.");
 
-        ImGui.SameLine(0, WideGap);
+        if (DialogRoom.X > Em(PathBeside)) ImGui.SameLine(0, WideGap);
         InlineLabel("Engine path", InnerGap);
         ImGui.SetNextItemWidth(Fill);
         if (appearing) ImGui.SetKeyboardFocusHere();
@@ -231,7 +234,7 @@ internal sealed class PlayerSettings
 
     private void DrawPatches(Game game, bool destiny)
     {
-        if (!ImGui.BeginTable("##player_ticks", 3, ImGuiTableFlags.SizingFixedFit)) return;
+        if (!ImGui.BeginTable("##player_ticks", ColumnsFitting(Widest(Boxes, entry => OptionRow.ControlWidth(entry.Label, null)), 3), ImGuiTableFlags.SizingFixedFit)) return;
         foreach (var entry in Boxes)
         {
             ImGui.TableNextColumn();
@@ -249,9 +252,18 @@ internal sealed class PlayerSettings
         ImGui.EndTable();
     }
 
+    private static float Widest(Entry[] entries, Func<Entry, float> width)
+    {
+        float widest = 0f;
+        foreach (var entry in entries) widest = MathF.Max(widest, width(entry));
+        return widest;
+    }
+
     private void DrawPickers(Workspace work)
     {
-        if (!ImGui.BeginTable("##player_pickers", 4, ImGuiTableFlags.SizingFixedFit)) return;
+        float picker = InnerGap + NumberWidth + InnerGap + Em(PickerName);
+        int across = ColumnsFitting(Widest(Pickers, entry => TextWidth(entry.Label)) + picker, 2);
+        if (!ImGui.BeginTable("##player_pickers", across * 2, ImGuiTableFlags.SizingFixedFit)) return;
         foreach (var entry in Pickers)
         {
             ImGui.TableNextColumn();
@@ -261,7 +273,7 @@ internal sealed class PlayerSettings
             ImGui.TableNextColumn();
             int value = _values[entry.Id];
             var names = work.Records(entry.Kind == Kind.Switch ? DbSections.Switches : DbSections.Variables);
-            if (NamePicker.Number(entry.Id, ref value, names, Em(9f), zero: Words.None)) _values[entry.Id] = value;
+            if (NamePicker.Number(entry.Id, ref value, names, Em(PickerName), zero: Words.None)) _values[entry.Id] = value;
         }
         ImGui.EndTable();
     }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -35,7 +36,7 @@ internal sealed partial class TranslationTab
         ImGui.BeginDisabled(!po.Dirty || work.ReadOnly);
         if (Glyphs.Button("Save file", Glyph.Save, filled: true) || SavePressed() && po.Dirty) work.TranslationEdits.Save(po);
         ImGui.EndDisabled();
-        Tip(work.ReadOnly ? "The game is open read-only." : "Saves this file's changed entries. The original file is kept as .bak.", disabled: true);
+        Tip(work.ReadOnly ? "The game is open read-only." : "Saves this file's changed entries and keeps the original file as a backup.", disabled: true);
         if (_stateFor != (po, po.Dirty, po.Done))
         {
             _stateFor = (po, po.Dirty, po.Done);
@@ -140,7 +141,7 @@ internal sealed partial class TranslationTab
         return false;
     }
 
-    private (string Note, bool Warns) LineNote(PoEntry e, int[] guides)
+    private (string Note, bool Warns) LineNote(PoEntry e, int[] guides, Encoding font)
     {
         var boxes = e.Command is Cmd.ShowMessage or Cmd.ShowChoice ? GameText.Boxes(_edit) : [[.. _edit.Split('\n')]];
         for (int b = 0; b < boxes.Count && guides.Length > 0; b++)
@@ -149,7 +150,7 @@ internal sealed partial class TranslationTab
             bool face = columns.Length == 2 && _faced;
             int limit = columns[face || columns.Length == 1 ? 0 : 1];
             for (int i = 0; i < boxes[b].Count; i++)
-                if (GameText.Width(boxes[b][i]) > limit)
+                if (GameText.Width(boxes[b][i], font) > limit)
                     return ($"{(boxes.Count > 1 ? $"Box {b + 1}, line" : "Line")} {i + 1} runs past column {limit}{(face ? ", the limit with a face" : "")}.", true);
         }
         if (e.Command == Cmd.ShowMessage && boxes.Count > 1)

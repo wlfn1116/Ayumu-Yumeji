@@ -4,7 +4,7 @@ public sealed partial class SaveFile
 {
     public const int MostParty = 4;
 
-    private const int Fps = 60, ShownX = 20, ShownY = 15, LeftOfParty = 9, AboveParty = 7, SquareSize = 256;
+    private const int ClassField = 0x5A, Fps = 60, ShownX = 20, ShownY = 15, LeftOfParty = 9, AboveParty = 7, SquareSize = 256;
 
     private bool _systemDirty, _inventoryDirty, _locationDirty, _actorsDirty, _mapStateDropped;
     private int _panX, _panY;
@@ -18,7 +18,7 @@ public sealed partial class SaveFile
     private int _fileGold;
     private int[] _fileParty = [];
     private (int Map, int X, int Y) _filePlace;
-    private readonly Dictionary<int, (string? Name, int Level, int HpBonus, int Hp, short[] Skills, short[] Equipment)> _fileActors = [];
+    private readonly Dictionary<int, (string? Name, int Level, int Exp, int HpBonus, int Hp, short[] Skills, short[] Equipment)> _fileActors = [];
 
     public bool Dirty => _systemDirty || _inventoryDirty || _locationDirty || _actorsDirty || _mapStateDropped;
 
@@ -29,7 +29,7 @@ public sealed partial class SaveFile
         _filePlace = (MapId, X, Y);
         _timers.Clear();
         _fileActors.Clear();
-        foreach (var (id, actor) in Actors) _fileActors[id] = (actor.Name, actor.Level, actor.HpBonus, actor.Hp, [.. actor.Skills], actor.Equipment);
+        foreach (var (id, actor) in Actors) _fileActors[id] = (actor.Name, actor.Level, actor.Exp, actor.HpBonus, actor.Hp, [.. actor.Skills], actor.Equipment);
     }
 
     private static bool Same<T>(T[] now, T[] file) where T : struct, IEquatable<T>
@@ -119,11 +119,23 @@ public sealed partial class SaveFile
         InventoryChanged();
     }
 
-    public void SetActorLevel(int id, int level)
+    public void SetActorLevel(DatabaseLists db, int id, int level)
     {
         if (!Actors.TryGetValue(id, out var actor) || actor.Level == level) return;
-        actor.Level = level;
+        var file = _fileActors[id];
+        (actor.Level, actor.Exp) = (level, file.Exp);
+        if (level > file.Level) actor.Exp = Math.Max(file.Exp, ExpFor(db, id, level));
+        else if (level < file.Level && file.Exp >= ExpFor(db, id, level + 1)) actor.Exp = ExpFor(db, id, level);
         ActorsChanged();
+    }
+
+    private int ExpFor(DatabaseLists db, int actor, int level)
+    {
+        bool byClass = db.Table(DbSections.Classes).TryGetValue(_parts.Actors[actor].Int(ClassField), out var record);
+        if (!byClass && !db.Table(DbSections.Actors).TryGetValue(actor, out record)) return 0;
+        var def = LcfSchema.Struct((byClass ? DbSections.Classes : DbSections.Actors).Struct);
+        int Of(string key) => LcfValue.Int(record!, def.Field(key)!, db.Is2003);
+        return Experience.Total(level, Of("exp_base"), Of("exp_inflation"), Of("exp_correction"), db.Is2003);
     }
 
     public void SetActorName(int id, string? name)

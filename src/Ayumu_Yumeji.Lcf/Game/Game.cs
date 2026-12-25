@@ -176,7 +176,7 @@ public sealed partial class Game
     {
         string target = OnDisk.Place(WriteFolder, relative);
         if (Delta == null) Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        SafeWrite.Over(target, Delta == null ? null : Under(relative), bytes, keep, null);
+        SafeWrite.Over(target, Delta == null ? null : Under(relative), bytes, keep, null, game: WriteFolder);
     }
 
     public bool IsBaseFile(string path) =>
@@ -203,7 +203,7 @@ public sealed partial class Game
         foreach (string line in Encoding.Latin1.GetString(bytes).Split('\n'))
         {
             int eq = line.IndexOf('=');
-            if (eq > 0) keys[line[..eq].Trim().ToLowerInvariant()] = line[(eq + 1)..].Trim(IniBlanks);
+            if (eq > 0) keys.TryAdd(line[..eq].Trim().ToLowerInvariant(), line[(eq + 1)..].Trim(IniBlanks));
         }
         return keys;
     }

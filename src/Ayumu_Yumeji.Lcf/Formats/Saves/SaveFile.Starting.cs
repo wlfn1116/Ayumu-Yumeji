@@ -5,6 +5,7 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed partial class SaveFile
 {
     private const int VehicleChunks = 0x68, Left = 3, MoveSpeed = 0x25;
+    private static readonly int LastOfNewGame = VehicleChunks + MapTree.VehicleNames.Length;
 
     public static SaveFile Of(PageOverlay state, Game game)
     {
@@ -50,17 +51,18 @@ public sealed partial class SaveFile
         return save;
     }
 
-    private void Set(NeedKind kind, int id, int value)
+    public bool Set(NeedKind kind, int id, int value)
     {
         bool on = value != 0;
+        if (kind == NeedKind.Actor) return SetInParty(id, on);
         if (kind == NeedKind.Switch) SetSwitch(id, on);
         else if (kind == NeedKind.Variable) SetVariable(id, value);
-        else if (kind == NeedKind.Actor) SetInParty(id, on);
         else if (kind == NeedKind.Other) SetTimer(id, value);
         else
         {
-            SetItem(id, value);
+            SetItem(id, on ? Math.Max(1, ItemCount(id)) : 0);
             if (!on) Unequip(id);
         }
+        return true;
     }
 }

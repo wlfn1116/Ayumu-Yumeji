@@ -138,18 +138,18 @@ public static class ResourceUses
         if (backgroundType == 2 && !IsNone(background)) yield return new ResourceUse("Backdrop", background, null, $"Map {id:0000}: battle background");
     }
 
-    public static IEnumerable<ResourceUse> InDatabase(IReadOnlyDictionary<int, ReadOnlyMemory<byte>?> parts, Encoding encoding, bool is2003)
+    public static IEnumerable<ResourceUse> InDatabase(IReadOnlyDictionary<int, ReadOnlyMemory<byte>?> parts, Encoding encoding, bool is2003) =>
+        DbSections.All.Where(section => is2003 || !section.Only2003)
+                  .SelectMany(section => LcfIO.Readable(() => InSection(section, parts.GetValueOrDefault(section.Chunk), encoding, is2003)) ?? []);
+
+    private static List<ResourceUse> InSection(DbSection section, ReadOnlyMemory<byte>? bytes, Encoding encoding, bool is2003)
     {
         var uses = new List<ResourceUse>();
-        foreach (var section in DbSections.All)
-        {
-            if ((section.Only2003 && !is2003) || !parts.TryGetValue(section.Chunk, out var bytes) || bytes == null) continue;
-            var def = LcfSchema.Struct(section.Struct);
-            if (section.IsTable)
-                foreach (var (id, record) in LcfIO.ReadItems(bytes))
-                    Walk(record, def, encoding, is2003, $"{section.Label} {id:0000}", uses, section == DbSections.CommonEvents ? id : 0);
-            else Walk(LcfIO.ReadStruct(bytes), def, encoding, is2003, section.Label, uses, 0);
-        }
+        var def = LcfSchema.Struct(section.Struct);
+        if (section.IsTable)
+            foreach (var (id, record) in LcfIO.ReadItems(bytes))
+                Walk(record, def, encoding, is2003, $"{section.Label} {id:0000}", uses, section == DbSections.CommonEvents ? id : 0);
+        else Walk(LcfIO.ReadStruct(bytes), def, encoding, is2003, section.Label, uses, 0);
         return uses;
     }
 

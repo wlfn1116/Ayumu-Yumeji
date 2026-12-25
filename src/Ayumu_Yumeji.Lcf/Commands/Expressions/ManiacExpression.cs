@@ -260,8 +260,8 @@ public static partial class ManiacExpression
                 return node with { Kids = [Moved(kids[0], ExpressionKind.Variable, number)] };
             case Op.Switch:
                 return node with { Kids = [Moved(kids[0], ExpressionKind.Switch, number)] };
-            case Op.Function when node.Value is ItemFunction or EventFunction or ActorFunction:
-                var kind = node.Value switch { ItemFunction => ExpressionKind.Item, EventFunction => ExpressionKind.Event, _ => ExpressionKind.Actor };
+            case Op.Function when node.Value is ItemFunction or EventFunction or ActorFunction || node.Value >= FirstArrayFunction && node.Value < Functions.Length:
+                var kind = node.Value switch { ItemFunction => ExpressionKind.Item, EventFunction => ExpressionKind.Event, ActorFunction => ExpressionKind.Actor, _ => ExpressionKind.Variable };
                 return node with { Kids = [Moved(kids[0], kind, number), .. kids[1..].Select(kid => Renumbered(kid, number))] };
             default:
                 return kids.Length == 0 ? node : node with { Kids = [.. kids.Select(kid => Renumbered(kid, number))] };

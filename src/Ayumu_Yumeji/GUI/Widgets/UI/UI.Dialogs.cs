@@ -10,27 +10,36 @@ internal static partial class UI
     public static bool BeginResizable(string title, string name, Vector2 first, Vector2 least, Dictionary<string, (float W, float H)>? sizes = null)
     {
         sizes ??= DialogSizes;
-        var size = PlaceResizable(name, first, least, sizes);
-        if (!ImGui.BeginPopupModal(title)) return false;
+        var size = PlaceResizable(title, name, first, least, sizes, out uint id, out var flags);
+        PushEdges();
+        if (!PopEdges(KeepPlace(id, ImGui.BeginPopupModal(title, flags)))) return false;
         KeepSize(name, size, sizes);
         return true;
     }
 
     public static bool BeginResizable(string title, string name, Vector2 first, Vector2 least, Dictionary<string, (float W, float H)> sizes, ref bool open)
     {
-        var size = PlaceResizable(name, first, least, sizes);
-        if (!ImGui.BeginPopupModal(title, ref open)) return false;
+        var size = PlaceResizable(title, name, first, least, sizes, out uint id, out var flags);
+        PushEdges();
+        if (!PopEdges(KeepPlace(id, ImGui.BeginPopupModal(title, ref open, flags)))) return false;
         KeepSize(name, size, sizes);
         return true;
     }
 
-    private static Vector2 PlaceResizable(string name, Vector2 first, Vector2 least, Dictionary<string, (float W, float H)> sizes)
+    private static Vector2 PlaceResizable(string title, string name, Vector2 first, Vector2 least, Dictionary<string, (float W, float H)> sizes, out uint id, out ImGuiWindowFlags flags)
     {
-        var viewport = ImGui.GetMainViewport();
-        var most = Vector2.Max(viewport.WorkSize, least);
+        var most = ImGui.GetMainViewport().WorkSize;
+        var (wide, tall) = (least.X > most.X, least.Y > most.Y);
+        flags = wide ? ImGuiWindowFlags.HorizontalScrollbar : ImGuiWindowFlags.None;
+        if (wide || tall)
+        {
+            var inside = least - DialogAround(Vector2.Zero);
+            ImGui.SetNextWindowContentSize(new Vector2(wide ? inside.X : 0f, tall ? inside.Y : 0f));
+            float bar = ImGui.GetStyle().ScrollbarSize;
+            least = Vector2.Min(least + new Vector2(tall ? bar : 0f, wide ? bar : 0f), most);
+        }
         var size = Vector2.Clamp(sizes.TryGetValue(name, out var kept) ? new Vector2(kept.W, kept.H) : first, least, most);
-        ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize * 0.5f, ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
-        ImGui.SetNextWindowSize(size, ImGuiCond.Appearing);
+        ImGui.SetNextWindowSize(size, PlaceDialog(id = ImGui.GetID(title)));
         ImGui.SetNextWindowSizeConstraints(least, most);
         return size;
     }
@@ -39,6 +48,27 @@ internal static partial class UI
     {
         var now = ImGui.GetWindowSize();
         if (now != size) sizes[name] = (now.X, now.Y);
+    }
+
+    public static void PushEdges()
+    {
+        ImGui.PushStyleColor(ImGuiCol.SeparatorHovered, 0u);
+        ImGui.PushStyleColor(ImGuiCol.SeparatorActive, 0u);
+    }
+
+    // Draws the edge that is being dragged, because ImGui would blur it over three pixels.
+    public static bool PopEdges(bool open)
+    {
+        ImGui.PopStyleColor(2);
+        var window = ImGui.GetCurrentContext().CurrentWindow;
+        int held = (sbyte)window.ResizeBorderHeld, side = held < 0 ? (sbyte)window.ResizeBorderHovered : held;
+        if (!open || side < 0) return open;
+        Vector2 min = window.Pos, max = min + window.Size, rest = window.Size - new Vector2(MathF.Max(2f, MathF.Ceiling(window.WindowRounding * 0.3f)));
+        var way = (ImGuiDir)side switch { ImGuiDir.Left => -Vector2.UnitX, ImGuiDir.Right => Vector2.UnitX, ImGuiDir.Up => -Vector2.UnitY, _ => Vector2.UnitY };
+        window.DrawList.PushClipRect(min + Vector2.Max(way, Vector2.Zero) * rest, max + Vector2.Min(way, Vector2.Zero) * rest);
+        window.DrawList.AddOutline(min, max, ImGui.GetColorU32(held < 0 ? ImGuiCol.SeparatorHovered : ImGuiCol.SeparatorActive), 2f, window.WindowRounding);
+        window.DrawList.PopClipRect();
+        return true;
     }
 
     private static readonly Dictionary<string, Vector2> Held = [];
@@ -61,7 +91,39 @@ internal static partial class UI
 
     public static Vector2 DialogAround(Vector2 inside) => inside + ImGui.GetStyle().WindowPadding * 2f + new Vector2(0f, ImGui.GetFrameHeight());
 
-    private static readonly Dictionary<uint, int> DialogOpenedAt = [];
+    private const int SettlingFrames = 2;
+
+    private static readonly Dictionary<uint, (Vector2 Room, int Since, int Seen, Vector2 Pos, Vector2 Size, bool Moved)> DialogPlaces = [];
+
+    private static bool Settling(int since) => ImGui.GetFrameCount() - since <= SettlingFrames;
+
+    private static ImGuiCond PlaceDialog(uint id) => PlaceDialog(id, ImGui.GetMainViewport().WorkSize * 0.5f, new Vector2(0.5f, 0.5f));
+
+    public static ImGuiCond PlaceDialog(uint id, Vector2 at, Vector2 pivot)
+    {
+        var viewport = ImGui.GetMainViewport();
+        Vector2 room = viewport.WorkSize;
+        int frame = ImGui.GetFrameCount();
+        var when = ImGuiCond.Appearing;
+        if (DialogPlaces.TryGetValue(id, out var place) && place.Seen == frame - 1)
+        {
+            if (place.Room != room) DialogPlaces[id] = place = place with { Room = room, Since = frame };
+            if (Settling(place.Since)) when = ImGuiCond.Always;
+            if (place.Moved) (at, pivot) = (Vector2.Max(Vector2.Zero, Vector2.Min(place.Pos - viewport.WorkPos, room - place.Size)), Vector2.Zero);
+        }
+        ImGui.SetNextWindowPos(viewport.WorkPos + at, when, pivot);
+        return when;
+    }
+
+    public static bool KeepPlace(uint id, bool open)
+    {
+        if (!open) return false;
+        Vector2 pos = ImGui.GetWindowPos(), size = ImGui.GetWindowSize();
+        int frame = ImGui.GetFrameCount();
+        if (ImGui.IsWindowAppearing() || !DialogPlaces.TryGetValue(id, out var place)) place = (ImGui.GetMainViewport().WorkSize, frame, frame, pos, size, false);
+        DialogPlaces[id] = place with { Seen = frame, Pos = pos, Size = size, Moved = place.Moved || (pos != place.Pos && !Settling(place.Since)) };
+        return true;
+    }
 
     public static Vector2 DialogRoom
     {
@@ -74,18 +136,10 @@ internal static partial class UI
 
     public static bool BeginDialog(string title, ImGuiWindowFlags flags = ImGuiWindowFlags.None)
     {
-        var viewport = ImGui.GetMainViewport();
         uint id = ImGui.GetID(title);
-        int frame = ImGui.GetFrameCount();
-        bool settling = DialogOpenedAt.TryGetValue(id, out int openedAt) && frame - openedAt <= 2;
-        ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize * 0.5f, settling ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
-        if (!ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize | flags))
-        {
-            DialogOpenedAt.Remove(id);
-            return false;
-        }
-        if (ImGui.IsWindowAppearing()) DialogOpenedAt[id] = frame;
-        return true;
+        PlaceDialog(id);
+        if (ImGuiP.FindWindowByName(title) is { IsNull: false } known && known.ContentSize.X > DialogRoom.X) flags |= ImGuiWindowFlags.HorizontalScrollbar;
+        return KeepPlace(id, ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize | flags));
     }
 
     public const ImGuiWindowFlags BodyScrolls = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
@@ -131,8 +185,23 @@ internal static partial class UI
     {
         var style = ImGui.GetStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.SeparatorTextPadding, new Vector2(style.SeparatorTextPadding.X, style.FramePadding.Y));
-        ImGui.SeparatorText(text);
+        GroupTitle(text);
         ImGui.PopStyleVar();
+    }
+
+    // Draws the lines beside the title, because ImGui would blur them over three pixels.
+    public static void GroupTitle(string title)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Separator, 0u);
+        ImGui.SeparatorText(AsLabel(title));
+        ImGui.PopStyleColor();
+        var style = ImGui.GetStyle();
+        Vector2 min = ImGui.GetItemRectMin(), max = ImGui.GetItemRectMax();
+        float y = MathF.Ceiling((min.Y + max.Y) * 0.5f) - 1f, text = min.X + style.SeparatorTextPadding.X, after = text + ImGui.CalcTextSize(title, true).X + style.ItemSpacing.X;
+        var dl = ImGui.GetWindowDrawList();
+        uint color = ImGui.GetColorU32(ImGuiCol.Separator);
+        dl.AddHLine(y, min.X, text - style.ItemSpacing.X, color, style.SeparatorTextBorderSize);
+        if (after < max.X) dl.AddHLine(y, after, max.X, color, style.SeparatorTextBorderSize);
     }
 
     public static Vector2 DialogButton => new(Em(6f), 0f);
@@ -155,6 +224,19 @@ internal static partial class UI
     public static bool DialogOpen => !ImGuiP.GetTopMostAndVisiblePopupModal().IsNull;
 
     public static bool AnyPopup => ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+
+    public static bool UnderPopup(Vector2 min, Vector2 max)
+    {
+        var windows = ImGui.GetCurrentContext().Windows;
+        for (int i = 0; i < windows.Size; i++)
+        {
+            var window = windows[i];
+            if ((window.Flags & (ImGuiWindowFlags.Popup | ImGuiWindowFlags.Tooltip)) == 0 || !window.Active && !window.WasActive || window.Hidden) continue;
+            Vector2 from = window.Pos, to = window.Pos + window.Size;
+            if (from.X < max.X && from.Y < max.Y && to.X > min.X && to.Y > min.Y) return true;
+        }
+        return false;
+    }
 
     public static bool OpenAsked(string popup, ref bool asked)
     {

@@ -13,6 +13,8 @@ internal sealed partial class GameTab(Workspace work) : ITab
     private (int Save, int Game, int Translation, int Files) _savesFor = (-1, -1, -1, -1);
     private readonly List<SaveRow> _saves = [];
 
+    private readonly DiskCheck _folderCheck = new();
+    private string? _entered;
     private bool _readOnly;
     private readonly Playtest _playtest = new();
     private readonly BgmTest _bgm = new();
@@ -86,18 +88,21 @@ internal sealed partial class GameTab(Workspace work) : ITab
         }
         Tip("Pick the game's folder to open it. A folder typed or pasted in the box opens with Enter.");
         string typed = OnDisk.Typed(_folder, GamesFolder);
-        bool looks = Game.LooksLikeGame(typed);
-        if (entered && looks)
+        string problem = _folderCheck.Problem(typed, () => typed.Length == 0 || Game.LooksLikeGame(typed) ? ""
+            : "Not a game folder: it has neither RPG_RT.ldb and RPG_RT.lmt nor EASY_RT.edb and EASY_RT.emt.");
+        if (entered && typed.Length > 0) _entered = typed;
+        if (_entered == typed && _folderCheck.Answered && problem.Length == 0)
         {
             (string folder, bool readOnly) = (_folder = typed, _readOnly);
             work.Guard(() => work.OpenGame(folder, readOnly));
         }
+        if (_entered != typed || _folderCheck.Answered) _entered = null;
         ImGui.SameLine();
         var current = work.Game;
         if (current != null) _readOnly = current.ReadOnly;
         if (ImGui.Checkbox("Read-only", ref _readOnly) && current != null) current.ReadOnly = _readOnly;
         Tip("While this is on, nothing in the game can be saved.");
-        if (typed.Length > 0 && !looks) ColoredText(Yellow, "Not a game folder: it has neither RPG_RT.ldb and RPG_RT.lmt nor EASY_RT.edb and EASY_RT.emt.");
+        if (problem.Length > 0) ColoredText(Yellow, problem);
     }
 
     private void DrawRecent()
@@ -173,7 +178,9 @@ internal sealed partial class GameTab(Workspace work) : ITab
                     }
                 }
                 ImGui.SameLine();
+                ImGui.BeginDisabled(work.ReadOnly);
                 if (ImGui.SmallButton("Set...")) _places.Ask((uint)who + 1, StartTitles[who], map, x, y);
+                ImGui.EndDisabled();
                 ImGui.PopID();
                 if (_places.Took((uint)who + 1, out int toMap, out int toX, out int toY)) work.SetStart(who, toMap, toX, toY);
             }
@@ -195,7 +202,7 @@ internal sealed partial class GameTab(Workspace work) : ITab
         if (ImGui.Button("Resource manager...")) _resources.Ask();
         ImGui.SameLine();
         ImGui.BeginDisabled(work.ReadOnly);
-        if (ImGui.Button("Player settings...")) _playerSettings.Ask();
+        if (ImGui.Button("Player settings...")) _playerSettings.Ask(game, work);
         ImGui.EndDisabled();
         Tip("Screen size, engine and patches that EasyRPG Player reads from RPG_RT.ini and EasyRPG.ini in the game folder.", disabled: true);
         _bgm.Draw(game, work);

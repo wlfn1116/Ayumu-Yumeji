@@ -44,7 +44,7 @@ internal sealed partial class DatabaseTab
         _skillTypesFor = ShownVersion(db);
         var names = new List<string>(SkillTypes);
         foreach (var command in _form.Records(LcfSchema.Struct("BattleCommands"), db.Single(DbSections.Battle), "commands").Values)
-            if (command.Int(2) == 2) names.Add(work.Term(command.Str(1, db.Encoding)).Replace("##", "# #") + "##" + names.Count);
+            if (command.Int(2) == 2) names.Add(work.Term(command.Str(1, db.Encoding)));
         return _skillTypes = [.. names];
     }
 
@@ -215,7 +215,7 @@ internal sealed partial class DatabaseTab
         for (int i = 0; i < _skillFailures.Length; i++)
         {
             string text = work.Term(_form.Str(terms, set, SkillFailureTerms[i])).Trim();
-            _skillFailures[i] = (text.Length > 0 ? text.Replace("##", "# #") : SkillFailureNames[i]) + "##" + i;
+            _skillFailures[i] = text.Length > 0 ? text : SkillFailureNames[i];
         }
         return _skillFailures;
     }

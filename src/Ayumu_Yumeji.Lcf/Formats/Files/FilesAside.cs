@@ -19,7 +19,7 @@ internal sealed class FilesAside
     public void PutBack(Exception failed, IEnumerable<string>? made = null)
     {
         string left = "";
-        if (Failing(_files, file => File.Move(file.To, file.From, overwrite: false), file => OnDisk.CopyWritable(file.To, file.From)) is { Count: > 0 } aside)
+        if (Failing(_files, file => File.Move(file.To, file.From, overwrite: false), file => SafeWrite.Copy(file.To, file.From)) is { Count: > 0 } aside)
             left += $" {Named(aside.Select(file => file.From))} could not be put back and {(aside.Count == 1 ? "stays" : "stay")} in the game folder with \".deleted\" added to {(aside.Count == 1 ? "its name" : "their names")}.";
         if (Failing(made ?? [], File.Delete) is { Count: > 0 } undeleted) left += $" {Named(undeleted)} could not be deleted again.";
         if (left.Length > 0) throw new IOException($"{failed.Message.TrimEnd('.')}.{left}", failed);

@@ -125,7 +125,7 @@ public sealed partial class DeltaMerge
         CheckReady();
         var writing = Gather();
         var undo = new Rollback([_game.Tree.File.Path, _game.Database.File.Path, .. writing.Maps.Keys.Concat(writing.Removed.Select(i => i.To)).Select(_game.MapTarget),
-                                 .. writing.Files.Select(file => OnDisk.Place(_game.WriteFolder, file.To))]);
+                                 .. writing.Files.Select(file => OnDisk.Place(_game.WriteFolder, file.To))], _game.WriteFolder);
         var used = ScanOf(_items.Where(Doing));
         var same = _settled.Concat(_agreed).Where(i => i.Change.Detail != DeltaFolder.UsedWithoutName || used.Uses(i.Change.Part, i.Change.Id));
         List<(DeltaItem Item, Placed Placed)> placing = _copy ? [] : [.. _items.Where(Doing).Select(i => (i, PlacedBy(i, writing, writes: true))),
@@ -306,11 +306,12 @@ public sealed partial class DeltaMerge
         return placed;
     }
 
-    private sealed class Rollback(IEnumerable<string> paths)
+    private sealed class Rollback(IEnumerable<string> paths, string game)
     {
         private readonly List<(string Path, FileStamp Stamp, byte[]? Was)> _files =
             [.. paths.Distinct(StringComparer.OrdinalIgnoreCase).Select(path => (path, FileStamp.Of(path), File.Exists(path) ? File.ReadAllBytes(path) : null))];
-        private readonly HashSet<string> _there = [.. paths.Select(path => Path.GetDirectoryName(Path.GetFullPath(path))!).Distinct().Where(Directory.Exists).SelectMany(Directory.EnumerateFiles)];
+        private readonly HashSet<string> _there = [.. paths.Select(path => Path.GetDirectoryName(Path.GetFullPath(path))!).Distinct().Where(Directory.Exists)
+                                                           .SelectMany(folder => Directory.EnumerateFiles(folder).Concat(SafeWrite.InBackupFolder(folder, game)))];
 
         public List<string> Undo()
         {
@@ -319,8 +320,8 @@ public sealed partial class DeltaMerge
                 try
                 {
                     if (was == null) SafeWrite.Move(() => File.Delete(path));
-                    else if (SafeWrite.Backups(path).Concat(SafeWrite.Deleted(path)).FirstOrDefault(file => !_there.Contains(file) && SafeWrite.Same(file, was)) is { } kept)
-                        SafeWrite.Move(() => File.Move(kept, path, overwrite: true));
+                    else if (SafeWrite.Backups(path, game).Concat(SafeWrite.Deleted(path)).FirstOrDefault(file => !_there.Contains(file) && SafeWrite.Same(file, was)) is { } kept)
+                        SafeWrite.Restore(kept, path);
                     else SafeWrite.Update(path, was);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { left.Add(Path.GetFileName(path)); }

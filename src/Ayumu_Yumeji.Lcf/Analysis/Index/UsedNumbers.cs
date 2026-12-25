@@ -24,7 +24,7 @@ internal static class UsedNumbers
             int first = Math.Min(a.First, a.Last), last = Math.Max(a.First, a.Last);
             bool points = false;
             if ((long)last - first < 1000)
-                for (int variable = first; !points && variable <= last; variable++) points = pointers.Contains(variable);
+                for (long variable = first; !points && variable <= last; variable++) points = pointers.Contains((int)variable);
             else points = pointers.Any(p => first <= p && p <= last);
             if (!points) continue;
             int low = Math.Min(a.X, a.Operand == 3 ? a.Y : a.X), high = Math.Max(a.X, a.Operand == 3 ? a.Y : a.X);
@@ -35,8 +35,7 @@ internal static class UsedNumbers
     private static void AddRange(HashSet<int> taken, int from, int to)
     {
         if (from > to) (from, to) = (to, from);
-        from = Math.Max(from, 1);
-        to = Math.Min(to, from + 100_000);
-        for (int id = from; id <= to; id++) taken.Add(id);
+        to = Math.Min(to, FileLimits.MostNames);
+        for (int id = Math.Max(from, 1); id <= to; id++) taken.Add(id);
     }
 }

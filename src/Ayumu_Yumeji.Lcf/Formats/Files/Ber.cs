@@ -6,6 +6,8 @@ namespace Ayumu_Yumeji.Lcf;
 // Values are 32-bit, and negative numbers are stored as their unsigned form.
 public static class Ber
 {
+    internal const byte LeadingZeros = 0x80;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int Read(ReadOnlySpan<byte> data, ref int pos) => TryRead(data, ref pos, out int value) ? value : throw Damaged(data, pos);
 
@@ -34,10 +36,16 @@ public static class Ber
                 return true;
             }
         }
-        return TryReadLong(data, ref pos, out value);
+        if (ReadLong(data, pos) is not { } read)
+        {
+            value = 0;
+            return false;
+        }
+        (pos, value) = read;
+        return true;
     }
 
-    private static bool TryReadLong(ReadOnlySpan<byte> data, ref int pos, out int value)
+    private static (int End, int Value)? ReadLong(ReadOnlySpan<byte> data, int pos)
     {
         uint bits = 0;
         for (int i = pos; (uint)i < (uint)data.Length; i++)
@@ -45,18 +53,16 @@ public static class Ber
             byte b = data[i];
             if ((bits & 0xFE000000) != 0) break;
             bits = (bits << 7) | (uint)(b & 0x7F);
-            if ((b & 0x80) != 0) continue;
-            (pos, value) = (i + 1, unchecked((int)bits));
-            return true;
+            if ((b & 0x80) == 0) return (i + 1, unchecked((int)bits));
         }
-        value = 0;
-        return false;
+        return null;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ReadInt(ReadOnlySpan<byte> data)
     {
-        int pos = 0;
-        return Read(data, ref pos);
+        int pos = 0, value = Read(data, ref pos);
+        return pos == data.Length ? value : throw LcfIO.Damaged;
     }
 
     public static void Write(Stream to, int value)

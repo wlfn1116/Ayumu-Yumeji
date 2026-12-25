@@ -108,7 +108,7 @@ public sealed partial class SaveFile
 
     public string? Write(string path, int keep, bool force = false)
     {
-        bool own = string.Equals(Path.GetFullPath(path), Path.GetFullPath(File.Path), StringComparison.OrdinalIgnoreCase);
+        bool own = string.Equals(Path.GetFullPath(path), Path.GetFullPath(File.Path), OnDisk.PathCase);
         var parts = Edited();
         var written = SafeWrite.Write(path, parts.File.ToBytes(), keep, own && !force ? File.Stamp : null);
         (File, _parts) = (new StoredFile(path, null, written.Stamp), parts);

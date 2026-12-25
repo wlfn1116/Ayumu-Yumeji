@@ -7,7 +7,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class GameTab
 {
-    private string _impSource = "", _impParent = "", _impName = "", _impPath = "", _impProblem = "";
+    private string _impSource = "", _impParent = "", _impName = "", _impPath = "";
+    private readonly DiskCheck _impCheck = new();
     private bool _impConvert, _impNameFollows, _openImport;
     private readonly Background<EasyProject.Result> _importing = new();
     private volatile string _impStatus = "";
@@ -23,12 +24,18 @@ internal sealed partial class GameTab
         if (_impNameFollows) _impName = source.Length == 0 ? "" : FolderName(source);
         string name = SafeFolderName(_impName);
         _impPath = name.Length == 0 || parent.Length == 0 ? "" : Path.Combine(parent, name);
-        _impProblem = source.Length == 0 ? "Pick the folder of the game to import."
+    }
+
+    private string ImportProblem()
+    {
+        (string source, string parent, string path) = (OnDisk.Typed(_impSource, GamesFolder), OnDisk.Typed(_impParent, GamesFolder), _impPath);
+        return _impCheck.Problem($"{source}\n{parent}\n{path}", () =>
+            source.Length == 0 ? "Pick the folder of the game to import."
             : !Game.IsRpgMakerGame(source) ? "This folder does not contain a valid RPG Maker project."
             : parent.Length == 0 ? "Pick where to create the project's folder."
             : !Directory.Exists(parent) ? "That folder does not exist."
-            : name.Length == 0 ? "The project needs a folder name."
-            : TakenProblem(_impPath);
+            : path.Length == 0 ? "The project needs a folder name."
+            : TakenProblem(path));
     }
 
     private void DrawImport()
@@ -78,10 +85,11 @@ internal sealed partial class GameTab
 
         ImGui.Spacing();
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + label + field);
-        if (_impProblem.Length > 0) ColoredText(Yellow, _impProblem);
+        string problem = ImportProblem();
+        if (problem.Length > 0) ColoredText(Yellow, problem);
         else ColoredText(Gray, _impPath);
         ImGui.PopTextWrapPos();
-        if (DialogButtons(ready: _impProblem.Length == 0))
+        if (DialogButtons(ready: _impCheck.Answered && problem.Length == 0))
         {
             string from = OnDisk.Typed(_impSource, GamesFolder), to = _impPath;
             bool convert = _impConvert;

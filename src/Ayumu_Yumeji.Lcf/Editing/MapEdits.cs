@@ -209,8 +209,9 @@ public static class MapEdits
         int shift = across ? toY - y : toX - x;
         (int X, int Y) Here(int i) => across ? (x, i) : (i, y);
         (int X, int Y) Edge(int i) => across ? (x == 0 ? there.Width - 1 : 0, i) : (i, y == 0 ? there.Height - 1 : 0);
-        (int X, int Y) Into(int i) => across ? (x == 0 ? there.Width - 2 : 1, i) : (i, y == 0 ? there.Height - 2 : 1);
-        (int X, int Y) Back(int i) => across ? (x == 0 ? 1 : map.Width - 2, i) : (i, y == 0 ? 1 : map.Height - 2);
+        (int X, int Y) Into(int i) => across ? (Inside(there.Width, far: x == 0), i) : (i, Inside(there.Height, far: y == 0));
+        (int X, int Y) Back(int i) => across ? (Inside(map.Width, far: x != 0), i) : (i, Inside(map.Height, far: y != 0));
+        static int Inside(int size, bool far) => far ? Math.Max(size - 2, 0) : Math.Min(1, size - 1);
         for (int i = 0; i < length; i++)
         {
             var (hx, hy) = Here(i);

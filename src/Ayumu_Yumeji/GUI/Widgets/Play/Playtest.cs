@@ -1,3 +1,4 @@
+using System.Numerics;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -16,8 +17,7 @@ internal sealed partial class Playtest
     private const string ProblemPopup = "Playtest";
     private const uint StartField = 1;
 
-    private static (string Folder, string Chosen, bool Has, long At) _player = ("", "", false, 0);
-
+    private readonly DiskCheck _player = new();
     private readonly PlacePicker _place = new();
     private (int Map, int X, int Y, int Version, int Translation) _lineOf = (-1, 0, 0, -1, -1);
     private string _line = "";
@@ -27,14 +27,10 @@ internal sealed partial class Playtest
     private static float TickColumn => MathF.Max(OptionRow.ControlWidth(StartTick, null), OptionRow.ControlWidth(PartyTick, null));
 
     private static float MemberWidth => Em(8f);
+    private static float MembersWidth => MemberWidth * ActorIds.Length + InnerGap * (ActorIds.Length - 1);
 
-    private static bool HasPlayer(Workspace work, Game game)
-    {
-        long now = Environment.TickCount64;
-        if (_player.Folder != game.Folder || _player.Chosen != work.Settings.EasyRpgPlayer || now - _player.At > 1000)
-            _player = (game.Folder, work.Settings.EasyRpgPlayer, Player(work, game) != null, now);
-        return _player.Has;
-    }
+    private bool HasPlayer(Workspace work, Game game) =>
+        _player.Problem($"{game.Folder}|{work.Settings.EasyRpgPlayer}", () => Player(work, game) == null ? NeedsPlayer : "").Length == 0 && _player.Answered;
 
     public static void DrawProblem(Workspace work, bool onDialog = false)
     {
@@ -75,17 +71,17 @@ internal sealed partial class Playtest
         DrawOptions(s, easy, wraps);
         EndRow(easy ? null : NeedsPlayer);
 
-        if (s.Experiment("changed_save")) DrawChanges(s, easy);
+        if (s.Experiment("changed_save")) DrawChanges(s, easy, wraps);
 
         bool starts = easy && s.PlayMode != LoadSave, joins = starts && s.PlayMode != ChangedSave;
         string unmet = !easy ? NeedsPlayer : starts ? "A loaded save keeps its own party." : "A loaded save keeps its own position and party.";
         BeginRow("", starts);
-        DrawStart(work, game);
+        DrawStart(work, game, wraps);
         EndRow(starts ? null : unmet);
         if (_place.Took(StartField, out int map, out int x, out int y)) (s.PlayStartMap, s.PlayStartX, s.PlayStartY) = (map, x, y);
 
         BeginRow("", joins);
-        DrawParty(work, game);
+        DrawParty(work, game, wraps);
         EndRow(joins ? null : unmet);
         if (!joins) WrappedText(Gray, unmet);
     }
@@ -154,25 +150,26 @@ internal sealed partial class Playtest
         if (easy) Tip("Random battles never start. The game runs from a copy kept outside the game folder.");
     }
 
-    private static void DrawChanges(Config.AppSettings s, bool easy)
+    private static void DrawChanges(Config.AppSettings s, bool easy, bool wraps)
     {
         BeginRow("Changes", easy && s.PlayMode == ChangedSave);
-        ChangeBox("Switches on", "##play_switches_on", "12, 40-45", ref s.PlaySwitchesOn);
-        ImGui.SameLine(0, OptionGap);
-        ChangeBox("off", "##play_switches_off", "", ref s.PlaySwitchesOff);
-        ImGui.SameLine(0, OptionGap);
-        ChangeBox("Variables", "##play_variables", "3=10, 7=2", ref s.PlayVariables);
+        var boxes = new OptionRow(OptionGap, wraps);
+        ChangeBox(ref boxes, "Switches on", "##play_switches_on", "12, 40-45", ref s.PlaySwitchesOn);
+        ChangeBox(ref boxes, "off", "##play_switches_off", "", ref s.PlaySwitchesOff);
+        ChangeBox(ref boxes, "Variables", "##play_variables", "3=10, 7=2", ref s.PlayVariables);
         EndRow("Switches to turn on and off, as numbers or ranges like 40-45, and variables to set, as pairs like 3=10.");
     }
 
-    private static void ChangeBox(string label, string id, string hint, ref string value)
+    private static void ChangeBox(ref OptionRow boxes, string label, string id, string hint, ref string value)
     {
+        float width = Em(8f);
+        boxes.Place(TextWidth(label) + InnerGap + width);
         InlineLabel(label, InnerGap);
-        ImGui.SetNextItemWidth(Em(8f));
+        ImGui.SetNextItemWidth(width);
         InputHint(id, hint, ref value);
     }
 
-    private void DrawStart(Workspace work, Game game)
+    private void DrawStart(Workspace work, Game game, bool wraps)
     {
         var s = work.Settings;
         float inner = InnerGap;
@@ -184,7 +181,8 @@ internal sealed partial class Playtest
         if (of != _lineOf) (_lineOf, _line) = (of, work.Text?.Place(start.Item1, start.Item2, start.Item3) ?? "");
         ImGui.BeginDisabled(!s.PlayStart);
         const string pick = "...##play_start_pick";
-        ImGui.SetNextItemWidth(MemberWidth * ActorIds.Length + inner * (ActorIds.Length - 2) - ButtonWidth(pick));
+        float room = wraps ? MathF.Min(MembersWidth, ImGui.GetContentRegionAvail().X) : MembersWidth;
+        ImGui.SetNextItemWidth(room - inner - ButtonWidth(pick));
         Input("##play_start", ref _line, ImGuiInputTextFlags.ReadOnly);
         bool ask = DoubleClicked();
         ImGui.SameLine(0, inner);
@@ -193,16 +191,23 @@ internal sealed partial class Playtest
         ImGui.EndDisabled();
     }
 
-    private void DrawParty(Workspace work, Game game)
+    private void DrawParty(Workspace work, Game game, bool wraps)
     {
         var s = work.Settings;
-        float inner = InnerGap;
+        float inner = InnerGap, width = TickColumn + inner + MembersWidth;
+        bool scrolls = wraps && width > ImGui.GetContentRegionAvail().X;
+        if (scrolls)
+        {
+            ImGui.SetNextWindowContentSize(new Vector2(width, 0f));
+            ImGui.BeginChild("##party", Vector2.Zero, ImGuiChildFlags.AutoResizeY | ImGuiChildFlags.NavFlattened, ImGuiWindowFlags.HorizontalScrollbar);
+        }
         if (Replace(PartyTick, ref s.PlayParty, inner) && s.PlayParty && s.PlayPartyActors.Count == 0)
             s.PlayPartyActors.AddRange(InitialParty(game));
         ImGui.BeginDisabled(!s.PlayParty);
         DrawMembers(work, s.PlayParty ? s.PlayPartyActors : InitialParty(game), inner);
         ImGui.EndDisabled();
         if (s.PlayParty) DrawKits(work, game, s.PlayPartyActors, inner);
+        if (scrolls) ImGui.EndChild();
     }
 
     private static bool Replace(string label, ref bool value, float inner)

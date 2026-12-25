@@ -30,6 +30,7 @@ public sealed class RecordText(Func<string, int, string> nameOf, Encoding encodi
         { Kind: FieldKind.Equipment } => Choice("Item_Type", at + 1),
         { Kind: FieldKind.Flags } when at < LcfSchema.Flags(field.Of).Count => LcfSchema.Flags(field.Of)[at].Label,
         { Kind: FieldKind.Flags } => $"{at + 1}",
+        { StartsWithNone: true } => at > 0 ? Named(field.Index, at) : None,
         { Index.Length: > 0 } => Named(field.Index, at + 1),
         { Kind: FieldKind.Records } => Row(at + 1, NameOf(LcfSchema.Struct(field.Of), row)),
         _ => $"tile {at + 1}",
@@ -90,8 +91,9 @@ public sealed class RecordText(Func<string, int, string> nameOf, Encoding encodi
 
     private static string Passage(int pass, bool upper)
     {
+        string symbol = Pass.Symbol(pass, upper);
         var shut = new[] { (Pass.Up, "up"), (Pass.Down, "down"), (Pass.Left, "left"), (Pass.Right, "right") }.Where(side => (pass & side.Item1) == 0).Select(side => side.Item2).ToList();
-        return Pass.Symbol(pass, upper) + (shut.Count is > 0 and < 4 ? $", closed {string.Join(", ", shut)}" : "") + ((pass & Pass.Counter) != 0 ? ", counter" : "");
+        return symbol + (shut.Count > 0 && symbol is "○" or "★" ? $", closed {string.Join(", ", shut)}" : "") + ((pass & Pass.Counter) != 0 ? ", counter" : "");
     }
 
     private string Group(IReadOnlyList<FieldDef> fields, ChunkList record, ChunkList other, bool full)

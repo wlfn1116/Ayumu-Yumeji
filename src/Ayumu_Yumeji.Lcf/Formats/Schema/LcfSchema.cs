@@ -33,6 +33,7 @@ public sealed class FieldDef
     public bool Only2003 { get; init; }
     public string Index { get; init; } = "";
     public bool Joined { get; init; }
+    public bool StartsWithNone => Key == "class_set";
 
     public int DefaultFor(bool is2003) => is2003 ? Default2003 : Default;
 
@@ -50,6 +51,8 @@ public sealed class StructDef(string name, IReadOnlyList<FieldDef> fields)
     public FieldDef? Field(string key) => _byKey.GetValueOrDefault(key);
 
     public FieldDef? Field(int number) => _byNumber.GetValueOrDefault(number);
+
+    public bool IsSize(int number) => Fields.Any(field => field.CountId == number);
 }
 
 public static partial class LcfSchema

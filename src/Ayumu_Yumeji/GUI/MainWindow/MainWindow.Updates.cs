@@ -67,7 +67,7 @@ internal sealed partial class MainWindow
         else if (_updater.Installing) DrawDownload();
         else DrawInstall(found);
         if (_updater.InstallProblem is { } problem) WrappedText(Red, problem);
-        if (found.News.Count > 0) ImGui.SeparatorText("What's new");
+        if (found.News.Count > 0) GroupTitle("What's new");
         foreach (var (name, text) in found.News)
         {
             if (found.News.Count > 1) ColoredText(Theme.Title, name);

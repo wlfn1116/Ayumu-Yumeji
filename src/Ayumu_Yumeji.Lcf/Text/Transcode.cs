@@ -30,6 +30,13 @@ public static class Transcode
         }
     }
 
+    public static string Text(string text, Encoding to, ICollection<string>? lost)
+    {
+        if (Fits(text, to)) return text;
+        lost?.Add(text);
+        return to.GetString(to.GetBytes(text));
+    }
+
     public static EventCommand[] Commands(EventCommand[] commands, Encoding from, Encoding to, ICollection<string>? lost)
     {
         if (Same(from, to)) return commands;
@@ -65,7 +72,7 @@ public static class Transcode
     }
 
     public static string LostNote(IEnumerable<string> lost, Encoding to) =>
-        $"Some text has characters this game's code page ({to.CodePage}) can't store; they become question marks. " +
+        $"Some text has characters this game's code page ({to.CodePage}) can't store; they become similar letters or question marks. " +
         $"For example: {string.Join(", ", lost.Distinct().Take(3).Select(text => $"\"{text}\""))}.";
 
     public static ChunkList Record(ChunkList record, string structName, Encoding from, Encoding to, ICollection<string>? lost) =>

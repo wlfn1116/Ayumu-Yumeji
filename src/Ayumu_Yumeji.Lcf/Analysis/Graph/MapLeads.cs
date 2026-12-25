@@ -58,9 +58,8 @@ public sealed class MapLeads
         }
         foreach (var teleport in index.VariableTeleports)
             if (teleport.At.Map == map && teleport.Maps is { Anything: false, Runs.Count: > 0 } maps && maps.Size <= AnalysisLimits.Current.Targets)
-                foreach (var (first, last) in maps.Runs)
-                    for (int target = first; target <= last; target++)
-                        from.Add(new Lead(teleport.At, target, teleport.X, teleport.Y, teleport.Guard, false));
+                foreach (int target in maps.All())
+                    from.Add(new Lead(teleport.At, target, teleport.X, teleport.Y, teleport.Guard, false));
         return Make(map, index.Guards, Sorted(from), Sorted(into));
     }
 

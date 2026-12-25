@@ -5,6 +5,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class MainWindow
 {
+    private readonly DiskCheck _soundFontCheck = new();
+
     partial void UseSoundFont() => SoundFonts.Chosen = Lcf.OnDisk.Typed(_settings.SoundFont);
 
     partial void DrawSoundFont()
@@ -18,6 +20,6 @@ internal sealed partial class MainWindow
         ImGui.PopID();
         HelpMarker("The .sf2 file with the instruments MIDI music is played with.");
         UseSoundFont();
-        if (SoundFonts.Chosen.Length > 0 && !File.Exists(SoundFonts.Chosen)) ColoredText(Yellow, "There is no such file.");
+        WarnOfPath(_soundFontCheck, SoundFonts.Chosen, path => File.Exists(path) ? null : NoSuchFile);
     }
 }

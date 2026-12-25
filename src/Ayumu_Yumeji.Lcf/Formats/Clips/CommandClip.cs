@@ -9,8 +9,12 @@ public sealed record CommandClip(Clip Source, EventCommand[] Commands)
     public static Clip Copy(Game game, IEnumerable<EventCommand> commands, Encoding encoding) =>
         Clip.From(game, Kind, [EventCommand.WriteList(commands)]) with { CodePage = encoding.CodePage };
 
-    public static CommandClip? Of(Clip clip) =>
-        clip.Kind == Kind && clip.Items.Count == 1 && EventCommand.ReadList(clip.Items[0]) is { Length: > 0 } commands ? new CommandClip(clip, commands) : null;
+    public static CommandClip? Of(Clip clip)
+    {
+        if (clip.Kind != Kind || clip.Items.Count != 1) return null;
+        try { return LcfValue.Commands(clip.Items[0]) is { Length: > 0 } commands ? new CommandClip(clip, commands) : null; }
+        catch (Exception ex) when (Clip.Unreadable(ex)) { return null; }
+    }
 
     public EventCommand[]? For(Game game, ICollection<string> lost, ICollection<string> lacks)
     {

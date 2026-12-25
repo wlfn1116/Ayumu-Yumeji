@@ -21,13 +21,16 @@ internal sealed class DatabaseEdits(Workspace work)
 
     private bool Recorded(Database db) => db.Recorded || Terms is { Recorded: true };
 
+    private void Follow(Database db)
+    {
+        if (ReferenceEquals(_of, db) && (_termsOf == null || ReferenceEquals(_termsOf, Terms))) return;
+        (_of, _termsOf, _editing) = (db, null, 0);
+        _steps.Clear();
+    }
+
     public void Watch(Database db)
     {
-        if (!ReferenceEquals(_of, db) || _termsOf != null && !ReferenceEquals(_termsOf, Terms))
-        {
-            (_of, _termsOf, _editing) = (db, null, 0);
-            _steps.Clear();
-        }
+        Follow(db);
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) Keep(db);
         db.SetRecording(true);
     }
@@ -51,6 +54,7 @@ internal sealed class DatabaseEdits(Workspace work)
 
     public List<RecordEdit> Apart(Database db, Action change)
     {
+        Follow(db);
         Keep(db);
         db.SetRecording(true);
         try { change(); }
@@ -64,10 +68,15 @@ internal sealed class DatabaseEdits(Workspace work)
         return db.TakeEdits();
     }
 
+    public void Do(Database db, Action change)
+    {
+        if (Apart(db, change) is { Count: > 0 } records) _steps.Add(new Step(records, []), work.Settings.UndoSteps);
+    }
+
     public void WhenLeft(Database db, bool left, Action<bool> take) => UI.WhenLeft(left, gone =>
     {
         if (!gone) take(false);
-        else if (Apart(db, () => take(true)) is { Count: > 0 } records) _steps.Add(new Step(records, []), work.Settings.UndoSteps);
+        else Do(db, () => take(true));
     });
 
     private void Save(PoFile? terms)

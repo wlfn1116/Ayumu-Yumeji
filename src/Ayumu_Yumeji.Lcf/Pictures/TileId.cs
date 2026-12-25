@@ -25,6 +25,8 @@ public static class TileId
     };
 
     public static int UpperIndex(int id) => Math.Clamp(id - Upper, 0, UpperCount - 1);
+
+    public static bool IsWallTop(int id) => id is >= Terrain and < Lower && (id - Terrain) % 50 is (>= 20 and <= 23) or (>= 33 and <= 37) or 42 or 43 or 45 or 46;
 }
 
 public static class Pass
@@ -33,5 +35,5 @@ public static class Pass
     public const int Any = Down | Left | Right | Up;
 
     public static string Symbol(int pass, bool upper) =>
-        (pass & Above) != 0 ? "★" : !upper && (pass & Wall) != 0 ? "□" : (pass & Any) != 0 ? "○" : "×";
+        !upper && (pass & (Wall | Any)) == Wall ? "□" : (pass & Above) != 0 ? "★" : (pass & Any) != 0 ? "○" : "×";
 }

@@ -10,7 +10,9 @@ public sealed record TranslationUpdate(IReadOnlyList<string> Files, int Added, i
 public sealed class Translation
 {
     public const string DatabaseFile = "RPG_RT.ldb.po", CommonFile = "RPG_RT.ldb.common.po", BattleFile = "RPG_RT.ldb.battle.po", TreeFile = "RPG_RT.lmt.po";
+    private const string MetaFile = "meta.ini";
     public static readonly string[] FontCodes = ["ja_JP", "ko_KR", "zh_CN", "zh_TW", "ru_RU"];
+    private static readonly LanguageMeta NoMeta = new("", "", "");
 
     public string Folder => _sources[0];
     public string Code { get; }
@@ -31,31 +33,41 @@ public sealed class Translation
     {
         (_sources, _plainNeedsNone) = (sources, plainNeedsNone);
         Code = Path.GetFileName(sources[0]);
-        Meta = LcfIO.Readable(ReadMeta) ?? new("", "", "");
+        Meta = LcfIO.Readable(ReadMeta) ?? NoMeta;
     }
 
-    public LanguageMeta ReadMeta()
+    public Encoding FontEncoding(Encoding game) => Meta.Code switch
     {
-        var ini = MetaFile(PathOf("meta.ini"));
-        string Value(string key) => ini.Get("Language", key, Encoding.UTF8) ?? "";
-        return Meta = new(Value("Name"), Value("Description"), Value("Code"));
-    }
+        "" => game,
+        "ja_JP" => Encoding.GetEncoding(932),
+        "ko_KR" => Encoding.GetEncoding(949),
+        "zh_CN" => Encoding.GetEncoding(936),
+        "zh_TW" => Encoding.GetEncoding(950),
+        _ => Encoding.UTF8,
+    };
 
-    private static IniText MetaFile(string path) => IniText.Of(File.Exists(path) ? File.ReadAllBytes(path) : []);
+    public LanguageMeta ReadMeta() => Meta = MetaIn(Ini(Stored(MetaFile)));
 
-    private static void WriteMeta(string folder, string from, LanguageMeta meta)
+    private static IniText Ini(StoredFile file) => IniText.Of(File.Exists(file.ReadPath) ? File.ReadAllBytes(file.ReadPath) : []);
+
+    private static LanguageMeta MetaIn(IniText ini) =>
+        new(ini.Get("Language", "Name", Encoding.UTF8) ?? "", ini.Get("Language", "Description", Encoding.UTF8) ?? "", ini.Get("Language", "Code", Encoding.UTF8) ?? "");
+
+    private static LanguageMeta WriteMeta(StoredFile file, LanguageMeta was, LanguageMeta meta)
     {
-        var ini = MetaFile(from);
-        foreach (var (key, value) in (ReadOnlySpan<(string, string)>)[("Name", meta.Name), ("Description", meta.Description), ("Code", meta.Code)])
-            if (value.Length > 0 || ini.Get("Language", key, Encoding.UTF8) != null) ini.Set("Language", key, Encoding.UTF8.GetBytes(value));
-        Directory.CreateDirectory(folder);
-        SafeWrite.Write(Path.Combine(folder, "meta.ini"), ini.ToBytes(), keep: 0);
+        var ini = Ini(file);
+        foreach (var (key, old, value) in (ReadOnlySpan<(string, string, string)>)
+                 [("Name", was.Name, meta.Name), ("Description", was.Description, meta.Description), ("Code", was.Code, meta.Code)])
+            if (value != old) ini.Set("Language", key, Encoding.UTF8.GetBytes(value));
+        if (file.Under == null) Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
+        file.Write(ini.ToBytes(), keep: 0, force: false);
+        return MetaIn(ini);
     }
 
     public void SaveMeta(LanguageMeta meta)
     {
-        WriteMeta(Folder, PathOf("meta.ini"), meta);
-        Meta = meta;
+        var shown = Meta with { Name = Name };
+        if (meta != shown) Meta = WriteMeta(Stored(MetaFile), shown, meta);
     }
 
     private static readonly string[] LanguageFolders = ["language", "Language", "languages"];
@@ -80,7 +92,8 @@ public sealed class Translation
 
     public static string? FolderProblem(IEnumerable<string> folders, string name)
     {
-        if (name.Length == 0 || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-' or '.')) || name.All(c => c == '.')) return "Letters, digits, underscores, hyphens and dots only.";
+        if (name.Length == 0 || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-' or '.'))) return "Letters, digits, underscores, hyphens and dots only.";
+        if (name.EndsWith('.')) return "A folder name can't end with a dot.";
         if (name.Equals("default", StringComparison.OrdinalIgnoreCase)) return "default is the game's own language.";
         if (folders.Any(folder => Path.GetFileName(folder).Equals(name, StringComparison.OrdinalIgnoreCase))) return "A translation with that folder exists.";
         return null;
@@ -101,7 +114,7 @@ public sealed class Translation
 
         void Fill()
         {
-            WriteMeta(folder, "", meta);
+            WriteMeta(Placed(OnDisk.Place(folder, MetaFile), null), NoMeta, meta);
             foreach (var file in files)
             {
                 file.File = Placed(Path.Combine(folder, file.File.Name), null);
@@ -110,11 +123,13 @@ public sealed class Translation
         }
     }
 
-    public TranslationUpdate Update(IReadOnlyList<PoFile> fresh)
+    public TranslationUpdate Update(IReadOnlyList<PoFile> fresh, IEnumerable<int> unread)
     {
         var touched = new List<string>();
         int added = 0, changed = 0, stale = 0;
-        foreach (var merged in fresh.Select(file => PoMerge.Run(file, Read(file.File.Name), Read(PoFile.StaleName(file.File.Name)))).ToList())
+        var known = fresh.Select(file => file.File.Name).Concat(unread.Select(MapFile)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var textless = FileNames().Where(name => IsMapFile(name) && !known.Contains(name)).Select(name => PoFile.Fresh(name, []));
+        foreach (var merged in fresh.Concat(textless).Select(file => PoMerge.Run(file, Read(file.File.Name), Read(PoFile.StaleName(file.File.Name)))).ToList())
         {
             string fileName = merged.File.File.Name;
             (added, changed, stale) = (added + merged.Added, changed + merged.Changed, stale + merged.Stale);
@@ -129,7 +144,7 @@ public sealed class Translation
     private PoFile? Load(string name)
     {
         var file = Read(name) ?? (name == DatabaseFile ? PoFile.Fresh(name, []) : null);
-        if (file != null) file.File = new StoredFile(Path.Combine(Folder, name), Under(name), file.File.Stamp);
+        if (file != null) file.File = new StoredFile(OnDisk.Place(Folder, name), Under(name), file.File.Stamp);
         return file;
     }
 
@@ -143,13 +158,15 @@ public sealed class Translation
     {
         string path = PathOf(name);
         if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(file.ToBytes())) return false;
-        file.File = Placed(Path.Combine(Folder, name), Under(name));
+        file.File = Stored(name);
         file.Save();
         Reread(name);
         return true;
     }
 
     private string? Under(string name) => _sources.Length > 1 ? Find(name, 1) ?? Path.Combine(_sources[^1], name) : null;
+
+    private StoredFile Stored(string name) => Placed(OnDisk.Place(Folder, name), Under(name));
 
     private static StoredFile Placed(string path, string? under) => new(path, under, FileStamp.Of(path, under));
 
@@ -164,6 +181,9 @@ public sealed class Translation
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
 
     public static string MapFile(int mapId) => $"Map{mapId:0000}.po";
+
+    private static bool IsMapFile(string name) =>
+        name.Length >= 7 && int.TryParse(name.AsSpan(3, 4), out int id) && name.Equals(MapFile(id), StringComparison.OrdinalIgnoreCase);
 
     public PoFile? Po(string name) => _files.GetOrAdd(name, static (name, language) => new(() => language.Readable(name)), this).Value;
 
@@ -198,14 +218,14 @@ public sealed class Translation
         return stamps;
     }
 
-    public string? Message(int mapId, string original) =>
-        original.Length == 0 ? null : Po(mapId == 0 ? CommonFile : MapFile(mapId))?.Lookup(original);
+    public string? Message(int mapId, string original, string context = "") =>
+        original.Length == 0 ? null : Po(mapId == 0 ? CommonFile : MapFile(mapId))?.Lookup(original, context);
 
-    public string? BattleMessage(string original) => original.Length == 0 ? null : Po(BattleFile)?.Lookup(original);
+    public string? BattleMessage(string original, string context = "") => original.Length == 0 ? null : Po(BattleFile)?.Lookup(original, context);
 
     public string? MapName(string original) => original.Length == 0 ? null : Po(TreeFile)?.Lookup(original);
 
     public PoFile? Terms => Po(DatabaseFile);
 
-    public string? Term(string original) => original.Length == 0 ? null : Terms?.Lookup(original);
+    public string? Term(string original, string context = "") => original.Length == 0 ? null : Terms?.Lookup(original, context);
 }

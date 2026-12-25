@@ -10,7 +10,7 @@ internal sealed partial class TranslationTab
     private const string NewDialog = "New translation", DetailsDialog = "Translation details";
 
     private readonly Background<List<PoFile>> _reading = new();
-    private (Game Game, Action<List<PoFile>> Write)? _asked;
+    private (Game Game, TranslationSource Source, Action<List<PoFile>, IReadOnlyCollection<int>> Write)? _asked;
     private string _folder = "", _name = "", _description = "", _code = "", _detailsOf = "";
     private bool _openNew, _openDetails;
 
@@ -95,7 +95,7 @@ internal sealed partial class TranslationTab
         if (work.ReadOnly) return;
         string folder = _folder.Trim();
         var meta = Meta(folder);
-        StartReading(game, files => CreateWith(game, folder, meta, files));
+        StartReading(game, (files, _) => CreateWith(game, folder, meta, files));
     }
 
     private void Details()
@@ -114,15 +114,15 @@ internal sealed partial class TranslationTab
     private void Update()
     {
         if (work.Game is not { } game || _language is not { } language) return;
-        StartReading(game, files => UpdateWith(language, files));
+        StartReading(game, (files, unread) => UpdateWith(language, files, unread));
     }
 
-    private void StartReading(Game game, Action<List<PoFile>> write)
+    private void StartReading(Game game, Action<List<PoFile>, IReadOnlyCollection<int>> write)
     {
         try
         {
             var source = TranslationSource.Take(game);
-            _asked = (game, write);
+            _asked = (game, source, write);
             _reading.Start((cancel, report) => source.Build(cancel, report));
         }
         catch (Exception ex) when (LcfIO.Failed(ex)) { CouldNotRead(ex); }
@@ -132,7 +132,7 @@ internal sealed partial class TranslationTab
 
     private void TakeReading(Game game)
     {
-        if (_asked is not ({ } of, { } write)) return;
+        if (_asked is not ({ } of, { } source, { } write)) return;
         bool closed = !ReferenceEquals(of, game);
         if (closed || work.ReadOnly)
         {
@@ -148,9 +148,11 @@ internal sealed partial class TranslationTab
             CouldNotRead(error);
             return;
         }
+        var unread = source.Unread;
+        if (unread.Count > 0) work.Log.LogWarning($"Could not read {Words.Listed(unread.Order().Select(id => $"map {id:0000}"))}, so {(unread.Count == 1 ? "its" : "their")} text was left out.");
         work.Guard(() =>
         {
-            try { write(files); }
+            try { write(files, unread); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 work.Log.LogError($"Could not write the translation: {ex.Message}");
@@ -171,11 +173,11 @@ internal sealed partial class TranslationTab
         Choose(made);
     }
 
-    private void UpdateWith(Translation language, List<PoFile> files)
+    private void UpdateWith(Translation language, List<PoFile> files, IReadOnlyCollection<int> unread)
     {
         if (_language?.Folder == language.Folder) language = _language;
         TranslationUpdate report;
-        try { report = language.Update(files); }
+        try { report = language.Update(files, unread); }
         finally { work.TranslationChanged(); }
         work.Log.Log(report.Files.Count == 0 ? $"{language.Code} is up to date."
             : $"Updated {language.Code}: {Words.Counted(report.Files.Count, "file")} written, {report.Added} new, {report.Changed} changed, {report.Stale} moved to .stale.po files.");

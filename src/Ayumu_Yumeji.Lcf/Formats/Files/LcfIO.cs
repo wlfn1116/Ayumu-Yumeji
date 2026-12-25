@@ -17,26 +17,33 @@ public static class LcfIO
         return name;
     }
 
-    public static ChunkList ReadStruct(ReadOnlyMemory<byte> data, ref int pos)
+    public static ChunkList ReadStruct(ReadOnlyMemory<byte> data, ref int pos) => ReadStruct(data, ref pos, out _);
+
+    internal static ChunkList ReadStruct(ReadOnlyMemory<byte> data, ref int pos, out bool ended)
     {
         var span = data.Span;
         var list = new ChunkList(Fields(span, pos));
+        int end = pos;
         while (NextField(span, ref pos, out int id, out int length))
         {
             list.Add(new Chunk(id, data.Slice(pos, length)));
-            pos += length;
+            end = pos += length;
         }
+        ended = pos > end;
         return list;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool NextField(ReadOnlySpan<byte> data, ref int pos, out int id, out int length)
     {
         id = length = 0;
         if (pos >= data.Length || (id = Ber.Read(data, ref pos)) == 0) return false;
         length = Ber.Read(data, ref pos);
-        if ((uint)length > (uint)(data.Length - pos)) throw new InvalidDataException($"Field {id} runs past the end of its struct.");
+        if ((uint)length > (uint)(data.Length - pos)) throw TooLong(id);
         return true;
     }
+
+    private static InvalidDataException TooLong(int field) => new($"Field {field} runs past the end of its struct.");
 
     private static int Fields(ReadOnlySpan<byte> data, int pos)
     {
@@ -54,19 +61,27 @@ public static class LcfIO
     {
         if (data is not { } bytes) return [];
         int pos = 0;
-        return ReadStruct(bytes, ref pos);
+        var fields = ReadStruct(bytes, ref pos);
+        CheckEnd(bytes, pos);
+        return fields;
     }
 
     public static SortedDictionary<int, ChunkList> ReadArray(ReadOnlyMemory<byte> data, ref int pos)
     {
         var items = new SortedDictionary<int, ChunkList>();
-        int count = Ber.Read(data.Span, ref pos);
-        for (int i = 0; i < count && pos < data.Length; i++)
+        for (int left = Ber.Read(data.Span, ref pos); left > 0; left--)
         {
             int index = Ber.Read(data.Span, ref pos);
-            items[index] = ReadStruct(data, ref pos);
+            if (!items.TryAdd(index, ReadStruct(data, ref pos))) throw Damaged;
         }
         return items;
+    }
+
+    internal static InvalidDataException Damaged => new("The file is damaged.");
+
+    internal static void CheckEnd(ReadOnlyMemory<byte> part, int pos)
+    {
+        if (pos < part.Length) throw Damaged;
     }
 
     public static bool Failed(Exception ex) =>
@@ -82,7 +97,9 @@ public static class LcfIO
     {
         if (data is not { Length: > 0 } bytes) return [];
         int pos = 0;
-        return ReadArray(bytes, ref pos);
+        var items = ReadArray(bytes, ref pos);
+        CheckEnd(bytes, pos);
+        return items;
     }
 
     public static List<KeyValuePair<int, ChunkList>> ReadItems(ReadOnlyMemory<byte>? data) =>
@@ -97,20 +114,18 @@ public static class LcfIO
         int count = Ber.Read(bytes.Span, ref pos);
         var items = new List<T>(Math.Clamp(count, 0, bytes.Length - pos));
         bool ordered = true;
-        for (int i = 0; i < count && pos < bytes.Length; i++)
+        for (int i = 0; i < count; i++)
         {
             int id = Ber.Read(bytes.Span, ref pos);
             if (items.Count > 0 && id <= numberOf(items[^1])) ordered = false;
             items.Add(read(id, bytes, ref pos));
         }
+        CheckEnd(bytes, pos);
         if (ordered) return items;
-        var sorted = new List<T>(items.Count);
-        foreach (var item in items.OrderBy(numberOf))
-        {
-            if (sorted.Count > 0 && numberOf(sorted[^1]) == numberOf(item)) sorted[^1] = item;
-            else sorted.Add(item);
-        }
-        return sorted;
+        items = [.. items.OrderBy(numberOf)];
+        for (int i = 1; i < items.Count; i++)
+            if (numberOf(items[i]) == numberOf(items[i - 1])) throw Damaged;
+        return items;
     }
 
     public static void WriteStruct(Stream to, ChunkList chunks, bool terminate = true)
@@ -122,13 +137,6 @@ public static class LcfIO
             to.Write(chunk.Data.Span);
         }
         if (terminate) to.WriteByte(0);
-    }
-
-    public static int StructSize(ChunkList chunks)
-    {
-        int size = 0;
-        foreach (var chunk in chunks) size += Ber.Size(chunk.Id) + Ber.Size(chunk.Data.Length) + chunk.Data.Length;
-        return size;
     }
 
     public static byte[] StructBytes(ChunkList chunks)
@@ -167,6 +175,7 @@ public static class LcfIO
     {
         if (data is not { } bytes) return [];
         var values = MemoryMarshal.Cast<byte, T>(bytes.Span).ToArray();
+        CheckEnd(bytes, values.Length * Unsafe.SizeOf<T>());
         LittleEndian(MemoryMarshal.AsBytes(values.AsSpan()), Unsafe.SizeOf<T>());
         return values;
     }

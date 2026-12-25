@@ -28,6 +28,7 @@ public sealed partial class Map
     private bool _settingsChanged;
     private bool _is2003;
     private bool _counted;
+    private int _steamSaveCount;
 
     public ushort[] Lower
     {
@@ -88,11 +89,11 @@ public sealed partial class Map
     public static void Reencode(MapEvent ev, Encoding from, Encoding to, ICollection<string>? lost)
     {
         if (Transcode.Same(from, to)) return;
-        if (!Transcode.Fits(ev.Name, to)) lost?.Add(ev.Name);
+        ev.Name = Transcode.Text(ev.Name, to, lost);
         foreach (var page in ev.Pages)
         {
             page.Commands = Transcode.Commands(page.Commands, from, to, lost);
-            if (!Transcode.Fits(page.CharSet, to)) lost?.Add(page.CharSet);
+            page.CharSet = Transcode.Text(page.CharSet, to, lost);
             var route = page.Route(from);
             if (!route.Steps.Exists(step => step.Text.Length > 0)) continue;
             foreach (var step in route.Steps) Transcode.Step(step, to, lost);
@@ -112,8 +113,7 @@ public sealed partial class Map
 
     public string? Save(int keep, bool force = false)
     {
-        byte[] bytes = FileBytes();
-        string? backup = File.Write(File.Under is { } under && BackAs(under) ? System.IO.File.ReadAllBytes(under) : bytes, keep, force);
+        string? backup = File.Write(FileBytes(), keep, force, BackAs);
         MarkSaved();
         return backup;
     }
@@ -146,11 +146,15 @@ public sealed partial class Map
 
     private void Read(Encoding enc)
     {
+        _lcf.RequireUpTo(0x5B, File.Path);
         ChipsetId = Raw.Int(1, 1);
         Width = Raw.Int(2, 20);
         Height = Raw.Int(3, 15);
         if (Width < 1 || Height < 1 || (long)Width * Height > FileLimits.MapSquares)
             throw new InvalidDataException($"The map's size, {Width} x {Height}, is not one a map can have.");
+        foreach (int layer in (ReadOnlySpan<int>)[0x47, 0x48])
+            if (Raw.Get(layer) is { Length: > 0 } tiles && tiles.Length != Width * Height * sizeof(ushort))
+                throw new InvalidDataException($"The map's tiles don't fit its size, {Width} x {Height}.");
         ScrollType = Raw.Int(0x0B);
         HasParallax = Raw.Flag(0x1F);
         ParallaxName = Raw.Str(0x20, enc);
@@ -161,17 +165,17 @@ public sealed partial class Map
         ParallaxAutoY = Raw.Flag(0x25);
         ParallaxSpeedY = Raw.Int(0x26);
         SaveCount = Raw.Int(0x5B);
+        _steamSaveCount = Raw.Int(0x5A);
+        RequireWholeDungeon();
 
         foreach (var ev in new EventReader(enc).Read(Raw.Get(0x51))) Events.Add(ev.Id, ev);
     }
 
     private static ushort[] Layer(ReadOnlyMemory<byte>? data, int cells, ushort blank)
     {
-        var tiles = LcfIO.Numbers<ushort>(data);
-        if (tiles.Length == cells) return tiles;
+        if (data is { Length: > 0 }) return LcfIO.Numbers<ushort>(data);
         var layer = new ushort[cells];
         Array.Fill(layer, blank);
-        tiles.AsSpan(0, Math.Min(tiles.Length, cells)).CopyTo(layer);
         return layer;
     }
 
@@ -256,6 +260,8 @@ public sealed partial class Map
     }
 
     public DungeonSettings Dungeon => Lcf.Dungeon.Read(Raw, out _);
+
+    private void RequireWholeDungeon() => _ = Dungeon;
 
     public (int Id, ReadOnlyMemory<byte>? Data)[] DungeonFields() => [.. Lcf.Dungeon.Fields.Select(id => (id, Raw.Get(id)))];
 
@@ -405,6 +411,7 @@ public sealed partial class Map
             {
                 SaveCount++;
                 Raw.SetInt(0x5B, SaveCount);
+                if (Raw.Has(0x5A)) Raw.SetInt(0x5A, ++_steamSaveCount);
                 _counted = true;
             }
         }
@@ -414,7 +421,10 @@ public sealed partial class Map
     public byte[] FileBytes() => ProjectFiles.ForFile(File.Path, ToBytes(), LcfPart.Map, _encoding, _is2003);
 
     private bool BackAs(string under) =>
-        System.IO.File.Exists(under) && LcfFile.Read(ProjectFiles.Read(under, LcfPart.Map, _encoding, _is2003), "LcfMapUnit", Path.GetFileName(under)).Top.Except([0x5B]).Same(Raw.Except([0x5B]));
+        LcfIO.Readable(() => LcfFile.Read(ProjectFiles.Read(under, LcfPart.Map, _encoding, _is2003), "LcfMapUnit", Path.GetFileName(under)).Top) is { } below &&
+        below.Except(SaveCounts).Same(Raw.Except(SaveCounts));
+
+    private static readonly int[] SaveCounts = [0x5A, 0x5B];
 
     public void MarkSaved()
     {

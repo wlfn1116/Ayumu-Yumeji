@@ -18,11 +18,11 @@ internal sealed class MidiSource : SampleSource
     private int _next;
     private long _frame;
 
-    private MidiSource(MidiMessage[] messages, long length, SoundFont sounds, int tempo, int balance)
+    private MidiSource(MidiMessage[] messages, long length, long loopFrom, SoundFont sounds, int tempo, int balance)
     {
         (_messages, _balance, _synth) = (messages, balance, new Synthesizer(sounds, SynthRate));
         _framesPerMicro = SynthRate / 1e6 * 100 / tempo;
-        (Rate, Frames) = (SynthRate, (long)(length * _framesPerMicro));
+        (Rate, Frames, LoopFrom) = (SynthRate, (long)(length * _framesPerMicro), (long)(loopFrom * _framesPerMicro));
         Center();
     }
 
@@ -32,8 +32,17 @@ internal sealed class MidiSource : SampleSource
         lock (Gate)
         {
             DateTime written = File.GetLastWriteTimeUtc(soundFont);
-            if (_loaded is not { } held || held.Path != soundFont || held.Written != written) _loaded = held = (soundFont, written, new SoundFont(soundFont));
-            return new MidiSource(read.Messages, read.Length, held.Sounds, tempo, balance);
+            if (_loaded is not { } held || held.Path != soundFont || held.Written != written) _loaded = held = (soundFont, written, Load(soundFont));
+            return new MidiSource(read.Messages, read.Length, read.LoopFrom, held.Sounds, tempo, balance);
+        }
+    }
+
+    private static SoundFont Load(string path)
+    {
+        try { return new SoundFont(path); }
+        catch (Exception ex) when (ex is EndOfStreamException or not (IOException or UnauthorizedAccessException))
+        {
+            throw new InvalidDataException($"{Path.GetFileName(path)} isn't a SoundFont this can use.");
         }
     }
 
@@ -76,7 +85,8 @@ internal sealed class MidiSource : SampleSource
 
     public override void Rewind()
     {
-        (_next, _frame) = (0, 0);
+        (_next, _frame) = (0, LoopFrom);
+        while (_next < _messages.Length && Due(_next) < LoopFrom) _next++;
         _synth.NoteOffAll(false);
     }
 }

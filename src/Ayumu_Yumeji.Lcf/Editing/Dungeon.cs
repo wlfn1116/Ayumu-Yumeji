@@ -60,8 +60,9 @@ public static class Dungeon
         raw.SetInt(0x36, s.FloorC ? 1 : 0);
         raw.SetInt(0x37, s.ObstacleB ? 1 : 0);
         raw.SetInt(0x38, s.ObstacleC ? 1 : 0);
-        raw.Set(0x3C, LcfIO.NumberBytes<int>([.. s.Tiles.Select(n => n % DungeonSettings.Columns)]));
-        raw.Set(0x3D, LcfIO.NumberBytes<int>([.. s.Tiles.Select(n => n / DungeonSettings.Columns)]));
+        int[] places = [.. s.Tiles.Select((n, slot) => slot < DungeonSettings.ObstacleA ? TileId.LowerKind(TileId.Lower + n) : Block(n)[0])];
+        raw.Set(0x3C, LcfIO.NumberBytes<int>([.. places.Select(n => n % DungeonSettings.Columns)]));
+        raw.Set(0x3D, LcfIO.NumberBytes<int>([.. places.Select(n => n / DungeonSettings.Columns)]));
         var ids = new List<short>();
         for (int slot = 0; slot < 6; slot++) ids.Add((short)(TileId.Lower + s.Tiles[slot]));
         for (int slot = 6; slot < 9; slot++) ids.AddRange(Block(s.Tiles[slot]).Select(n => (short)(TileId.Upper + n)));
@@ -105,9 +106,8 @@ public static class Dungeon
                 ushort tile;
                 if (open[x + y * width])
                 {
-                    double roll = rng.NextDouble();
-                    tile = s.FloorC && roll < 0.05 ? Low(DungeonSettings.FloorCTile)
-                         : s.FloorB && roll < 0.05 + 0.15 ? Low(DungeonSettings.FloorBTile) : Low(DungeonSettings.FloorA);
+                    int roll = rng.Next(4 + (s.FloorB ? 2 : 0) + (s.FloorC ? 1 : 0));
+                    tile = Low(roll < 4 ? DungeonSettings.FloorA : s.FloorB && roll < 6 ? DungeonSettings.FloorBTile : DungeonSettings.FloorCTile);
                 }
                 else if (Open(x, y + 1)) tile = Low(DungeonSettings.LowerWall);
                 else if (s.UpperWall && y + 1 < height && !open[x + (y + 1) * width] && Open(x, y + 2)) tile = Low(DungeonSettings.UpperWallTile);

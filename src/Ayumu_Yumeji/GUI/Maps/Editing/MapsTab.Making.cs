@@ -66,7 +66,7 @@ internal sealed partial class MapsTab
         try
         {
             if (plan.Events.Count > 0) edits = work.Edits.Apart(db, () => making.Apply(plan));
-            else making.Apply(plan);
+            else work.Edits.Do(db, () => making.Apply(plan));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

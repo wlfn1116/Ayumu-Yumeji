@@ -101,7 +101,7 @@ internal sealed partial class Workspace
         GameChanged();
         Log.Log($"Read {Words.Counted(index.MapCount, "map")}: {Words.Counted(index.EventCount, "event")}, {Words.Counted(index.CommandCount, "command")}.");
         if (index.Failed.Count > 0)
-            Log.LogWarning($"{index.Failed.Count} maps could not be read: {string.Join(", ", index.Failed.Take(8).Select(f => f.ToString("0000")))}" +
+            Log.LogWarning($"{Words.Counted(index.Failed.Count, "map")} could not be read: {string.Join(", ", index.Failed.Take(8).Select(f => f.ToString("0000")))}" +
                            (index.Failed.Count > 8 ? "..." : ""));
     }
 }

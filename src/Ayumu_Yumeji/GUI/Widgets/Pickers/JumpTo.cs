@@ -15,18 +15,20 @@ internal sealed class JumpTo
 
     private static readonly (DbSection Section, string Kind)[] Records =
     [
-        (DbSections.Actors, "Actor"), (DbSections.Classes, "Class"), (DbSections.Skills, "Skill"), (DbSections.Items, "Item"),
+        (DbSections.StringVariables, "String variable"), (DbSections.Actors, "Actor"), (DbSections.Classes, "Class"),
+        (DbSections.Skills, "Skill"), (DbSections.Items, "Item"),
         (DbSections.Enemies, "Enemy"), (DbSections.Troops, "Troop"), (DbSections.Elements, "Element"), (DbSections.States, "State"),
         (DbSections.Animations, "Animation"), (DbSections.BattlerAnimations, "Battler animation"), (DbSections.Terrain, "Terrain"),
         (DbSections.Tilesets, "Tileset"),
     ];
 
-    private readonly List<Place> _places = [], _events = [];
-    private readonly List<Place> _found = [];
+    private List<Place> _places = [], _events = [], _found = [];
     private (int Game, int Translation) _madeFor = (-1, -1);
     private string _query = "", _applied = "\0";
     private int _picked;
     private bool _scroll;
+
+    public void Forget() => (_places, _events, _found, _madeFor) = ([], [], [], (-1, -1));
 
     public void Draw(Workspace work)
     {
@@ -36,10 +38,11 @@ internal sealed class JumpTo
             (_query, _applied, _picked) = ("", "\0", 0);
             ImGui.OpenPopup(Popup);
         }
-        var viewport = ImGui.GetMainViewport();
-        ImGui.SetNextWindowPos(viewport.WorkPos + new Vector2(viewport.WorkSize.X * 0.5f, Em(3f)), ImGuiCond.Appearing, new Vector2(0.5f, 0f));
-        ImGui.SetNextWindowSize(new Vector2(MathF.Min(Em(48f), viewport.WorkSize.X - Em(2f)), 0f));
-        if (!ImGui.BeginPopup(Popup, ImGuiWindowFlags.NoNav)) return;
+        var room = ImGui.GetMainViewport().WorkSize;
+        uint id = ImGui.GetID(Popup);
+        PlaceDialog(id, new Vector2(room.X * 0.5f, Em(3f)), new Vector2(0.5f, 0f));
+        ImGui.SetNextWindowSize(new Vector2(MathF.Min(Em(48f), room.X - Em(2f)), 0f));
+        if (!KeepPlace(id, ImGui.BeginPopup(Popup, ImGuiWindowFlags.NoNav))) return;
 
         Make(game, work);
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
@@ -62,7 +65,7 @@ internal sealed class JumpTo
         ImGui.BeginChild("##jump_found", new Vector2(0f, line * Math.Clamp(count, 1, Lines) + style.WindowPadding.Y * 2f - style.ItemSpacing.Y), ImGuiChildFlags.Borders);
         if (count == 0) ColoredText(Gray, "Nothing matches.");
         float right = ImGui.GetContentRegionAvail().X;
-        foreach (int row in VisibleRows(count, line))
+        foreach (int row in VisibleRows(count, line, _scroll ? _picked : -1))
         {
             var place = _found[row];
             ImGui.PushID(row);

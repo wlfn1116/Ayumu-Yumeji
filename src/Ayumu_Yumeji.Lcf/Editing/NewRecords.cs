@@ -88,7 +88,7 @@ public sealed class NewRecords
 
     public bool ShowsPicture(int number, int exceptIn = 0) =>
         _known.Index.MapPictures.Contains(number) || _known.Unsaved.MapPictures.Contains(number) ||
-        Database.CommonEvents.Values.Any(common => common.Id != exceptIn && Array.Exists(common.Commands, c => c.Code == Cmd.ShowPicture && c.Arg(0) == number));
+        Database.CommonEvents.Values.Any(common => common.Id != exceptIn && Array.Exists(common.Commands, c => c.ShownPictureNumber == number));
 
     public int[] FreePictures(int from, int count)
     {
@@ -119,6 +119,7 @@ public sealed class NewRecords
     {
         int count = Database.Count(section), id = count + 1;
         while (id > 1 && Blank(section, id - 1)) id--;
+        while (Used(section, id)) id++;
         if (id > count) Database.Resize(section, id);
         else Database.Clear(section, [id]);
         Database.SetName(section, id, name);
@@ -128,5 +129,8 @@ public sealed class NewRecords
 
     private bool Blank(DbSection section, int id) =>
         Database.Table(section).TryGetValue(id, out var record) && (record.Count == 0 || section == DbSections.CommonEvents && Database.Name(section, id).Length == 0 && EventCommand.Body(Database.Commands(id)).Count == 0) &&
-        !_known.Index.Table(section).ContainsKey(id) && !_known.Unsaved.Table(section).ContainsKey(id) && !RecordUses.Of(Database, section, id).Any();
+        !Used(section, id);
+
+    private bool Used(DbSection section, int id) =>
+        _known.Index.Table(section).ContainsKey(id) || _known.Unsaved.Table(section).ContainsKey(id) || RecordUses.Of(Database, section, id).Any();
 }

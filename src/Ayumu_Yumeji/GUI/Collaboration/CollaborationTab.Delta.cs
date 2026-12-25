@@ -152,7 +152,7 @@ internal sealed partial class CollaborationTab
 
     private string Titled(DeltaChange change) => $"{change.Type} {Shown(change)}".TrimEnd();
 
-    private float WidestName(IEnumerable<DeltaChange> changes) => changes.Select(change => TextWidth(Shown(change))).DefaultIfEmpty().Max();
+    private float WidestName(IEnumerable<DeltaChange> changes) => changes.Select(change => ImGui.CalcTextSize(Shown(change)).X).DefaultIfEmpty().Max();
 
     private static void ChangeColumns(float name)
     {

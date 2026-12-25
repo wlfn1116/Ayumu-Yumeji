@@ -96,12 +96,12 @@ internal sealed partial class MapsTab
 
     private void DrawStepButtons(Game game, bool name)
     {
-        ImGui.BeginDisabled(_place <= 0);
+        ImGui.BeginDisabled(PlaceBeside(game, _place, -1) < 0);
         if (Glyphs.Button("Back", Glyph.Back, name: name)) Step(game, -1);
         ImGui.EndDisabled();
         Tip("Go back to the previous map and view. Alt+Left or the mouse's back button.", disabled: true);
         ImGui.SameLine(0, InnerGap);
-        ImGui.BeginDisabled(_place >= _places.Count - 1);
+        ImGui.BeginDisabled(PlaceBeside(game, _place, 1) < 0);
         if (Glyphs.Button("Forward", Glyph.Forward, name: name)) Step(game, 1);
         ImGui.EndDisabled();
         Tip("Go forward again. Alt+Right or the mouse's forward button.", disabled: true);

@@ -313,7 +313,7 @@ internal sealed partial class ExplorerTab
             float wide = ImGui.GetContentRegionAvail().X - indent;
             dl.AddText(at, ImGui.GetColorU32(ImGuiCol.Text), Fit(label, wide));
             dl.AddText(at + new Vector2(under, line + style.ItemSpacing.Y * 0.5f), ImGui.GetColorU32(Gray), Fit(detail, wide - under));
-            if (ImGui.IsItemHovered() && (TextWidth(label) > wide || TextWidth(detail) > wide - under)) WrappedTooltip(label + "\n" + detail);
+            if (ImGui.IsItemHovered() && (ImGui.CalcTextSize(label).X > wide || ImGui.CalcTextSize(detail).X > wide - under)) WrappedTooltip(label + "\n" + detail);
             ImGui.PopID();
         }
     }

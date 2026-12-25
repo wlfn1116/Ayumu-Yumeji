@@ -99,11 +99,13 @@ internal sealed class MapTabs
         return _closed.Count > 0 ? _closed[^1].Map : 0;
     }
 
+    public void ForgetClosed() => _closed.RemoveAt(_closed.Count - 1);
+
     public void Reopen()
     {
         if (_closed.Count == 0) return;
         var closed = _closed[^1];
-        _closed.RemoveAt(_closed.Count - 1);
+        ForgetClosed();
         _replaced = null;
         int at = IndexOf(closed.Map);
         if (at < 0) _tabs.Insert(at = Math.Min(closed.At, _tabs.Count), new Tab(++_keys, closed.Map) { View = closed.View });

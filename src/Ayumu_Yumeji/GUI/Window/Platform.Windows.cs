@@ -14,6 +14,8 @@ internal static class Platform
 
     public static void AfterStart() { }
 
+    public static void AskBeforeShutdown(SDLWindowPtr window, Func<bool> unsaved) => SessionEnd.Watch(window, unsaved);
+
     public static void BeforeQuit() { }
 
     public static void Note(ref SDLEvent sdlEvent) { }

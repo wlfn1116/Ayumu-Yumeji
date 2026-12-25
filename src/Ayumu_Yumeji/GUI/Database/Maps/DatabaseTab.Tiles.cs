@@ -41,12 +41,15 @@ internal sealed partial class DatabaseTab
 
     public void Dispose() => _palettes.Release();
 
-    private static int NextPassage(int pass, bool upper)
+    private static bool CanBeWall(int tile, bool upper) => !upper && TileId.OfLowerKind(tile) is >= TileId.Terrain and < TileId.Lower;
+
+    private static int NextPassage(int pass, int tile, bool upper) => Pass.Symbol(pass, upper) switch
     {
-        if ((pass & Pass.Above) != 0) return upper ? Pass.Any : Pass.Wall | Pass.Any;
-        if (!upper && (pass & Pass.Wall) != 0) return Pass.Any;
-        return (pass & Pass.Any) != 0 ? 0 : Pass.Above | Pass.Any;
-    }
+        "○" => 0,
+        "×" => Pass.Above | Pass.Any,
+        "★" when CanBeWall(tile, upper) => Pass.Above | Pass.Wall,
+        _ => Pass.Any,
+    };
 
     private void ReadTiles(ChunkList record)
     {
@@ -98,7 +101,7 @@ internal sealed partial class DatabaseTab
         Box("Edit mode", 0, 1);
         ModeButton("Terrain", TileMode.Terrain);
         ModeButton("Passability", TileMode.Passage,
-            "Click a tile, or press Space on it, to cycle: walkable (○), blocked (×), drawn above characters (★), and for lower tiles, wall top (□).");
+            "Click a tile, or press Space on it, to cycle: walkable (○), blocked (×), drawn above characters (★), and for terrain tiles, wall (□), where characters can only walk behind the top.");
         ModeButton("Passage (4 dir)", TileMode.Directions,
             "Click a side of a tile to open or close it. With the keyboard, Shift+arrow keys open or close that side, and Space opens or closes all four.");
         ModeButton("Counter", TileMode.Counter);
@@ -317,8 +320,8 @@ internal sealed partial class DatabaseTab
         int pass = (upper ? _upper : _lower)[tile], to;
         if (_tileMode == TileMode.Passage)
         {
-            if (first) (_dragValue, _dragging) = (NextPassage(pass, upper), true);
-            if (!_dragging) return false;
+            if (first) (_dragValue, _dragging) = (NextPassage(pass, tile, upper), true);
+            if (!_dragging || (_dragValue & Pass.Wall) != 0 && !CanBeWall(tile, upper)) return false;
             to = pass & Pass.Counter | _dragValue;
         }
         else if (_tileMode == TileMode.Counter)

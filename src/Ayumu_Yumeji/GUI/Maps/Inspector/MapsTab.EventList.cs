@@ -57,8 +57,8 @@ internal sealed partial class MapsTab
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             string number = ev.Id.ToString("0000");
-            bool chosen = _chosen.ContainsKey(ev.Id), picked = RowSelectable(Id("##ev", number), chosen), enter = EnterOnItem();
-            if (picked) ClickRow(rows, i);
+            bool chosen = _chosen.ContainsKey(ev.Id), picked = RowSelectable(Id("##ev", number), chosen), onto = ShiftedOnto(), enter = EnterOnItem();
+            if (picked || onto) ClickRow(rows, i, onto);
             else if (enter && ev.Id != _selected)
             {
                 if (chosen) SetSelected(ev.Id);
@@ -97,11 +97,11 @@ internal sealed partial class MapsTab
         _ => null,
     };
 
-    private void ClickRow(List<MapEvent> rows, int row)
+    private void ClickRow(List<MapEvent> rows, int row, bool extend)
     {
         var ev = rows[row];
         var io = ImGui.GetIO();
-        if (io.KeyShift)
+        if (extend || io.KeyShift)
         {
             int from = rows.FindIndex(e => e.Id == _eventAnchor);
             if (from < 0) (from, _eventAnchor) = (row, ev.Id);

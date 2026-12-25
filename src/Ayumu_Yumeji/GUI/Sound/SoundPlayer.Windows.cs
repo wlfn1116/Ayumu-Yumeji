@@ -16,7 +16,7 @@ internal sealed partial class SoundPlayer
     private static int _made;
     private readonly string _alias = $"ayumu_yumeji_preview{Interlocked.Increment(ref _made)}";
 
-    private MediaPlayer? _media;
+    private Media? _media;
     private MidiPlayer? _midi;
     private bool _device;
     private double _asked;
@@ -54,7 +54,9 @@ internal sealed partial class SoundPlayer
         public Task<Started> Task = null!;
     }
 
-    private sealed record Started(MediaPlayer? Media, MidiPlayer? Midi, bool Device, bool Unpacked, string? Why, Signals Signals);
+    private sealed record Media(MediaPlayer Player, MediaSource Source);
+
+    private sealed record Started(Media? Media, MidiPlayer? Midi, bool Device, bool Unpacked, string? Why, Signals Signals);
 
     private static class Mci
     {
@@ -94,10 +96,7 @@ internal sealed partial class SoundPlayer
         start.Task = Task.Run(() =>
         {
             try { return Make(start, path, kind, why, how, heard, level, loop, signals); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UriFormatException or COMException or InvalidOperationException)
-            {
-                return new Started(null, null, false, false, ex.Message, signals);
-            }
+            catch (Exception ex) { return new Started(null, null, false, false, ex.Message, signals); }
         });
     }
 
@@ -122,9 +121,9 @@ internal sealed partial class SoundPlayer
             if (how.Tempo != 100 && Retimed(path, how.Tempo) is { } retimed)
             {
                 if (start.Cancelled) return new Started(null, null, false, false, null, signals);
-                return new Started(Media(FromWave(retimed), how.Balance, level, loop, signals), null, false, false, null, signals);
+                return new Started(StartMedia(FromWave(retimed), how.Balance, level, loop, signals), null, false, false, null, signals);
             }
-            return new Started(Media(MediaSource.CreateFromUri(new Uri(path)), how.Balance, level, loop, signals), null, false, false, null, signals);
+            return new Started(StartMedia(MediaSource.CreateFromUri(new Uri(path)), how.Balance, level, loop, signals), null, false, false, null, signals);
         }
         if (kind == Kind.Unpack && path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) && Unpacked(path) is { } wave)
         {
@@ -132,7 +131,7 @@ internal sealed partial class SoundPlayer
             try
             {
                 byte[] played = how.Tempo != 100 ? WaveUnpacker.Retimed(wave, how.Tempo) ?? wave : wave;
-                return new Started(Media(FromWave(played), how.Balance, level, loop, signals), null, false, true, null, signals);
+                return new Started(StartMedia(FromWave(played), how.Balance, level, loop, signals), null, false, true, null, signals);
             }
             catch (Exception ex) when (ex is COMException or InvalidOperationException)
             {
@@ -141,7 +140,7 @@ internal sealed partial class SoundPlayer
         return Open(start, path, kind == Kind.Sequencer ? "sequencer" : "mpegvideo", level, why, signals);
     }
 
-    private static MediaPlayer Media(MediaSource source, int balance, int level, bool loop, Signals signals)
+    private static Media StartMedia(MediaSource source, int balance, int level, bool loop, Signals signals)
     {
         var media = new MediaPlayer { Volume = level / 1000.0, AudioBalance = (balance - 50) / 50.0, IsLoopingEnabled = loop };
         // Keeps previews off Windows' media keys and media overlay.
@@ -150,7 +149,7 @@ internal sealed partial class SoundPlayer
         media.MediaFailed += (_, args) => signals.Failed = args.ErrorMessage is { Length: > 0 } message ? message : args.Error.ToString();
         media.Source = source;
         media.Play();
-        return media;
+        return new Media(media, source);
     }
 
     private static MediaSource FromWave(byte[] wave) =>
@@ -283,7 +282,7 @@ internal sealed partial class SoundPlayer
             }
         }
         Time = _midi is { } midi ? (midi.Position, midi.Length)
-            : _media is { } media ? Timed(media)
+            : _media is { Player: var media } ? Timed(media)
             : _device && _answer is { } asked ? (TimeSpan.FromMilliseconds(asked.At), TimeSpan.FromMilliseconds(asked.Length))
             : default;
         if (Playing) Give(now);
@@ -313,7 +312,7 @@ internal sealed partial class SoundPlayer
     {
         _loop = loop;
         if (_midi is { } midi) midi.Loop = loop;
-        if (_media is { } media)
+        if (_media is { Player: var media })
             try { media.IsLoopingEnabled = loop; }
             catch (COMException) { }
     }
@@ -325,7 +324,7 @@ internal sealed partial class SoundPlayer
         if (level == _given) return;
         _given = level;
         if (_device) Mci.Post(() => Mci.Send($"setaudio {_alias} volume to {level}"));
-        if (_media is { } media)
+        if (_media is { Player: var media })
             try { media.Volume = level / 1000.0; }
             catch (COMException) { }
     }
@@ -382,16 +381,17 @@ internal sealed partial class SoundPlayer
         if (made.Media != null) Discard(made.Media);
     }
 
-    private static void Discard(MediaPlayer media)
+    private static void Discard(Media media)
     {
         Interlocked.Increment(ref LetGo);
         _ = Task.Run(() =>
         {
             try
             {
-                media.Pause();
-                media.Source = null;
-                media.Dispose();
+                media.Player.Pause();
+                media.Player.Source = null;
+                media.Player.Dispose();
+                media.Source.Dispose();
             }
             catch (COMException) { }
         });

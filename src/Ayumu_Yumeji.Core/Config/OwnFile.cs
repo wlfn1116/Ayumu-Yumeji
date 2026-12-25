@@ -41,7 +41,7 @@ internal static class OwnFile
     {
         try
         {
-            File.Copy(from, to, overwrite: true);
+            SafeWrite.Copy(from, to, overwrite: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -104,7 +104,8 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
         ImGui.SetNextWindowPos(_at);
         ImGui.SetNextWindowSize(_size);
         ImGui.SetNextWindowSizeConstraints(least, most);
-        ImGui.Begin(title, Flags);
+        PushEdges();
+        PopEdges(ImGui.Begin(title, Flags));
         DrawMenu();
         Vector2 at = ImGui.GetWindowPos(), size = ImGui.GetWindowSize(), pulled = Pulled(ImGuiP.GetCurrentWindow());
         if (pulled != Vector2.Zero && (at != _at || size != _size))

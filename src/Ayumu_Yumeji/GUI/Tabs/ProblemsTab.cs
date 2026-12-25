@@ -52,7 +52,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
         _problems = found ?? [];
         Array.Clear(_counts);
         foreach (var problem in _problems) _counts[(int)problem.Kind]++;
-        (_looked, _refilter, _namedFor) = (true, true, -1);
+        (_looked, _refilter, _namedFor) = (error == null, true, -1);
     }
 
     private void Describe(Game game, CommandText text)

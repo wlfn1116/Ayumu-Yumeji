@@ -76,7 +76,7 @@ internal sealed partial class MainWindow
         bool changed = false;
         foreach (var (group, rows) in PerformanceGroups)
         {
-            ImGui.SeparatorText(group);
+            GroupTitle(group);
             if (group == "Files") HelpLine("These take effect the next time a game is opened.");
             foreach (var row in rows)
             {

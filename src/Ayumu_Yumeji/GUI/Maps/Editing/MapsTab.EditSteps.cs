@@ -26,17 +26,23 @@ internal sealed partial class MapsTab
         }
     }
 
-    private sealed class EventEdit(int id, MapEvent? before, MapEvent? after) : IEdit
+    private abstract class TypedEdit : IEdit
+    {
+        public uint Field;
+
+        public abstract void Apply(MapsTab tab, Map map, bool again);
+    }
+
+    private sealed class EventEdit(int id, MapEvent? before, MapEvent? after) : TypedEdit
     {
         public int Id => id;
         public MapEvent? After = after;
         public long At = Environment.TickCount64;
         public bool Open = true;
-        public uint Field;
 
         public bool Nothing => before != null && After != null && before.Same(After);
 
-        public void Apply(MapsTab tab, Map map, bool again)
+        public override void Apply(MapsTab tab, Map map, bool again)
         {
             Open = false;
             map.Restore(id, again ? After : before);
@@ -67,11 +73,15 @@ internal sealed partial class MapsTab
         }
     }
 
-    private sealed class SettingsEdit(MapSettings before, MapSettings after) : IEdit
+    private sealed class SettingsEdit(MapSettings before, MapSettings after) : TypedEdit
     {
-        public void Apply(MapsTab tab, Map map, bool again)
+        public MapSettings After = after;
+
+        public bool Nothing => before == After;
+
+        public override void Apply(MapsTab tab, Map map, bool again)
         {
-            map.Set(again ? after : before);
+            map.Set(again ? After : before);
             tab._reshaped = true;
         }
     }

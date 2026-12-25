@@ -22,8 +22,8 @@ internal sealed record Update(Release Release, (int Newer, int Older)? Apart, Li
         var releases = channel == Updater.Stable ? GitHub.Numbered(cancel) : GitHub.Latest(cancel);
         if (releases is not [var newest, ..]) throw new FileNotFoundException(GitHub.Nothing);
         var apart = GitHub.Apart(own, newest.Revision, cancel);
-        List<(string, string)> news = apart is not { Newer: > 0 and var newer } ? [] :
-            newest.Number == null ? [(newest.Name, GitHub.Changes(newest.Commit, newer, cancel))] :
+        List<(string, string)> news = apart is not { Newer: > 0 } ? [] :
+            newest.Number == null ? [(newest.Name, GitHub.Changes(own, newest.Commit, cancel))] :
             [.. releases.Where(release => release == newest || Version.TryParse(own, out var mine) && release.Number > mine).Select(release => (release.Name, release.Text))];
         return new Update(newest, apart, news);
     }

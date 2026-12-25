@@ -103,7 +103,7 @@ internal sealed partial class MapsTab
     {
         var db = game.Database;
         float inner = InnerGap;
-        ImGui.SeparatorText("Conditions");
+        GroupTitle("Conditions");
         float after = -(MathF.Max(TextWidth("is ON"), TextWidth("exists")) + inner);
         var c = page.Condition;
         int flags = c.Flags, switchA = c.SwitchA, switchB = c.SwitchB, variable = c.Variable, value = c.Value, item = c.Item,
@@ -172,9 +172,8 @@ internal sealed partial class MapsTab
 
     private void DrawPageOptions(Game game, Map map, MapEvent ev, EventPage page)
     {
-        ImGui.SeparatorText("Options");
-        int trigger = page.Trigger, layer = page.Layer, animation = page.AnimationType, moveType = page.MoveType,
-            speed = Math.Clamp(page.MoveSpeed, 1, 6) - 1, frequency = Math.Clamp(page.MoveFrequency, 1, 8) - 1;
+        GroupTitle("Options");
+        int trigger = page.Trigger, layer = page.Layer, animation = page.AnimationType, moveType = page.MoveType, speed = page.MoveSpeed, frequency = page.MoveFrequency;
         bool noOverlap = page.NoOverlap, set = false;
         if (BeginFacts("##page_form", PageLabel))
         {
@@ -184,7 +183,7 @@ internal sealed partial class MapsTab
             FactName("Frequency", framed: true);
             bool beside = ImGui.GetContentRegionAvail().X >= NumberWidth + ImGui.GetStyle().ItemSpacing.X + ButtonWidth("Set custom route...");
             ImGui.SetNextItemWidth(NumberWidth);
-            set |= Dropdown("##frequency", ref frequency, Frequencies);
+            set |= Dropdown("##frequency", ref frequency, Frequencies, first: 1);
             if (page.MoveType == EventPage.CustomRoute)
             {
                 if (beside) ImGui.SameLine();
@@ -213,19 +212,19 @@ internal sealed partial class MapsTab
             set |= Dropdown("##animation", ref animation, EventPage.AnimationNames);
             FactName("Movement speed", framed: true);
             ImGui.SetNextItemWidth(Fill);
-            set |= Dropdown("##speed", ref speed, EventPage.SpeedNames);
+            set |= Dropdown("##speed", ref speed, EventPage.SpeedNames, first: 1);
             EndFacts();
         }
         if (!set) return;
         var before = ev.Clone();
         (page.Trigger, page.Layer, page.NoOverlap, page.AnimationType, page.MoveType) = (trigger, layer, noOverlap, animation, moveType);
-        (page.MoveSpeed, page.MoveFrequency) = (speed + 1, frequency + 1);
+        (page.MoveSpeed, page.MoveFrequency) = (speed, frequency);
         Commit(map, ev, before);
     }
 
     private void DrawPageGraphic(Map map, MapEvent ev, EventPage page)
     {
-        ImGui.SeparatorText("Graphic");
+        GroupTitle("Graphic");
         string charSet = page.CharSet;
         bool translucent = page.Translucent;
         ImGui.SetNextItemWidth(Fill);
@@ -233,7 +232,7 @@ internal sealed partial class MapsTab
         {
             var before = ev.Clone();
             if (charSet.Length == 0 || page.CharSet.Length == 0) page.CharIndex = 0;
-            page.CharSet = charSet;
+            page.CharSet = Stored(charSet);
             Commit(map, ev, before, merge: false);
         }
         if (GraphicPreview(page)) _focusGraphic = true;

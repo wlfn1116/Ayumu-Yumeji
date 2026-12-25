@@ -36,14 +36,19 @@ public static class ActorStats
         var lists = new List<int>[Slots];
         for (int slot = 0; slot < Slots; slot++) lists[slot] = [];
         var def = LcfSchema.Struct("Item");
-        var users = def.Field("actor_set")!;
+        bool byClass = db.Is2003 && LcfValue.Int(db.Single(DbSections.System), LcfSchema.Struct("System").Field("equipment_setting")!, is2003: true) == 1;
+        var (users, user) = byClass ? (def.Field("class_set")!, ClassOf(db, actor)) : (def.Field("actor_set")!, actor - 1);
         foreach (var (id, item) in db.Table(DbSections.Items))
         {
             int kind = LcfValue.Int(item, def.Field("type")!, db.Is2003);
             if (kind < 1 || kind > Slots) continue;
-            if (item.Get(users.Id) is { } set && actor >= 1 && actor <= set.Length && set.Span[actor - 1] == 0) continue;
+            if (item.Get(users.Id) is { } set && user >= 0 && user < set.Length && set.Span[user] == 0) continue;
             lists[kind - 1].Add(id);
         }
         return lists;
     }
+
+    private static int ClassOf(Database db, int actor) =>
+        db.Table(DbSections.Actors).TryGetValue(actor, out var record) && LcfValue.Int(record, LcfSchema.Struct("Actor").Field("class_id")!, is2003: true) is var id &&
+        db.Table(DbSections.Classes).ContainsKey(id) ? id : 0;
 }

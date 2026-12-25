@@ -13,9 +13,9 @@ internal sealed class MapMusic
     private (Map? Map, PageOverlay? Pages, int Edits) _foundFor;
     private double _foundAt = double.NegativeInfinity;
     private Task<Sound?>? _arrivals;
-    private (int Map, GameIndex? Index) _arrivalsFor;
-    private (Game? Game, int Map, Sound? Music) _arrived;
-    private (GameIndex? Index, MapBgm Bgm) _bgm;
+    private (int Map, int Version) _arrivalsFor;
+    private (string? Folder, int Map, Sound? Music) _arrived;
+    private (int Version, MapBgm? Bgm) _bgm;
 
     public string FileName { get; private set; } = "";
 
@@ -23,10 +23,11 @@ internal sealed class MapMusic
 
     public void Update(Workspace work, Map? map, bool on)
     {
+        if (_bgm.Version != work.GameVersion) _bgm = default;
         if (map == null || work.Game is not { } game)
         {
             Stop();
-            (_found, FileName) = (null, "");
+            (_found, _foundFor, _askedFor, FileName) = (null, default, default, "");
             return;
         }
         double now = ImGui.GetTime();
@@ -77,16 +78,16 @@ internal sealed class MapMusic
             if (_arrivals != null) (_arrivals, _arrivalsFor) = (null, default);
             return music;
         }
-        if (_arrivalsFor != (map.Id, index))
+        if (_arrivalsFor != (map.Id, work.GameVersion))
         {
+            var bgm = _bgm.Bgm ?? new MapBgm(game, index);
+            _bgm = (work.GameVersion, bgm);
             int target = map.Id;
-            if (_bgm.Index != index) _bgm = (index, new MapBgm(game, index));
-            var bgm = _bgm.Bgm;
-            _arrivalsFor = (target, index);
+            _arrivalsFor = (target, work.GameVersion);
             _arrivals = Task.Run(() => bgm.ArrivalMusic(target));
         }
         if (_arrivals is { IsCompleted: true } done)
-            (_arrived, _arrivals) = ((game, map.Id, done.IsCompletedSuccessfully ? done.Result : null), null);
-        return _arrived.Game == game && _arrived.Map == map.Id ? _arrived.Music : null;
+            (_arrived, _arrivals) = ((game.Folder, map.Id, done.IsCompletedSuccessfully ? done.Result : null), null);
+        return _arrived.Folder == game.Folder && _arrived.Map == map.Id ? _arrived.Music : null;
     }
 }

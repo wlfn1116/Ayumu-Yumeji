@@ -27,7 +27,7 @@ public static class PlayFolder
     {
         Directory.CreateDirectory(folder);
         foreach (var (_, path) in Game.SaveFiles(game.Folder))
-            if (Path.Combine(folder, Path.GetFileName(path)) is var copy && !File.Exists(copy)) OnDisk.CopyWritable(path, copy);
+            if (Path.Combine(folder, Path.GetFileName(path)) is var copy && !File.Exists(copy)) SafeWrite.Copy(path, copy);
     }
 
     public static void Sync(Game game, string folder)
@@ -47,7 +47,7 @@ public static class PlayFolder
         }
         Seed(game, folder);
         foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
-            if (Path.GetRelativePath(folder, file) is var relative && !Game.IsSave(relative) && !wanted.ContainsKey(relative)) Delete(new FileInfo(file));
+            if (Path.GetRelativePath(folder, file) is var relative && !Game.IsSave(relative) && !wanted.ContainsKey(relative) && SafeWrite.BackedUp(file) == null) Delete(new FileInfo(file));
         bool linking = SameDrive(game.Folder, folder);
         foreach (var (relative, (source, own)) in wanted) Bring(source, Path.Combine(folder, relative), own && linking);
     }

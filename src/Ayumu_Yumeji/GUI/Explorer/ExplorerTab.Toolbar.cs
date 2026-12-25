@@ -106,7 +106,7 @@ internal sealed partial class ExplorerTab
         ImGui.EndDisabled();
         Tip("Draws the links added, removed, and changed since the other version in their own colors.", disabled: true);
         DrawDepthLimit();
-        ImGui.SeparatorText("Colors");
+        GroupTitle("Colors");
         DrawGradient(label);
         FormLabel("No way found", label);
         string unreached = settings.ExplorerUnreachedColour;

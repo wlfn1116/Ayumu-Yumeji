@@ -37,7 +37,7 @@ internal sealed partial class ExplorerTab
         bool bookmarked = Marks.IsBookmarked(map);
         if (ImGui.Checkbox("Bookmark", ref bookmarked)) Marks.SetBookmark(map, bookmarked);
         Tip(BookmarkHelp);
-        ImGui.SeparatorText("Note");
+        GroupTitle("Note");
         string note = Marks.Note(map);
         ImGui.PushID(map);
         if (InputLines("##map_note", ref note, new Vector2(Fill, LinesTall(5)), Data.SharedLocked ? ImGuiInputTextFlags.ReadOnly : ImGuiInputTextFlags.None))

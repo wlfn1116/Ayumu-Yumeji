@@ -1,10 +1,13 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
 
 public static class LcfValue
 {
-    public static int Int(ChunkList c, FieldDef f, bool is2003) => c.Int(f.Id, f.DefaultFor(is2003));
+    public static int Int(ChunkList c, FieldDef f, bool is2003) => f.Kind == FieldKind.Flags
+        ? LcfSchema.Flags(f.Of).Select((_, bit) => Bit(c, f, bit) ? 1 << bit : 0).Sum()
+        : c.Int(f.Id, f.DefaultFor(is2003));
 
     public static bool IsDefault(FieldDef f, ReadOnlyMemory<byte> data, Encoding encoding, bool is2003) => f.Kind switch
     {
@@ -17,7 +20,12 @@ public static class LcfValue
 
     public static void SetText(ChunkList c, FieldDef f, string value, Encoding encoding) => c.Set(f.Id, encoding.GetBytes(value));
 
-    public static int Width(FieldDef f) => f.Kind == FieldKind.Bits ? 1 : f.Of switch { "UInt8" or "Int8" or "Boolean" => 1, "Int16" or "UInt16" => 2, _ => 4 };
+    public static int Width(FieldDef f) => f.Kind switch
+    {
+        FieldKind.Bits => 1,
+        FieldKind.Parameters or FieldKind.Equipment => 2,
+        _ => f.Of switch { "UInt8" or "Int8" or "Boolean" => 1, "Int16" or "UInt16" => 2, _ => 4 },
+    };
 
     public static int[] Numbers(ChunkList c, FieldDef f)
     {
@@ -38,6 +46,102 @@ public static class LcfValue
         byte[] list = EventCommand.WriteList(EventCommand.Ended(commands));
         if (f.CountId > 0) c.SetInt(f.CountId, list.Length);
         c.Set(f.Id, list);
+    }
+
+    internal static EventCommand[] Commands(ReadOnlyMemory<byte>? data)
+    {
+        CheckCommands(data.GetValueOrDefault().Span);
+        return EventCommand.ReadList(data);
+    }
+
+    private static void CheckCommands(ReadOnlySpan<byte> commands)
+    {
+        if (!AreWhole(commands)) throw new InvalidDataException("A list of event commands is damaged.");
+    }
+
+    private static bool AreWhole(ReadOnlySpan<byte> commands)
+    {
+        int pos = 0;
+        while (pos < commands.Length)
+            if (!SkipNumbers(commands, ref pos, 2) || !SkipText(commands, ref pos) || !Skip(commands, ref pos, out int numbers) || !SkipNumbers(commands, ref pos, numbers)) return false;
+        return true;
+    }
+
+    internal static void CheckSteps(ReadOnlySpan<byte> steps)
+    {
+        int pos = 0;
+        while (pos < steps.Length)
+            if (!SkipStep(steps, ref pos)) throw new InvalidDataException("A move route is damaged.");
+    }
+
+    private static bool SkipStep(ReadOnlySpan<byte> steps, ref int pos)
+    {
+        if (!Skip(steps, ref pos, out int code)) return false;
+        var shape = new MoveStep(code);
+        return (!shape.HasText || SkipText(steps, ref pos)) && SkipNumbers(steps, ref pos, shape.Values.Length);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool SkipText(ReadOnlySpan<byte> data, ref int pos)
+    {
+        if (!Skip(data, ref pos, out int length) || (uint)length > (uint)(data.Length - pos)) return false;
+        pos += length;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool SkipNumbers(ReadOnlySpan<byte> data, ref int pos, int count)
+    {
+        for (; count > 0; count--)
+            if (!Skip(data, ref pos, out _)) return false;
+        return count == 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool Skip(ReadOnlySpan<byte> data, ref int pos, out int number)
+    {
+        int first = pos;
+        return Ber.TryRead(data, ref pos, out number) && data[first] != Ber.LeadingZeros;
+    }
+
+    internal static ReadOnlyMemory<byte>? Checked(string of, ReadOnlyMemory<byte>? data, bool isTable = false)
+    {
+        var def = LcfSchema.Struct(of);
+        int pos = 0;
+        if (isTable) LcfIO.ReadItems(data, Item, static id => id);
+        else if (data is { } single)
+        {
+            Check(def, single, ref pos);
+            LcfIO.CheckEnd(single, pos);
+        }
+        return data;
+
+        int Item(int id, ReadOnlyMemory<byte> items, ref int at)
+        {
+            Check(def, items, ref at);
+            return id;
+        }
+    }
+
+    private static void Check(StructDef def, ReadOnlyMemory<byte> data, ref int pos)
+    {
+        while (LcfIO.NextField(data.Span, ref pos, out int id, out int length))
+        {
+            if (length > 0 && def.Field(id) is { } field) Check(field, data.Slice(pos, length));
+            else if (length > 0 && def.IsSize(id)) Ber.ReadInt(data.Span.Slice(pos, length));
+            pos += length;
+        }
+    }
+
+    private static void Check(FieldDef f, ReadOnlyMemory<byte> data)
+    {
+        switch (f.Kind)
+        {
+            case FieldKind.Number or FieldKind.Flag or FieldKind.Choice or FieldKind.Reference: Ber.ReadInt(data.Span); break;
+            case FieldKind.Struct or FieldKind.Records: Checked(f.Of, data, f.Kind == FieldKind.Records); break;
+            case FieldKind.Commands: CheckCommands(data.Span); break;
+            case FieldKind.Numbers or FieldKind.Parameters or FieldKind.Equipment when data.Length % Width(f) != 0: throw LcfIO.Damaged;
+        }
     }
 
     public static bool Bit(ChunkList c, FieldDef f, int bit) => c.Get(f.Id) is { } data && bit / 8 < data.Length && (data.Span[bit / 8] >> bit % 8 & 1) != 0;

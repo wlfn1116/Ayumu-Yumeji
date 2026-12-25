@@ -128,6 +128,7 @@ internal sealed partial class MainWindow
         SliderInt("##backups", ref _settings.SaveBackups, 0, 20);
         _settings.SaveBackups = Math.Clamp(_settings.SaveBackups, 0, 99);
         HelpMarker("How many backups to keep of each save, map, map tree, and database file. A backup is made each time a file is saved over. 0 keeps none.");
+        DrawBackupFolder();
 
         FormLabel("Deleted files", SettingsLabelCol);
         ImGui.Checkbox("Keep in the game folder", ref _settings.KeepDeleted);
@@ -151,8 +152,7 @@ internal sealed partial class MainWindow
             _settings.EasyRpgPlayer = player;
         ImGui.PopID();
         HelpMarker(Playtest.PlayerHelp);
-        string chosen = Lcf.OnDisk.Typed(_settings.EasyRpgPlayer);
-        if (chosen.Length > 0 && !Playtest.IsPlayer(chosen)) ColoredText(Yellow, "There is no such file.");
+        WarnOfPath(_playerCheck, Lcf.OnDisk.Typed(_settings.EasyRpgPlayer), Playtest.Problem);
         DrawSoundFont();
 
         ImGui.Spacing();
@@ -183,7 +183,36 @@ internal sealed partial class MainWindow
         EndCard();
     }
 
-    private static void RtpRow(string label, ref string folder, bool is2003)
+    private void DrawBackupFolder()
+    {
+        FormLabel("Backup folder", SettingsLabelCol);
+        bool changed = ImGui.Checkbox("##backups_apart", ref _settings.BackupsApart);
+        ImGui.SameLine();
+        ImGui.BeginDisabled(!_settings.BackupsApart);
+        ImGui.SetNextItemWidth(-(BrowseWidth + ImGui.GetStyle().ItemSpacing.X + HelpMarkerWidth));
+        changed |= InputHint("##backup_folder", AppSettings.UsualBackupFolder, ref _settings.BackupFolder);
+        ImGui.SameLine();
+        string typed = Lcf.OnDisk.Typed(_settings.BackupFolder), picked = Path.IsPathFullyQualified(typed) ? typed : "";
+        if (BrowseButton("backups", ref picked, _work.Game?.Folder))
+        {
+            _settings.BackupFolder = _work.Game is { } game && Lcf.OnDisk.Within(picked, game.Folder) ? Path.GetRelativePath(game.Folder, picked) : picked;
+            changed = true;
+        }
+        ImGui.EndDisabled();
+        if (changed) UseBackupFolder();
+        HelpMarker("When on, backups go into this folder. It is made in the game's folder, or pick one anywhere else: each game then gets its own folder in it. " +
+                   "Backups next to the files move there with the next save. When off, backups are kept next to the files.");
+        if (_settings.BackupsApart && _work.Game is { } open)
+            WarnOfPath(_backupCheck, Lcf.SafeWrite.BackupsOf(open.Folder), path => Lcf.SafeWrite.CanHoldBackups(path) ? null : "This folder can't be used, so backups stay next to the files.");
+    }
+
+    private void UseBackupFolder()
+    {
+        string folder = Lcf.OnDisk.Typed(_settings.BackupFolder);
+        (Lcf.SafeWrite.BackupsApart, Lcf.SafeWrite.BackupFolder) = (_settings.BackupsApart, folder.Length > 0 ? folder : AppSettings.UsualBackupFolder);
+    }
+
+    private void RtpRow(string label, ref string folder, bool is2003)
     {
         FormLabel(label, SettingsLabelCol);
         ImGui.SetNextItemWidth(-(BrowseWidth + ImGui.GetStyle().ItemSpacing.X + HelpMarkerWidth));
@@ -200,8 +229,16 @@ internal sealed partial class MainWindow
         string engine = is2003 ? "2003" : "2000";
         HelpMarker($"The RPG Maker {engine} Runtime Package folder, where {engine} games find graphics, music, and sounds they don't include. " +
                    $"Leave empty to use the one installed with RPG Maker {engine}. Takes effect right away. Games with FullPackageFlag=1 in RPG_RT.ini don't use it.");
-        string chosen = is2003 ? Lcf.Rtp.Override2003 : Lcf.Rtp.Override2000;
-        if (chosen.Length > 0 && !Directory.Exists(chosen)) ColoredText(Yellow, "There is no such folder.");
+        WarnOfPath(is2003 ? _rtp2003Check : _rtp2000Check, is2003 ? Lcf.Rtp.Override2003 : Lcf.Rtp.Override2000, path => Directory.Exists(path) ? null : "There is no such folder.");
+    }
+
+    internal const string NoSuchFile = "There is no such file.";
+    private readonly DiskCheck _rtp2000Check = new(), _rtp2003Check = new(), _playerCheck = new(), _backupCheck = new();
+
+    private static void WarnOfPath(DiskCheck check, string path, Func<string, string?> problemOf)
+    {
+        string problem = check.Problem(path, () => path.Length == 0 ? "" : problemOf(path) ?? "");
+        if (problem.Length > 0) ColoredText(Yellow, problem);
     }
 
     private void DrawLogSettings(float width)

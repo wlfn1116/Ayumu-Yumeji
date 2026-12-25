@@ -5,8 +5,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class MainWindow
 {
-    private const float LeastBottomPanel = 96f;
-    private const string StopLabel = "Stop sounds", PlayLabel = "Play BGM";
+    private const float LeastBottomPanel = 96f, LeastName = 4f, LeastVolume = 8f;
+    private const string StopLabel = "Stop sounds", PlayLabel = "Play BGM", ReadOnlyMark = "(read-only)";
 
     private static float VolumeWidth => UI.Em(16f);
 
@@ -39,17 +39,21 @@ internal sealed partial class MainWindow
         if (unsaved > 0 && unsaved != _unsavedShown) (_unsavedShown, _unsavedText) = (unsaved, unsaved == 1 ? "1 file not saved" : $"{unsaved} files not saved");
         bool volume = OnMaps || OnYume2kki, playing = _work.AnySoundPlaying;
         string tune = Line(_work.Sounds, ref _musicShown), effect = Line(_work.Effects, ref _effectShown);
-        string played = tune.Length > 0 && effect.Length > 0 ? $"{tune}  {effect}" : tune + effect;
-        string heard = OnMaps ? _mapMusic.FileName : "";
-        float musicW = volume ? MusicWidth(playing ? played : "", heard) : 0f;
-        float noteW = _updater.Found is { IsNew: true } ? UI.TextWidth(UpdateNote) : 0f;
+        float noteW = _updater.Found is { IsNew: true } ? UI.TextWidth(UpdateNote) : 0f, volumeW = VolumeWidth;
         string status = progress is { } at ? $"{at.Label}  {at.Done}/{at.Total}" : _work.IndexBuilding ? "Reading maps..." : "";
-        float after = (saved.Length > 0 ? apart + UI.TextWidth(saved) : 0f) + (unsaved > 0 ? apart + UI.TextWidth(_unsavedText) : 0f) +
-                      (playing ? apart + UI.ButtonWidth(StopLabel) + (volume ? 0f : style.ItemInnerSpacing.X + SongWidth(played)) : 0f) +
-                      (status.Length > 0 ? style.ItemSpacing.X + UI.TextWidth(status) : 0f) + (noteW > 0f ? apart + noteW : 0f) + (volume ? apart + musicW : 0f);
+        var whole = new RowNames(_work.Game?.Title ?? "", OnMaps ? _maps.Status?.Title ?? "" : "",
+            tune.Length > 0 && effect.Length > 0 ? $"{tune}  {effect}" : tune + effect, OnMaps ? _mapMusic.FileName : "");
+        float over = whole.LeadWidth(_work.ReadOnly, apart) + After(whole) - ImGui.GetContentRegionAvail().X;
+        if (volume && over > 0f)
+        {
+            float less = MathF.Min(over, volumeW - UI.Em(LeastVolume));
+            (volumeW, over) = (volumeW - less, over - less);
+        }
+        var names = over > 0f ? whole.Within(over) : whole;
+        float after = After(names), musicW = volume ? MusicWidth(names, volumeW) : 0f;
 
         ImGui.AlignTextToFramePadding();
-        DrawOpenGame(apart, after);
+        DrawOpenGame(names, apart, after);
         if (save != null)
         {
             ImGui.SameLine(0, apart);
@@ -63,7 +67,7 @@ internal sealed partial class MainWindow
             if (!volume)
             {
                 ImGui.SameLine(0, style.ItemInnerSpacing.X);
-                Song(played, ImGui.GetColorU32(ImGuiCol.Text));
+                Song(names.Played, whole.Played, ImGui.GetColorU32(ImGuiCol.Text));
             }
         }
 
@@ -81,7 +85,13 @@ internal sealed partial class MainWindow
         }
         if (!volume) return;
         ToRight(musicW, 0f);
-        DrawMusic(playing ? played : "", heard);
+        DrawMusic(names, whole, volumeW);
+
+        float After(in RowNames shown) =>
+            (saved.Length > 0 ? apart + UI.TextWidth(saved) : 0f) + (unsaved > 0 ? apart + UI.TextWidth(_unsavedText) : 0f) +
+            (playing ? apart + UI.ButtonWidth(StopLabel) + (volume ? 0f : style.ItemInnerSpacing.X + SongWidth(shown.Played)) : 0f) +
+            (status.Length > 0 ? style.ItemSpacing.X + UI.TextWidth(status) : 0f) + (noteW > 0f ? apart + noteW : 0f) +
+            (volume ? apart + MusicWidth(shown, volumeW) : 0f);
     }
 
     private static void ToRight(float width, float after)
@@ -91,27 +101,56 @@ internal sealed partial class MainWindow
         if (x > ImGui.GetCursorPosX()) ImGui.SetCursorPosX(x);
     }
 
-    private void DrawOpenGame(float apart, float after)
+    private readonly record struct RowNames(string Game, string Map, string Played, string Heard)
+    {
+        public float LeadWidth(bool readOnly, float apart) => ImGui.CalcTextSize(Game).X +
+            (readOnly ? ImGui.GetStyle().ItemSpacing.X + UI.TextWidth(ReadOnlyMark) : 0f) + (Map.Length > 0 ? apart + ImGui.CalcTextSize(Map).X : 0f);
+
+        public RowNames Within(float over)
+        {
+            ReadOnlySpan<string> names = [Game, Map, Played, Heard];
+            Span<float> widths = stackalloc float[names.Length];
+            float room = -over;
+            for (int i = 0; i < names.Length; i++) room += widths[i] = ImGui.CalcTextSize(names[i]).X;
+            float most = LongestFitting(room, widths);
+            return new RowNames(UI.Fit(Game, most), UI.Fit(Map, most), UI.Fit(Played, most), UI.Fit(Heard, most));
+        }
+
+        private static float LongestFitting(float room, Span<float> widths)
+        {
+            widths.Sort();
+            for (int i = 0; i < widths.Length; i++)
+            {
+                float each = room / (widths.Length - i);
+                if (widths[i] > each) return each;
+                room -= widths[i];
+            }
+            return float.MaxValue;
+        }
+    }
+
+    private void DrawOpenGame(in RowNames names, float apart, float after)
     {
         if (_work.Game is not { } game)
         {
             UI.ColoredText(UI.Gray, "No game open");
             return;
         }
-        ImGui.TextUnformatted(game.Title);
+        UI.TextCut(names.Game, game.Title);
         if (game.ReadOnly)
         {
             ImGui.SameLine();
-            UI.ColoredText(UI.Gray, "(read-only)");
+            UI.ColoredText(UI.Gray, ReadOnlyMark);
         }
         ImGui.SameLine(0, apart);
+        string facts = game.Delta is { } delta ? $"{game.Folder} + {delta}" : game.Folder;
         if (OnMaps && _maps.Status is { } open)
         {
-            ImGui.TextUnformatted(open.Title);
+            UI.TextCut(names.Map, open.Title);
             ImGui.SameLine();
-            UI.TextFitted(UI.Gray, open.Facts, after);
+            facts = open.Facts;
         }
-        else UI.TextFitted(UI.Gray, game.Delta is { } delta ? $"{game.Folder} + {delta}" : game.Folder, after);
+        if (ImGui.GetContentRegionAvail().X - after >= UI.Em(LeastName)) UI.TextFitted(UI.Gray, facts, after);
     }
 
     private void DrawUnsavedCount(float apart)
@@ -125,44 +164,44 @@ internal sealed partial class MainWindow
         ImGui.EndTooltip();
     }
 
-    private float MusicWidth(string played, string heard)
+    private float MusicWidth(in RowNames names, float volume)
     {
-        float width = VolumeWidth + (played.Length > 0 ? SongWidth(played) : 0f);
+        float width = volume + (names.Played.Length > 0 ? SongWidth(names.Played) : 0f);
         if (!OnMaps) return width;
         var style = ImGui.GetStyle();
-        return width + ((heard.Length > 0 ? SongWidth(heard) : 0f) + ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize(PlayLabel).X + style.ItemSpacing.X);
+        return width + ((names.Heard.Length > 0 ? SongWidth(names.Heard) : 0f) + ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize(PlayLabel).X + style.ItemSpacing.X);
     }
 
-    private void DrawMusic(string played, string heard)
+    private void DrawMusic(in RowNames names, in RowNames whole, float volume)
     {
-        if (played.Length > 0)
+        if (names.Played.Length > 0)
         {
-            Song(played, ImGui.GetColorU32(ImGuiCol.Text));
+            Song(names.Played, whole.Played, ImGui.GetColorU32(ImGuiCol.Text));
             ImGui.SameLine();
         }
         if (OnMaps)
         {
-            if (heard.Length > 0)
+            if (names.Heard.Length > 0)
             {
-                Song(heard, _mapMusic.Heard ? ImGui.GetColorU32(ImGuiCol.Text) : ImGui.GetColorU32(UI.Gray));
+                Song(names.Heard, whole.Heard, _mapMusic.Heard ? ImGui.GetColorU32(ImGuiCol.Text) : ImGui.GetColorU32(UI.Gray));
                 ImGui.SameLine();
             }
             ImGui.Checkbox(PlayLabel, ref _settings.PlayMapMusic);
             ImGui.SameLine();
         }
-        ImGui.SetNextItemWidth(VolumeWidth);
+        ImGui.SetNextItemWidth(volume);
         UI.SliderInt("##map_bgm_volume", ref _settings.Volume, 0, 100, "Volume %d%%");
     }
 
     private void StopSounds()
     {
         var style = ImGui.GetStyle();
-        if (!UI.AnyPopup)
+        Vector2 size = new(UI.ButtonWidth(StopLabel), ImGui.GetFrameHeight()), min = ImGui.GetCursorScreenPos(), mouse = ImGui.GetIO().MousePos;
+        if (!UI.AnyPopup || UI.UnderPopup(min, min + size))
         {
             if (ImGui.Button(StopLabel)) _work.StopSounds();
             return;
         }
-        Vector2 size = new(UI.ButtonWidth(StopLabel), ImGui.GetFrameHeight()), min = ImGui.GetCursorScreenPos(), mouse = ImGui.GetIO().MousePos;
         ImGui.Dummy(size);
         bool over = UI.Inside(mouse, min, min + size);
         var front = ImGui.GetForegroundDrawList();
@@ -171,11 +210,11 @@ internal sealed partial class MainWindow
         if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) _work.StopSounds();
     }
 
-    private static void Song(string text, uint color)
+    private static void Song(string shown, string whole, uint color)
     {
         Glyphs.Mark(Glyph.Note, color);
         ImGui.PushStyleColor(ImGuiCol.Text, color);
-        ImGui.TextUnformatted(text);
+        UI.TextCut(shown, whole);
         ImGui.PopStyleColor();
     }
 

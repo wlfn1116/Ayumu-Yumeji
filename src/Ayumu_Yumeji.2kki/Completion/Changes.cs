@@ -27,7 +27,7 @@ public sealed class Changes
         foreach (var (id, hero) in After.Heroes)
         {
             var was = Before.Hero(id);
-            if (hero.Level != was.Level) save.SetActorLevel(id, hero.Level);
+            if (hero.Level != was.Level) save.SetActorLevel(_db, id, hero.Level);
             if ((hero.HpBonus, hero.Hp) != (was.HpBonus, was.Hp)) save.SetActorHp(id, hero.HpBonus, hero.Hp);
             if (hero.Name != was.Name) save.SetActorName(id, _db.Actors.TryGetValue(id, out var actor) && actor.Name == hero.Name ? null : name(hero.Name));
             foreach (int skill in hero.Skills.Except(was.Skills).Order().ToArray()) save.SetSkill(id, skill, true);

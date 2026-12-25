@@ -27,7 +27,7 @@ public sealed class RecordEdit(DbSection section, (int Id, ChunkList? Before, Ch
         Array.TrueForAll(records, r => (after ? r.After : r.Before, section.IsTable ? db.Record(section, r.Id) : db.Single(section)) switch
         {
             (null, null) => true,
-            ({ } wanted, { } now) => now.Same(wanted),
+            ({ } wanted, { } now) => RecordFields.Same(section, now, wanted, db.Is2003),
             _ => false,
         });
 

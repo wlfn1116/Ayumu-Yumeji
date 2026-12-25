@@ -93,13 +93,18 @@ internal static partial class Glyphs
         ImGui.BeginDisabled(!undo);
         if (Button("Undo", Glyph.Undo, name: names)) pressed = -1;
         ImGui.EndDisabled();
-        if (HelpHovered(disabled: true)) WrappedTooltip(undoes.Length > 0 ? undoes + "\nCtrl+Z" : "Ctrl+Z");
+        NameChange(undoes, "Ctrl+Z");
         ImGui.SameLine(0, InnerGap);
         ImGui.BeginDisabled(!redo);
         if (Button("Redo", Glyph.Redo, name: names)) pressed = 1;
         ImGui.EndDisabled();
-        if (HelpHovered(disabled: true)) WrappedTooltip(redoes.Length > 0 ? redoes + "\nCtrl+Y" : "Ctrl+Y");
+        NameChange(redoes, "Ctrl+Y");
         return pressed;
+    }
+
+    private static void NameChange(string change, string keys)
+    {
+        if (HelpHovered(disabled: true)) WrappedTooltip((change.Length > 0 ? change + "\n" : "") + Platform.Keys(keys));
     }
 
     public static bool Square(string label, Glyph glyph, string name, float size)
@@ -114,7 +119,7 @@ internal static partial class Glyphs
             float side = Side;
             Draw(glyph, MathF.Floor((size - side) * 0.5f), side);
         }
-        if (Hovered()) WrappedTooltip(name);
+        if (Hovered()) WrappedTooltip(Platform.Keys(name));
         return pressed;
     }
 

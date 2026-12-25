@@ -195,7 +195,7 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
             if (typed.Length == 0) shown = 0;
             for (string rest = typed; rest.Length > 0;)
             {
-                int fits = GameText.FitsInBox(rest);
+                int fits = GameText.FitsInBox(rest, encoding);
                 (string line, rest) = fits == rest.Length ? (rest, "") : Words.Broken(rest, fits);
                 Add(shown == 0 ? Cmd.ShowMessage : Cmd.MessageLine, line);
                 shown = (shown + 1) % GameText.BoxLines;

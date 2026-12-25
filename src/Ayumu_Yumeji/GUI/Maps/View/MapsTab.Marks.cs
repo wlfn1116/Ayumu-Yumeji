@@ -131,7 +131,7 @@ internal sealed partial class MapsTab
             return;
         }
         foreach (var (x, y) in _marks) dl.AddCircleFilled(view.At(x, y) + new Vector2(tile * 0.5f), MathF.Max(2.5f, tile * 0.15f), LinkDot);
-        foreach (var (x, y) in _leads.Arrivals.Keys)
+        foreach (var (x, y) in _arrivals.Keys)
             if (map.Holds(x, y)) dl.AddCircleFilled(view.At(x + 0.5f, y + 0.5f), MathF.Max(2f, tile * 0.09f), LinkDot);
     }
 

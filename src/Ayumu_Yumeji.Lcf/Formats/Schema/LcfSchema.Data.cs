@@ -903,9 +903,9 @@ public static partial class LcfSchema
 0|Slow
 1|Fast
 %CommonEvent_Trigger
+5|None
 3|Autorun
 4|Parallel process
-5|Call
 6|Battle start
 7|Parallel process in battle
 %System_MenuCommand

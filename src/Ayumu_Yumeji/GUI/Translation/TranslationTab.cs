@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -32,7 +33,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
     private int _version;
     private float _listWidth, _editorHeight;
     private (PoFile? File, bool Dirty, int Done) _stateFor;
-    private (int Entry, string Text) _linesFor = (-1, "");
+    private (int Entry, string Text, Encoding? Font) _linesFor = (-1, "", null);
     private (PoEntry? Entry, int Game, int Translation, float Font) _spotsFor;
     private List<Spot> _spots = [];
     private float[] _spotWidths = [];

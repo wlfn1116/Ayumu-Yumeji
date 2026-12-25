@@ -8,7 +8,7 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed partial class DatabaseTab
 {
     private static readonly string[] CommonEventTriggers = LcfSchema.Choices("CommonEvent_Trigger");
-    private static readonly int[] CommonEventTriggerValues = [3, 4, 5, 6, 7];
+    private static readonly int[] CommonEventTriggerValues = [5, 3, 4, 6, 7];
 
     private void DrawCommonEvent(ChunkList record, long path)
     {

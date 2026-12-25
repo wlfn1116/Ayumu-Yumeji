@@ -25,7 +25,11 @@ internal static unsafe partial class NativeDialogs
         string typed = Path.GetExtension(path).TrimStart('.');
         int named = typed.Length == 0 ? -1 : Array.FindIndex(types, one => Extensions(one.Spec).Contains(typed, StringComparer.OrdinalIgnoreCase));
         if (named >= 0) type = named;
-        else if (typed.Length == 0 && (extension.Length > 0 ? extension : Extensions(types[type].Spec).FirstOrDefault()) is { } added) path += "." + added;
+        else if (typed.Length == 0 && (extension.Length > 0 ? extension : Extensions(types[type].Spec).FirstOrDefault()) is { } added)
+        {
+            path += "." + added;
+            if (File.Exists(path)) return AskSave(Path.GetDirectoryName(path), Path.GetFileName(path), types, extension, out path, out type);
+        }
         return true;
     }
 

@@ -8,6 +8,8 @@ public static class OnDisk
     private static readonly long Settled = TimeSpan.FromSeconds(2).Ticks;
     private static readonly ConcurrentDictionary<string, (DateTime Changed, Dictionary<string, string> Names)> Folders = [];
 
+    public static readonly StringComparison PathCase = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
     public static readonly EnumerationOptions AnyCase = new()
     {
         MatchCasing = MatchCasing.CaseInsensitive, MatchType = MatchType.Win32, AttributesToSkip = 0, IgnoreInaccessible = false,
@@ -34,6 +36,13 @@ public static class OnDisk
     {
         string typed = Typed(path);
         return typed.Length == 0 || Path.IsPathFullyQualified(typed) ? typed : Path.GetFullPath(Path.Combine(beside, typed));
+    }
+
+    public static bool Within(string path, string folder)
+    {
+        string inside = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)), outer = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        return inside.StartsWith(outer, PathCase) &&
+               (inside.Length == outer.Length || Path.EndsInDirectorySeparator(outer) || inside[outer.Length] == Path.DirectorySeparatorChar);
     }
 
     internal static void CopyWritable(string from, string to)

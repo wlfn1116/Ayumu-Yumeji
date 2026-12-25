@@ -38,7 +38,7 @@ internal static class GameIdentity
         Write(configDir, entries);
     }
 
-    private static bool IsAt(Entry entry, string folder) => string.Equals(entry.Folder, folder, StringComparison.OrdinalIgnoreCase);
+    private static bool IsAt(Entry entry, string folder) => string.Equals(entry.Folder, folder, OnDisk.PathCase);
 
     private static Entry? Closest(IEnumerable<Entry> entries, uint[] print, double least) =>
         entries.Where(e => Similarity(e.Print, print) >= least).Reverse().MaxBy(e => Similarity(e.Print, print));

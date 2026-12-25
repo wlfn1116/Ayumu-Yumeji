@@ -52,8 +52,7 @@ public sealed partial class MapGraph
                     var pointer = Of(a.X);
                     if (pointer.Anything || pointer.Size > _mostPointed) return Numbers.Any();
                     var all = new Numbers();
-                    foreach (var (from, to) in pointer.Runs.ToArray())
-                        for (int variable = from; variable <= to; variable++) all.Add(Of(variable));
+                    foreach (int variable in pointer.All()) all.Add(Of(variable));
                     return all;
                 case Assignment.Here: return new Numbers();
                 default: return Numbers.Any();

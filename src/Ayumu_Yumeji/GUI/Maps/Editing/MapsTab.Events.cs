@@ -47,9 +47,14 @@ internal sealed partial class MapsTab
     private void NewEdgeExits(Game game, Map map, int x, int y, int toMap, int toX, int toY)
     {
         if (Locked) return;
-        if (toMap == map.Id || DocOf(game, toMap) is not { } other) return;
+        if (DocOf(game, toMap) is not { } other) return;
         var changes = MapEdits.EdgeExits(map, other.Map, x, y, toX, toY, game.Database.Is2003);
-        if (changes.Count == 0) return;
+        if (changes.Count == 0)
+        {
+            work.Log.LogWarning(toMap == map.Id ? "Can't create exits there: they have to lead to another map."
+                : "Can't create exits there: every square on both edges already has an event.");
+            return;
+        }
         Record($"the edge exits between maps {map.Id:0000} and {toMap:0000}", changes);
     }
 
@@ -69,10 +74,15 @@ internal sealed partial class MapsTab
         if (Locked || work.Game is not { } game || to == ev.Id) return null;
         bool is2003 = game.Runtime.Commands2003;
         if (MapEdits.RenumberProblem(map, to, is2003) is { } problem) return problem;
-        int from = ev.Id;
+        int from = ev.Id, page = _selectedPage;
         bool selected = _selected == from, chosen = _chosen.ContainsKey(from);
         Record($"renumbering EV{from:0000} on map {map.Id:0000}", MapEdits.Renumber(map, ev, to, is2003, work.Settings.NamesFollowNumbers));
-        if (selected) Choose(to);
+        if (_typedInto == (map.Id, 0, from)) _typedInto.Event = to;
+        if (selected)
+        {
+            Choose(to);
+            _selectedPage = page;
+        }
         else if (chosen) _chosen[to] = null;
         Tell(MapEdits.CommonEventsUsing(game.Database, map.Id, from, is2003), from, gone: true);
         Tell(MapEdits.CommonEventsUsing(game.Database, map.Id, to, is2003), to, gone: false);
@@ -98,11 +108,16 @@ internal sealed partial class MapsTab
 
     private void Scatter(Map map, int cx, int cy, int copies, int within)
     {
-        if (Locked || work.Game is not { } game || CopiedEvents is not { } clip || _scene?.Tiles is not { } tiles) return;
+        if (Locked || work.Game is not { } game || CopiedEvents is not { } clip) return;
         if (work.Unpacked(game, "events", clip.For, out var lost, out var lacks) is not { } events) return;
-        var changes = MapEdits.Scatter(map, events, cx, cy, copies, within, (x, y) => tiles.Passable(map.LowerAt(x, y), map.UpperAt(x, y)), Random.Shared,
-                                       work.Settings.NamesFollowNumbers, Around);
-        if (changes.Count == 0) return;
+        var tileset = game.Database.Chipsets.GetValueOrDefault(map.ChipsetId);
+        var changes = MapEdits.Scatter(map, events, cx, cy, copies, within, (x, y) => tileset == null || TileSet.Passable(tileset, map.LowerAt(x, y), map.UpperAt(x, y)),
+                                       Random.Shared, work.Settings.NamesFollowNumbers, Around);
+        if (changes.Count == 0)
+        {
+            work.Log.LogWarning("Can't scatter copies there: all squares in that distance are blocked or already have events.");
+            return;
+        }
         Record($"the copies on map {map.Id:0000}", changes);
         work.LogPasted(events.Length == 1 ? "event" : "events", lost, lacks);
     }
@@ -110,7 +125,12 @@ internal sealed partial class MapsTab
     private string[] Templates()
     {
         string folder = work.Data.Templates;
-        return Directory.Exists(folder) ? [.. Directory.GetFiles(folder, "*.event", OnDisk.AnyCase).Order(StringComparer.OrdinalIgnoreCase)] : [];
+        try { return Directory.Exists(folder) ? [.. Directory.GetFiles(folder, "*.event", OnDisk.AnyCase).Order(StringComparer.OrdinalIgnoreCase)] : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            work.Log.LogWarning($"Could not read the templates: {ex.Message}");
+            return [];
+        }
     }
 
     private void SaveTemplate(Map map, MapEvent ev, string name)
@@ -130,14 +150,15 @@ internal sealed partial class MapsTab
     private void PlaceTemplate(Map map, string path, int x, int y)
     {
         if (Locked) return;
-        EventChange? placed;
+        EventChange? placed = null;
+        string problem = "there's no event in it.";
         try { placed = MapEdits.PlaceTemplate(map, File.ReadAllBytes(path), x, y); }
-        catch (Exception ex) when (LcfIO.Failed(ex))
+        catch (Exception ex) when (LcfIO.Failed(ex)) { problem = ex.Message; }
+        if (placed is not { } made)
         {
-            work.Log.LogWarning($"Could not read the template {Path.GetFileNameWithoutExtension(path)}: {ex.Message}");
+            work.Log.LogWarning($"Could not read the template {Path.GetFileNameWithoutExtension(path)}: {problem}");
             return;
         }
-        if (placed is not { } made) return;
         Record($"the template on map {map.Id:0000}", [made]);
         Select(made.Id);
     }

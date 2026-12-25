@@ -7,6 +7,8 @@ internal sealed partial class MainWindow
 {
     internal bool Closing { get; private set; }
 
+    internal bool Unsaved => !Closing && (UI.Editing || _work.UnsavedMaps() > 0);
+
     private readonly List<string> _unsavedFiles = [];
     private bool _saveFailed;
     private readonly List<string> _changedFiles = [];

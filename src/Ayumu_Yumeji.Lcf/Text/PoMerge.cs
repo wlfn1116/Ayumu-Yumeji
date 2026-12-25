@@ -17,7 +17,7 @@ internal static class PoMerge
 
     public static MergeResult Run(PoFile fresh, PoFile? old, PoFile? stale)
     {
-        List<PoEntry> pool = [.. old?.Entries ?? [], .. stale?.Entries ?? []];
+        List<PoEntry> pool = [.. old?.Shown ?? [], .. stale?.Shown ?? []];
         var used = new HashSet<PoEntry>(ReferenceEqualityComparer.Instance);
         var merged = new PoEntry[fresh.Entries.Count];
         var left = MatchTexts(fresh.Entries, pool, used, merged);

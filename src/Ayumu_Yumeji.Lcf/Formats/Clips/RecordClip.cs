@@ -11,7 +11,7 @@ public sealed record RecordClip(DbSection Section, int CodePage, bool Is2003, IR
     public static RecordClip? Of(Clip clip)
     {
         if (clip.Kind != Kind || clip.Items.Count == 0 || DbSections.All.FirstOrDefault(section => section.Key == clip.Field("section")) is not { IsTable: true } found) return null;
-        try { return new RecordClip(found, clip.CodePage, clip.Is2003, [.. clip.Items.Select(item => LcfIO.ReadStruct(item))]); }
+        try { return new RecordClip(found, clip.CodePage, clip.Is2003, [.. clip.Items.Select(item => Clip.Whole(LcfValue.Checked(found.Struct, item)))]); }
         catch (Exception ex) when (Clip.Unreadable(ex)) { return null; }
     }
 

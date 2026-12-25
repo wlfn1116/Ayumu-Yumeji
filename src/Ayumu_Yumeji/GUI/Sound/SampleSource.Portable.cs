@@ -11,6 +11,7 @@ internal abstract class SampleSource
 {
     public int Rate { get; protected init; }
     public long Frames { get; protected init; }
+    public long LoopFrom { get; protected init; }
 
     public abstract int Read(Span<float> stereo);
     public abstract void Rewind();
@@ -24,6 +25,10 @@ internal abstract class SampleSource
         if (head.StartsWith("fLaC"u8)) return new FlacSource(file);
         return head.StartsWith("ID3"u8) || file.AsSpan(0, Math.Min(4096, file.Length)).IndexOf((byte)0xFF) >= 0 ? new Mp3Source(file) : null;
     }
+
+    public static string Problem(Exception ex) =>
+        ex is IOException and not EndOfStreamException or UnauthorizedAccessException or InvalidDataException ? ex.Message
+            : "The file is damaged or isn't a sound this can play.";
 
     protected static int Widen(ReadOnlySpan<float> samples, int channels, Span<float> stereo)
     {

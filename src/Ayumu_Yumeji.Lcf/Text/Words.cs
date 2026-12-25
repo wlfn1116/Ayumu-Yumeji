@@ -24,7 +24,7 @@ public static class Words
     public static (string First, string After) Broken(string text, int fits)
     {
         if (fits > 1 && char.IsHighSurrogate(text[fits - 1])) fits--;
-        int blank = text.LastIndexOfAny(Blanks, fits - 1);
+        int blank = text.LastIndexOfAny(Blanks, Math.Min(fits, text.Length - 1));
         if (blank >= fits / 2 && blank > 0) fits = blank;
         return (text[..fits].TrimEnd(Blanks), text[fits..].TrimStart(Blanks));
     }

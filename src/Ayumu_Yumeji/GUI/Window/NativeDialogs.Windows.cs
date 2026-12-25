@@ -53,8 +53,9 @@ internal static partial class NativeDialogs
         path = string.Empty;
         var clsid = kind;
         var iid = IidFileDialog;
-        if (CoCreateInstance(ref clsid, IntPtr.Zero, ClsctxInprocServer, ref iid, out IFileDialog dialog) < 0)
-            return false;
+        int made = CoCreateInstance(ref clsid, IntPtr.Zero, ClsctxInprocServer, ref iid, out IFileDialog dialog);
+        if (made < 0)
+            return Failed(Marshal.GetExceptionForHR(made));
 
         try
         {
@@ -64,9 +65,9 @@ internal static partial class NativeDialogs
                 dialog.SetFileTypes((uint)filters.Length, filters);
             prepare(dialog);
 
-            // Show returns an error HRESULT when the user cancels.
-            if (dialog.Show(GetActiveWindow()) != 0)
-                return false;
+            int shown = dialog.Show(GetActiveWindow());
+            if (shown != 0)
+                return shown != Cancelled && Failed(Marshal.GetExceptionForHR(shown));
             read?.Invoke(dialog);
 
             dialog.GetResult(out IShellItem item);
@@ -84,9 +85,15 @@ internal static partial class NativeDialogs
         // A failed HRESULT can also come back as the exception the runtime maps it to.
         catch (Exception ex) when (ex is COMException or ArgumentException or UnauthorizedAccessException or IOException)
         {
-            return false;
+            return Failed(ex);
         }
         finally { Marshal.ReleaseComObject(dialog); }
+    }
+
+    private static bool Failed(Exception? why)
+    {
+        Logger.Current.LogError($"Could not open the file window: {why?.Message}");
+        return false;
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2050",
@@ -124,6 +131,7 @@ internal static partial class NativeDialogs
     private static readonly Guid IidFileDialog = new("42f85136-db7e-439c-85f1-e4075d135fc8");
     private static readonly Guid IidShellItem = new("43826d1e-e718-42ee-bc55-a1e261c37bfe");
 
+    private const int Cancelled = unchecked((int)0x800704C7);
     private const uint ClsctxInprocServer = 1;
     private const uint FosOverwritePrompt = 0x2;
     private const uint FosPickFolders = 0x20;

@@ -46,8 +46,7 @@ public readonly record struct PageCondition(int Flags, int SwitchA, int SwitchB,
 public sealed class EventPage
 {
     private StoredFields _raw;
-    private MoveRoute? _route;
-    private ReadOnlyMemory<byte>? _routeFrom;
+    private ReadRoute? _route;
 
     public EventPage() : this(new StoredFields([])) { }
 
@@ -73,9 +72,11 @@ public sealed class EventPage
     public MoveRoute Route(Encoding encoding)
     {
         var data = _raw.Get(RouteField);
-        if (_route == null || !Nullable.Equals(data, _routeFrom)) (_route, _routeFrom) = (MoveRoute.Read(data, encoding), data);
-        return _route;
+        if (_route is not { } read || !(read.Data, read.Encoding).Equals((data, encoding))) _route = read = new ReadRoute(MoveRoute.Read(data, encoding), data, encoding);
+        return read.Route;
     }
+
+    private sealed record ReadRoute(MoveRoute Route, ReadOnlyMemory<byte>? Data, Encoding Encoding);
 
     public void SetRoute(MoveRoute route, Encoding encoding) => Raw.Set(RouteField, route.Write(Raw.Get(RouteField), encoding));
 
@@ -125,7 +126,7 @@ public sealed class EventPage
     public const int BelowCharacters = 0, SameLayer = 1, AboveCharacters = 2;
     public static readonly string[] MoveTypeNames = ["Fixed", "Random", "Vertical", "Horizontal", "Approach player", "Away from player", "Custom"];
     public static readonly string[] AnimationNames =
-        ["Standing animation", "Walking animation", "Direction fix/inanimate", "Direction fix/animated", "Fixed graphic", "Spin"];
+        ["Standing animation", "Walking animation", "Direction fix/inanimate", "Direction fix/animated", "Fixed graphic", "Spin", "Step frame fix"];
     internal const int Standing = 0, Walking = 1, Inanimate = 2, Animated = 3, FixedGraphic = 4, Spinning = 5;
     public static readonly string[] SpeedNames = ["1: x8 slower", "2: x4 slower", "3: x2 slower", "4: Normal", "5: x2 faster", "6: x4 faster"];
     public static readonly string[] DirectionNames = ["Up", "Right", "Down", "Left"];

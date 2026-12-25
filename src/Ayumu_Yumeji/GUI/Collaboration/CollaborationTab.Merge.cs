@@ -170,12 +170,14 @@ internal sealed partial class CollaborationTab
         _ => item.Adds ? "Leave out" : "Keep this game's",
     };
 
+    private const string AllChanges = "Merge the changes";
+
     private static string MergeLabel(DeltaItem item)
     {
-        if (item.Action != DeltaAction.Merge || item.Merge is not { } merge) return "Merge the changes";
+        if (item.Action != DeltaAction.Merge || item.Merge is not { } merge) return AllChanges;
         if (merge.Open > 0) return $"Merge the changes, {merge.Open} to choose";
         int all = merge.Changes.Count(change => change.Side != MergeSide.Here), taken = merge.Changes.Count(change => change.Side != MergeSide.Here && change.Pick != MergePick.Here);
-        string said = taken == all ? "Merge the changes" : taken == 0 ? "Keep this game's" : $"Merge {taken} of {all} changes";
+        string said = taken == all ? AllChanges : taken == 0 ? "Keep this game's" : $"Merge {taken} of {all} changes";
         return item.Warnings.Count > 0 ? $"{said}, {Words.Counted(item.Warnings.Count, "warning")}" : said;
     }
 
@@ -296,7 +298,11 @@ internal sealed partial class CollaborationTab
         if (open)
         {
             foreach (var option in item.Options)
-                if (ComboRow(Label(merge.Theirs, item, option), option == item.Action)) picked = option;
+            {
+                string label = Label(merge.Theirs, item, option);
+                if (option == DeltaAction.Merge && label == Label(merge.Theirs, item, DeltaAction.Keep)) label = AllChanges;
+                if (ComboRow(label, option == item.Action)) picked = option;
+            }
             ImGui.EndCombo();
         }
         if (ImGui.IsItemHovered()) WrappedTooltip(string.Join('\n', [item.Why, .. warnings.Select(warning => warning.Text)]));

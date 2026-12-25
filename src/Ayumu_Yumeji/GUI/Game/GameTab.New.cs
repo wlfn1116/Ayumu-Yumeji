@@ -8,7 +8,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class GameTab
 {
-    private string _newTitle = "", _newParent = "", _newPath = "", _newProblem = "";
+    private string _newTitle = "", _newParent = "", _newPath = "";
+    private readonly DiskCheck _newCheck = new();
     private int _newCodePage = 1252;
     private bool _openNew, _new2003, _newFromInstall;
 
@@ -22,12 +23,18 @@ internal sealed partial class GameTab
     {
         string name = SafeFolderName(_newTitle), parent = OnDisk.Typed(_newParent, GamesFolder);
         _newPath = name.Length == 0 || parent.Length == 0 ? "" : Path.Combine(parent, name);
-        _newProblem = _newTitle.Trim().Length == 0 ? "The game needs a title."
-            : _newPath.Length == 0 ? "Pick where to create the game's folder."
-            : !Transcode.Fits(_newTitle.Trim(), Encoding.GetEncoding(_newCodePage)) ? "The title cannot be written in this text encoding."
-            : !Directory.Exists(parent) ? "That folder does not exist."
-            : TakenProblem(_newPath);
         _newFromInstall = RpgMakerInstall.Folder(_new2003) != null;
+    }
+
+    private string NewGameProblem()
+    {
+        (string title, string path, int page) = (_newTitle.Trim(), _newPath, _newCodePage);
+        return _newCheck.Problem($"{page} {title}\n{path}", () =>
+            title.Length == 0 ? "The game needs a title."
+            : path.Length == 0 ? "Pick where to create the game's folder."
+            : !Transcode.Fits(title, Encoding.GetEncoding(page)) ? "The title cannot be written in this text encoding."
+            : !Directory.Exists(Path.GetDirectoryName(path)) ? "That folder does not exist."
+            : TakenProblem(path));
     }
 
     private void DrawNewGame()
@@ -72,13 +79,14 @@ internal sealed partial class GameTab
 
         ImGui.Spacing();
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + label + field);
-        if (_newProblem.Length > 0) ColoredText(Yellow, _newProblem);
+        string problem = NewGameProblem();
+        if (problem.Length > 0) ColoredText(Yellow, problem);
         else ColoredText(Gray, _newPath);
         string engine = _new2003 ? "2003" : "2000";
         ColoredText(Gray, _newFromInstall ? $"Made from the files of RPG Maker {engine}'s New Project."
             : $"RPG Maker {engine} is not installed: one entry in each database table, one map, and empty graphics and sound folders.");
         ImGui.PopTextWrapPos();
-        if (DialogButtons("Create", ready: _newProblem.Length == 0))
+        if (DialogButtons("Create", ready: _newCheck.Answered && problem.Length == 0))
         {
             string path = _newPath, title = _newTitle.Trim();
             int page = _newCodePage;

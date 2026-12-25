@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
-
 namespace Ayumu_Yumeji.Lcf;
 
 public sealed class FileChangedException(string path, bool deleted)
@@ -21,10 +18,10 @@ public static partial class SafeWrite
 {
     public readonly record struct Written(string? Backup, FileStamp Stamp);
 
-    public static Written Write(string path, byte[] bytes, int keep, FileStamp? expected = null)
+    public static Written Write(string path, byte[] bytes, int keep, FileStamp? expected = null, string? game = null)
     {
         if (expected is { } was) FileChangedException.ThrowIfChanged(path, was, FileStamp.Of(path));
-        string? backup = keep > 0 && File.Exists(path) ? Backup(path) : null;
+        var (backup, older) = keep > 0 && File.Exists(path) ? Backup(path, game) : (null, []);
         string tmp = TempName(path);
         try
         {
@@ -37,7 +34,7 @@ public static partial class SafeWrite
             if (backup != null) TryDelete(backup);
             throw;
         }
-        if (backup != null) Prune(path, keep);
+        foreach (string stale in older.Skip(keep - 1)) TryDelete(stale);
         return new Written(backup, FileStamp.Of(path));
     }
 
@@ -102,13 +99,13 @@ public static partial class SafeWrite
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    public static Written Over(string path, string? under, byte[] bytes, int keep, FileStamp? expected)
+    public static Written Over(string path, string? under, byte[] bytes, int keep, FileStamp? expected, Func<string, bool>? same = null, string? game = null)
     {
-        if (under == null) return Write(path, bytes, keep, expected);
+        if (under == null) return Write(path, bytes, keep, expected, game);
         if (expected is { } was) FileChangedException.ThrowIfChanged(path, was, FileStamp.Of(path, under));
-        if (Same(under, bytes))
+        if (same?.Invoke(under) ?? Holds(under, bytes))
         {
-            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path)) Move(() => File.Delete(path));
             return new Written(null, FileStamp.Of(under));
         }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -123,43 +120,21 @@ public static partial class SafeWrite
 
     public static string TempName(string path) => $"{Path.GetFullPath(path)}.{Path.GetFileNameWithoutExtension(Path.GetRandomFileName())}.tmp";
 
-    private static string Backup(string path)
+    // On Linux and macOS File.Copy leaves half a file behind when the disk is full.
+    public static void Copy(string from, string to, bool overwrite = false)
     {
-        string time = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), backup;
-        for (int n = 1; ; n++)
+        string tmp = TempName(to);
+        try
         {
-            backup = n == 1 ? $"{path}.{time}.bak" : $"{path}.{time}-{n}.bak";
-            if (File.Exists(backup)) continue;
-            try
-            {
-                OnDisk.CopyWritable(path, backup);
-                return backup;
-            }
-            catch (IOException) when (File.Exists(backup) && n < 1000) { }
+            OnDisk.CopyWritable(from, tmp);
+            Move(() => File.Move(tmp, to, overwrite));
+        }
+        catch
+        {
+            TryDelete(tmp);
+            throw;
         }
     }
-
-    private static void Prune(string path, int keep)
-    {
-        try { foreach (string stale in Backups(path).Skip(keep)) TryDelete(stale); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-    }
-
-    internal static List<string> Backups(string path)
-    {
-        string full = Path.GetFullPath(path), name = Path.GetFileName(full);
-        var backups = new List<(string Time, int N, string File)>();
-        foreach (string file in Directory.EnumerateFiles(Path.GetDirectoryName(full)!, name + ".*.bak"))
-            if (BackupName().Match(Path.GetFileName(file)) is { Success: true } parts && parts.Groups["of"].ValueSpan.Equals(name, StringComparison.OrdinalIgnoreCase))
-                backups.Add((parts.Groups["time"].Value, parts.Groups["n"].Success ? int.Parse(parts.Groups["n"].ValueSpan, CultureInfo.InvariantCulture) : 1, file));
-        backups.Sort((a, b) => a.Time != b.Time ? string.CompareOrdinal(b.Time, a.Time) : b.N.CompareTo(a.N));
-        return backups.ConvertAll(backup => backup.File);
-    }
-
-    [GeneratedRegex(@"^(?<of>.+)\.(?<time>[0-9]{8}-[0-9]{6})(-(?<n>[0-9]{1,9}))?\.bak$", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture)]
-    private static partial Regex BackupName();
-
-    internal static string? BackedUp(string backup) => BackupName().Match(Path.GetFileName(backup)) is { Success: true } parts ? parts.Groups["of"].Value : null;
 
     public static string SetAside(string path)
     {

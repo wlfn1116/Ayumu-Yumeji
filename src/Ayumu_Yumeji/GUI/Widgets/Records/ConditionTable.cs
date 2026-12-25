@@ -61,15 +61,11 @@ internal sealed class ConditionTable(string id)
     {
         var pages = work.Pages;
         int written = 0, left = 0;
-        foreach (var (kind, id, value) in pages.Facts.Where(fact => fact.Value != pages.Beneath(fact.Kind, fact.Id)).ToList())
-            switch (kind)
-            {
-                case NeedKind.Switch: save.SetSwitch(id, value != 0); written++; break;
-                case NeedKind.Variable: save.SetVariable(id, value); written++; break;
-                case NeedKind.Item: save.SetItem(id, value == 0 ? 0 : Math.Max(1, save.ItemCount(id))); written++; break;
-                case NeedKind.Actor when save.SetInParty(id, value != 0): written++; break;
-                default: left++; break;
-            }
+        foreach (var (kind, id, value) in pages.Facts.Where(fact => fact.Value != pages.Beneath(fact.Kind, fact.Id)).OrderBy(fact => fact.Value).ToList())
+        {
+            if (kind != NeedKind.Other && save.Set(kind, id, value)) written++;
+            else left++;
+        }
         work.SaveChanged();
         var now = work.Pages;
         work.Pages = PageOverlay.From(now.Under, now.Facts.Where(fact => fact.Value != now.Beneath(fact.Kind, fact.Id)));
@@ -146,7 +142,7 @@ internal sealed class ConditionTable(string id)
         ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
         ControlColumn("Value", NumberWidth);
         HeadersRow(id, _rows, fresh, column => Order(column, pages));
-        foreach (int i in VisibleRows(_rows.Count))
+        foreach (int i in VisibleRows(_rows.Count, GridRow))
         {
             var row = _rows[i];
             ImGui.PushID((int)row.Kind);

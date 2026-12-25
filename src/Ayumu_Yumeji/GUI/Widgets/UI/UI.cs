@@ -190,6 +190,11 @@ internal static partial class UI
         ImGui.InvisibleButton(id, size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle |
                                         (keys ? ImGuiButtonFlags.EnableNav : ImGuiButtonFlags.None));
 
+    private const string HidesTheRest = "##", SpaceWithoutWidth = "\u200B";
+
+    internal static string AsLabel(string text) =>
+        text.Contains(HidesTheRest, StringComparison.Ordinal) ? text.Replace("#", "#" + SpaceWithoutWidth, StringComparison.Ordinal) : text;
+
     internal static string Id(string head, string id, string tail = "")
     {
         if (!Ids.TryGetValue((head, id, tail), out string? joined))

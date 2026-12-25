@@ -14,8 +14,7 @@ internal struct StoredFields(ReadOnlyMemory<byte> data)
     public readonly ReadOnlyMemory<byte>? Get(int id)
     {
         if (_all != null) return _all.Get(id);
-        int pos = 0;
-        var fields = new StructView(_data, ref pos);
+        var fields = new StructView(_data, 0);
         if (!fields.Has(id)) return null;
         return fields.Get(id);
     }

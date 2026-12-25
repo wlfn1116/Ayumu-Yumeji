@@ -7,6 +7,8 @@ public sealed partial class PoFile
 {
     private enum Part { None, Context, Id, Text }
 
+    private static ReadOnlySpan<byte> Plural => "msgid_plural"u8;
+
     public static PoFile Load(string path, bool plainNeedsNone = false)
     {
         byte[] bytes = Utf8(FileStamp.Read(path, out var stamp));
@@ -18,7 +20,7 @@ public sealed partial class PoFile
         {
             var block = text[range];
             var entry = reader.Read(block);
-            if (entry == null) file._kept.Add((file.Entries.Count, block));
+            if (entry == null) file._kept.Add((file._header.IsEmpty && file.Entries.Count == 0 ? -1 : file.Entries.Count, block));
             else if (entry.Original.Length == 0 && entry.Context == null && file._header.IsEmpty && file.Entries.Count == 0)
                 file._header = block;
             else
@@ -44,9 +46,9 @@ public sealed partial class PoFile
         var seen = Part.None;
         foreach (var range in text.Split((byte)'\n'))
         {
-            var line = text[range];
-            var part = line.StartsWith("msgctxt "u8) ? Part.Context : line.StartsWith("msgid "u8) ? Part.Id : line.StartsWith("msgstr"u8) ? Part.Text : Part.None;
-            bool blank = Trimmed(line).IsEmpty;
+            var line = Trimmed(text[range]);
+            var part = line.StartsWith("msgctxt"u8) ? Part.Context : line.StartsWith("msgid"u8) && !line.StartsWith(Plural) ? Part.Id : line.StartsWith("msgstr"u8) ? Part.Text : Part.None;
+            bool blank = line.IsEmpty;
             if (start >= 0 && (blank ? seen is Part.None or Part.Text : part is Part.Context or Part.Id ? seen >= Part.Id : line[0] == '#' && seen == Part.Text))
             {
                 blocks.Add(start..end);
@@ -81,7 +83,7 @@ public sealed partial class PoFile
             bool hasContext = false, hasId = false, fuzzy = false, rewrite = false;
             foreach (var range in block.Span.Split((byte)'\n'))
             {
-                var line = block.Span[range];
+                var line = block.Span[range].TrimStart(" \t"u8);
                 if (line.StartsWith("#."u8))
                 {
                     into = null;
@@ -101,19 +103,19 @@ public sealed partial class PoFile
                     into = null;
                     _comments.Add(Encoding.UTF8.GetString(line));
                 }
-                else if (line.StartsWith("msgctxt "u8))
+                else if (line.StartsWith(Plural) || line.StartsWith("msgstr["u8)) return null;
+                else if (line.StartsWith("msgctxt"u8))
                 {
                     hasContext = true;
-                    Unquote(line[8..], into = _context);
+                    Unquote(line[7..], into = _context);
                 }
-                else if (line.StartsWith("msgid "u8))
+                else if (line.StartsWith("msgid"u8))
                 {
                     hasId = true;
-                    Unquote(line[6..], into = _id);
+                    Unquote(line[5..], into = _id);
                 }
-                else if (line.StartsWith("msgstr "u8)) rewrite |= Unquote(line[7..], into = _text);
+                else if (line.StartsWith("msgstr"u8)) rewrite |= Unquote(line[6..], into = _text);
                 else if (line is [(byte)'"', ..] && into != null) rewrite |= Unquote(line, into) && into == _text;
-                else if (line.StartsWith("msgid_plural"u8) || line.StartsWith("msgstr["u8)) return null;
             }
             if (!hasId) return null;
             var entry = new PoEntry { Context = hasContext ? Encoding.UTF8.GetString(_context.WrittenSpan) : null, Original = Encoding.UTF8.GetString(_id.WrittenSpan), Raw = block };
@@ -132,11 +134,11 @@ public sealed partial class PoFile
                 byte next = text[at + 1];
                 into.Write(text[..at]);
                 if (next != 'r') into.Write([next switch { (byte)'n' => (byte)'\n', (byte)'t' => (byte)'\t', _ => next }]);
-                unusual |= next is not ((byte)'\\' or (byte)'n' or (byte)'"');
+                unusual |= next is not ((byte)'\\' or (byte)'n' or (byte)'"') || text[..at].Contains((byte)'"');
                 text = text[(at + 2)..];
             }
             into.Write(text);
-            return unusual;
+            return unusual || text.Contains((byte)'"');
         }
     }
 }

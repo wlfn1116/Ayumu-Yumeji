@@ -42,7 +42,8 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
 
     public string MapName(string original) => Translation?.MapName(original) ?? original;
 
-    public string Translated(string table, string original) => table == "Map" ? MapName(original) : Term(original);
+    public string Translated(string table, string original) =>
+        table == "Map" ? MapName(original) : Translation?.Term(original, $"{DbSections.Of(table)?.Key}.name") ?? original;
 
     public RecordNames Records(DbSection section) => Records(section.Struct);
 
@@ -128,7 +129,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
     public bool Loops(string folder) => folder == "Music" && Settings.LoopMusic;
 
     public bool IsPlaying(string folder, string name, Game? from = null) =>
-        Player(folder) is { Playing: true } player && (from ?? Game)?.FilePath(folder, name) is { } path && string.Equals(path, player.Path, StringComparison.OrdinalIgnoreCase);
+        Player(folder) is { Playing: true } player && (from ?? Game)?.FilePath(folder, name) is { } path && string.Equals(path, player.Path, OnDisk.PathCase);
 
     public bool IsPlaying(string folder, Sound sound, Game? from = null) => IsPlaying(folder, sound.Name, from) && Player(folder).Playback == sound;
 
@@ -236,7 +237,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
             if (game.Delta != null)
                 try { PlayFolder.Seed(game, data.Play(game.Folder)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.LogWarning($"Could not copy the saves to play with: {ex.Message}"); }
-            if (!string.Equals(Settings.GameFolder, game.Folder, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(Settings.GameFolder, game.Folder, OnDisk.PathCase))
             {
                 Playtest.Forget(Settings);
                 MapsTab.Forget(Settings);

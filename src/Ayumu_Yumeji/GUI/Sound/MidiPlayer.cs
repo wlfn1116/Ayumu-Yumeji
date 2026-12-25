@@ -12,7 +12,7 @@ internal sealed class MidiPlayer
 
     private readonly string _name;
     private readonly MidiMessage[] _messages;
-    private readonly long _length;
+    private readonly long _length, _loopFrom;
     private readonly int _tempo, _balance;
     private int _volume;
     private volatile int _wanted;
@@ -32,7 +32,9 @@ internal sealed class MidiPlayer
 
     public TimeSpan Position => Volatile.Read(ref _since) is var since and > 0 ? Stopwatch.GetElapsedTime(since) : TimeSpan.Zero;
 
-    public TimeSpan Length => TimeSpan.FromSeconds(_length / 1e6 * 100.0 / _tempo);
+    public TimeSpan Length => TimeSpan.FromSeconds(Seconds(_length));
+
+    private double Seconds(long micros) => micros / 1e6 * 100.0 / _tempo;
 
     public bool Failed => _failed;
     private volatile bool _failed;
@@ -46,12 +48,12 @@ internal sealed class MidiPlayer
     public static MidiPlayer? Start(string path, int volume, int tempo, int balance, int fadeIn)
     {
         if (MidiFile.Read(File.ReadAllBytes(path)) is not { } read) return null;
-        return new MidiPlayer(Path.GetFileName(path), read.Messages, read.Length, volume, tempo, balance, fadeIn);
+        return new MidiPlayer(Path.GetFileName(path), read.Messages, read.Length, read.LoopFrom, volume, tempo, balance, fadeIn);
     }
 
-    private MidiPlayer(string name, MidiMessage[] messages, long length, int volume, int tempo, int balance, int fadeIn)
+    private MidiPlayer(string name, MidiMessage[] messages, long length, long loopFrom, int volume, int tempo, int balance, int fadeIn)
     {
-        (_name, _messages, _length) = (name, messages, length);
+        (_name, _messages, _length, _loopFrom) = (name, messages, length, loopFrom);
         (_volume, _tempo, _balance, _fadeIn) = (Math.Clamp(volume, 0, 100), Math.Max(1, tempo), Math.Clamp(balance, 0, 100), fadeIn / 1000.0);
         _wanted = _volume;
         ResetChannels();
@@ -104,25 +106,28 @@ internal sealed class MidiPlayer
             Control(channel, Pan, MidiFile.Placed(_balance, Middle));
         }
         Level();
+        long from = 0;
         do
         {
             clock.Restart();
-            Volatile.Write(ref _since, Stopwatch.GetTimestamp());
+            Volatile.Write(ref _since, Stopwatch.GetTimestamp() - (long)(Seconds(from) * Stopwatch.Frequency));
             foreach (var message in _messages)
             {
-                if (!WaitUntil(clock, message.Micros)) return;
+                if (message.Micros < from) continue;
+                if (!WaitUntil(clock, message.Micros - from)) return;
                 Send(message);
             }
-            if (!WaitUntil(clock, _length)) return;
+            if (!WaitUntil(clock, _length - from)) return;
+            from = _loopFrom;
         }
-        while (Loop && _length > ShortestLoop);
+        while (Loop && _length - from > ShortestLoop);
         Logger.Current.LogDebug(DebugArea.Sound, $"MIDI {_name}: played through in {clock.Elapsed.TotalSeconds:0.00} s.");
         _ended = true;
     }
 
     private bool WaitUntil(Stopwatch clock, long micros)
     {
-        double due = micros / 1e6 * 100.0 / _tempo;
+        double due = Seconds(micros);
         while (true)
         {
             double now = clock.Elapsed.TotalSeconds;

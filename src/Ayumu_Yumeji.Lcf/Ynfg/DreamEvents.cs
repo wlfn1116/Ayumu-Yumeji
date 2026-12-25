@@ -22,8 +22,13 @@ public static class DreamEvents
         if (!Array.Exists(db.Commands(wakes), c => c.Calls(reviving))) BeforeWaking(db, wakes, to.Lines);
     }
 
-    internal static void StayDead(Database db, int dead)
+    internal static void StayDead(Database db, int dead, StaysDead stays)
     {
-        if (SharedEvent.Revive.In(db) is > 0 and var reviving) db.SetCommands(reviving, Array.FindAll(db.Commands(reviving), c => !c.Same(CommandWriter.Turns(dead, false))));
+        int reviving = SharedEvent.Revive.In(db);
+        foreach (int id in db.CommonEvents.Keys.Where(id => id == reviving ? stays != StaysDead.ThisDream : stays != StaysDead.ThisVisit).ToList())
+        {
+            var (list, left) = (db.Commands(id), Array.FindAll(db.Commands(id), c => !c.Same(CommandWriter.Turns(dead, false).Moved(c.Indent))));
+            if (left.Length < list.Length) db.SetCommands(id, left);
+        }
     }
 }

@@ -18,6 +18,12 @@ public sealed class Numbers
         }
     }
 
+    public IEnumerable<int> All()
+    {
+        foreach (var (from, to) in _runs)
+            for (long number = from; number <= to; number++) yield return (int)number;
+    }
+
     public static Numbers Any() => new() { Anything = true };
 
     public static Numbers Of(int from, int to)

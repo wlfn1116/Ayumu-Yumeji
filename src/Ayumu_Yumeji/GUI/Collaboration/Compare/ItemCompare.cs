@@ -11,7 +11,7 @@ internal sealed partial class ItemCompare(Workspace work)
 {
     private readonly record struct Row(MergeChange Change, bool Here);
 
-    private IReadOnlyList<Comparison> _all = [];
+    private Comparison[] _all = [];
     private Comparison? _of, _next;
     private ItemMerge? _merge, _chosen;
     private MergeChange? _nextChange;
@@ -44,8 +44,8 @@ internal sealed partial class ItemCompare(Workspace work)
     public void Open(IReadOnlyList<Comparison> all, int at)
     {
         Close();
-        _all = all;
-        Go(all[at]);
+        _all = [.. all];
+        Go(_all[at]);
     }
 
     public void Renew(IReadOnlyList<Comparison> all)
@@ -212,12 +212,7 @@ internal sealed partial class ItemCompare(Workspace work)
         (_takeKeys, _listUsed) = (true, false);
     }
 
-    private Comparison Beside(int by)
-    {
-        int count = _all.Count, at = Array.IndexOf([.. _all], _of);
-        var around = Enumerable.Range(1, count - 1).Select(step => _all[((at + by * step) % count + count) % count]);
-        return around.FirstOrDefault(item => item.Waits) ?? around.First();
-    }
+    private Comparison? Beside(int by) => Array.IndexOf(_all, _of) + by is var at && at >= 0 && at < _all.Length ? _all[at] : null;
 
     public void Draw()
     {
@@ -282,7 +277,7 @@ internal sealed partial class ItemCompare(Workspace work)
             if (io.KeyShift) _commands.StepInto(step);
             else Step(step);
         }
-        if (_all.Count > 1)
+        if (_all.Length > 1)
             foreach (var (key, by) in (ReadOnlySpan<(ImGuiKey, int)>)[(ImGuiKey.PageDown, 1), (ImGuiKey.PageUp, -1)])
                 if (ImGuiP.IsKeyChordPressed((int)(ImGuiKey.ModCtrl | ImGuiKey.ModShift | key), ImGuiInputFlags.Repeat))
                 {

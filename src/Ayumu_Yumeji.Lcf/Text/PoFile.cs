@@ -32,7 +32,7 @@ public sealed partial class PoFile
 
     internal static PoFile Fresh(string name, IEnumerable<PoEntry> entries)
     {
-        var file = new PoFile { File = new StoredFile(name, null, FileStamp.None), _header = NewHeader };
+        var file = new PoFile { File = new StoredFile(name, null, FileStamp.None) };
         file.Entries.AddRange(entries);
         return file;
     }
@@ -40,12 +40,11 @@ public sealed partial class PoFile
     internal byte[] ToBytes()
     {
         var text = new ArrayBufferWriter<byte>();
-        if (!_header.IsEmpty) Add(_header.Span);
         int kept = 0;
-        for (int i = 0; i <= Entries.Count; i++)
+        for (int i = -1; i <= Entries.Count; i++)
         {
             for (; kept < _kept.Count && (_kept[kept].Before <= i || i == Entries.Count); kept++) Add(_kept[kept].Block.Span);
-            if (i < Entries.Count) Add(Entries[i].Stored());
+            if (i < Entries.Count) Add(i >= 0 ? Entries[i].Stored() : _header.IsEmpty ? NewHeader : _header.Span);
         }
         byte[] body = [.. text.WrittenSpan.TrimEnd((byte)'\n'), .. _spaced ? "\n\n"u8 : "\n"u8];
         return _returns ? Replaced(body, "\n"u8, "\r\n"u8) : body;
@@ -75,8 +74,7 @@ public sealed partial class PoFile
         byte[] bytes = ToBytes();
         if (File.Under == null)
         {
-            string backup = File.Path + ".bak";
-            if (System.IO.File.Exists(File.Path) && !System.IO.File.Exists(backup)) OnDisk.CopyWritable(File.Path, backup);
+            SafeWrite.KeepOriginal(File.Path, game: Path.Combine(File.Path, "..", "..", ".."));
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(File.Path))!);
         }
         File.Write(bytes, keep: 0, force);
@@ -99,12 +97,13 @@ public sealed partial class PoFile
     private Dictionary<string, string> Translated()
     {
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in Entries)
+        foreach (var entry in Shown)
             if (entry.Translated) texts.TryAdd(entry.Original, entry.Text);
         return texts;
     }
 
-    public string? Lookup(string original) => _translated.Value.GetValueOrDefault(original);
+    public string? Lookup(string original, string context = "") =>
+        _terms.Value.GetValueOrDefault((context, original)) is { Translated: true } entry ? entry.Text : _translated.Value.GetValueOrDefault(original);
 
     [MemberNotNull(nameof(_translated), nameof(_terms))]
     public void Forget() => (_translated, _terms) = (new(Translated), new(ByPlace));

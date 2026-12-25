@@ -171,7 +171,7 @@ public static class RecordFields
         {
             if (def.Field(chunk.Id) is not { } field)
             {
-                if (!def.Fields.Any(other => other.CountId == chunk.Id)) plain.Add(chunk);
+                if (!def.IsSize(chunk.Id)) plain.Add(chunk);
                 continue;
             }
             try

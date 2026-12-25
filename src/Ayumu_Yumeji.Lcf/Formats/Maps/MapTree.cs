@@ -41,6 +41,11 @@ public sealed class MapTree
 
     private static int StartField(int who) => 1 + 10 * Math.Clamp(who, 0, 3);
 
+    private void RequireWholeStarts()
+    {
+        for (int who = 0; who <= VehicleNames.Length; who++) StartOf(who);
+    }
+
     public MapInfo? MusicOf(int map) => Deciding(map, static info => info.MusicType) is { MusicType: MapInfo.OwnMusic } info ? info : null;
 
     internal bool Allows(int map, Func<MapInfo, int> access) => Deciding(map, access) is not { } info || access(info) != MapInfo.Disabled;
@@ -60,21 +65,16 @@ public sealed class MapTree
         ReadOnlySpan<byte> span = data;
         foreach (var (id, c) in LcfIO.ReadArray(data, ref pos))
         {
-            var info = new MapInfo { Id = id, Type = c.Int(4), Raw = c };
+            var info = new MapInfo { Id = id, Raw = c };
             tree.Read(info);
             tree.Maps[id] = info;
         }
-        if (pos < span.Length)
-        {
-            int count = Ber.Read(span, ref pos);
-            for (int i = 0; i < count && pos < span.Length; i++) tree._order.Add(Ber.Read(span, ref pos));
-        }
-        if (pos < span.Length)
-        {
-            tree._active = Ber.Read(span, ref pos);
-            tree._start = LcfIO.ReadStruct(data, ref pos);
-        }
-        tree._tail = span[Math.Min(pos, span.Length)..].ToArray();
+        for (int left = Ber.Read(span, ref pos); left > 0; left--) tree._order.Add(Ber.Read(span, ref pos));
+        tree._active = Ber.Read(span, ref pos);
+        tree._start = LcfIO.ReadStruct(data, ref pos, out bool ended);
+        tree._tail = span[pos..].ToArray();
+        if (!ended || (tree._start.Count == 0 && tree._tail.Length > 0)) throw LcfFile.CutOff(path);
+        tree.RequireWholeStarts();
         tree.Link();
         return tree;
     }
@@ -100,7 +100,7 @@ public sealed class MapTree
         root.SetInt(4, 0);
         root.SetInt(7, 1);
         Defaults(root);
-        var info = new MapInfo { Id = 0, Type = 0, Raw = root };
+        var info = new MapInfo { Id = 0, Raw = root };
         tree.Read(info);
         tree.Maps[0] = info;
         tree._order.Add(0);
@@ -109,7 +109,7 @@ public sealed class MapTree
 
     public static MapInfo Info(ChunkList fields, Encoding encoding)
     {
-        var info = new MapInfo { Type = fields.Int(4), Raw = fields };
+        var info = new MapInfo { Raw = fields };
         Read(info, encoding);
         return info;
     }
@@ -119,17 +119,19 @@ public sealed class MapTree
     private static void Read(MapInfo info, Encoding encoding)
     {
         var c = info.Raw;
+        c.RequireNumbers(3);
         info.Name = c.Str(1, encoding);
         info.Parent = c.Int(2);
+        info.Type = c.Int(4);
         info.MusicType = c.Int(0x0B);
-        info.MusicSound = LcfIO.ReadStruct(c.Get(0x0C));
+        info.MusicSound = LcfIO.ReadStruct(LcfValue.Checked("Music", c.Get(0x0C)));
         info.Music = info.MusicSound.Str(1, encoding);
         info.Teleport = c.Int(0x1F);
         info.Escape = c.Int(0x20);
         info.Save = c.Int(0x21);
         info.BackgroundType = c.Int(0x15);
         info.Background = c.Str(0x16, encoding);
-        info.Encounters = c.Get(0x29) is { Length: > 1 } met ? [.. LcfIO.ReadArray(met).Values.Select(e => e.Int(1, 1))] : [];
+        info.Encounters = [.. LcfIO.ReadArray(c.Get(0x29)).Values.Select(e => e.Int(1, 1))];
         info.EncounterSteps = c.Int(0x2C, DefaultSteps);
         info.Area = LcfIO.Numbers<int>(c.Get(0x33)) is [int left, int top, int right, int bottom] ? (left, top, right, bottom) : default;
     }
@@ -142,9 +144,10 @@ public sealed class MapTree
         var rank = new Dictionary<int, int>();
         for (int i = 0; i < _order.Count; i++) rank.TryAdd(_order[i], i);
         foreach (var info in Maps.Values.OrderBy(m => rank.GetValueOrDefault(m.Id, int.MaxValue)).ThenBy(m => m.Id))
-            if (info.Id != 0 && Maps.TryGetValue(info.Parent, out var parent) && parent != info)
-                parent.Children.Add(info.Id);
+            if (info.Id != 0 && (Above(info) ?? Maps.GetValueOrDefault(0)) is { } parent) parent.Children.Add(info.Id);
     }
+
+    private MapInfo? Above(MapInfo info) => Maps.Upwards(info.Parent).Contains(info) ? null : Maps.GetValueOrDefault(info.Parent);
 
     private static void Defaults(ChunkList c)
     {
@@ -238,7 +241,7 @@ public sealed class MapTree
         else c.Drop(2);
         c.SetInt(3, Maps.Depth(parent) + 1);
         c.SetInt(4, type);
-        var info = new MapInfo { Id = id, Type = type, Raw = c };
+        var info = new MapInfo { Id = id, Raw = c };
         Read(info);
         Maps[id] = info;
         int after = _order.IndexOf(Subtree(parent)[^1]);
@@ -256,6 +259,8 @@ public sealed class MapTree
         foreach (int node in gone) Maps.Remove(node);
         _order.RemoveAll(gone.Contains);
         if (gone.Contains(_active)) _active = parent;
+        for (int who = 0; who <= VehicleNames.Length; who++)
+            if (gone.Contains(StartOf(who).Map)) SetStartOf(who, 0, 0, 0);
         Link();
         Dirty = true;
         return gone;

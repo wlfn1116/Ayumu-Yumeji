@@ -11,14 +11,14 @@ internal sealed partial class ItemCompare
     private bool DrawToolbar(Comparison of)
     {
         var row = new OptionRow(ImGui.GetStyle().ItemSpacing.X, lines: true);
-        float gap = ImGui.GetStyle().ItemSpacing.X, back = Glyphs.Width("Back", Glyph.Back) + gap, next = gap + ButtonWidth(NextItem);
+        float gap = ImGui.GetStyle().ItemSpacing.X, back = Glyphs.Width("Back", Glyph.Back) + gap, beside = (gap + BesideWidth) * 2f;
         float rest = (_map != null ? gap + MapToolsWidth : 0f) + (of.Chooses ? gap + Glyphs.UndoWidth() : 0f);
-        float room = ImGui.GetContentRegionAvail().X - back - next - rest, items = room >= Em(12f) ? MathF.Min(room, Em(20f)) : Em(20f);
-        row.Place(back + (_all.Count > 1 ? items + next : TextWidth(of.Title)));
+        float room = ImGui.GetContentRegionAvail().X - back - beside - rest, items = room >= Em(12f) ? MathF.Min(room, Em(20f)) : Em(20f);
+        row.Place(back + (_all.Length > 1 ? items + beside : ImGui.CalcTextSize(of.Title).X));
         bool leaves = Glyphs.Button("Back", Glyph.Back);
         if (!Busy) leaves |= ImGui.GetIO().KeyAlt && ImGui.IsKeyPressed(ImGuiKey.LeftArrow, false) || ImGui.IsMouseClicked((ImGuiMouseButton)3);
         ImGui.SameLine();
-        if (_all.Count > 1) DrawItems(of, items);
+        if (_all.Length > 1) DrawItems(of, items);
         else
         {
             ImGui.AlignTextToFramePadding();
@@ -32,21 +32,32 @@ internal sealed partial class ItemCompare
         return !leaves;
     }
 
-    private const string NextItem = "Next";
+    private const string PreviousItem = "Previous";
+    private static float BesideWidth => ButtonWidth(PreviousItem);
 
     private void DrawItems(Comparison of, float width)
     {
         ImGui.SetNextItemWidth(width);
         if (FittedCombo("##items", of.Title))
         {
-            for (int i = 0; i < _all.Count; i++)
-                if (ComboRow(Id(_all[i].Label, "##", i.ToString()), _all[i] == of)) _next = _all[i];
+            for (int i = 0; i < _all.Length; i++)
+                if (ComboRow(_all[i].Label, _all[i] == of, i)) _next = _all[i];
             ImGui.EndCombo();
         }
+        int at = Array.IndexOf(_all, of);
+        bool later = !of.Waits && _all.Skip(at + 1).Any(item => item.Waits), earlier = !of.Waits && !later && _all.Take(at).Any(item => item.Waits);
+        DrawBeside(PreviousItem, -1, "Ctrl+Shift+Page Up", earlier);
+        DrawBeside("Next", 1, "Ctrl+Shift+Page Down", later);
+    }
+
+    private void DrawBeside(string label, int by, string keys, bool waits)
+    {
+        var (item, size) = (Beside(by), new Vector2(BesideWidth, 0f));
         ImGui.SameLine();
-        var next = Beside(1);
-        if (next.Waits && !of.Waits ? Theme.PrimaryButton(NextItem) : ImGui.Button(NextItem)) _next = next;
-        if (HelpHovered()) WrappedTooltip($"Goes to {next.Label}.");
+        ImGui.BeginDisabled(item == null);
+        if (waits ? Theme.PrimaryButton(label, size) : ImGui.Button(label, size)) _next = item;
+        ImGui.EndDisabled();
+        if (item != null && HelpHovered()) WrappedTooltip($"Goes to {item.Label}. {Platform.Keys(keys)}");
     }
 
     private string Counted

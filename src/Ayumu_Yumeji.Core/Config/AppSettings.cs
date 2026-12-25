@@ -9,7 +9,7 @@ namespace Ayumu_Yumeji.Config;
 
 internal sealed partial class AppSettings
 {
-    public const string FileName = "settings.toml";
+    public const string FileName = "settings.toml", UsualBackupFolder = "backup";
 
     private const int MostRecent = 12;
 
@@ -30,6 +30,8 @@ internal sealed partial class AppSettings
     public string ButtonGlyphs = "only";
     public string SidePanes = "floating";
     public int SaveBackups = 5;
+    public bool BackupsApart = true;
+    public string BackupFolder = UsualBackupFolder;
     public bool KeepDeleted;
     public bool NamesFollowNumbers;
     public int Volume = 100;
@@ -219,6 +221,8 @@ internal sealed partial class AppSettings
             Choice("button_glyphs", s => ref s.ButtonGlyphs, "auto", "on", "only", "off"),
             Choice("side_panes", s => ref s.SidePanes, "docked", "floating"),
             Whole("save_backups", s => ref s.SaveBackups, 0, 99),
+            Flag("backups_apart", s => ref s.BackupsApart),
+            Text("backup_folder", s => ref s.BackupFolder),
             Flag("keep_deleted", s => ref s.KeepDeleted),
             Flag("names_follow_numbers", s => ref s.NamesFollowNumbers),
             Whole("volume", s => ref s.Volume, 0, 100),
@@ -350,7 +354,7 @@ internal sealed partial class AppSettings
 
     public void Remember(string folder)
     {
-        RecentGames.RemoveAll(f => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase));
+        RecentGames.RemoveAll(f => string.Equals(f, folder, Lcf.OnDisk.PathCase));
         RecentGames.Insert(0, folder);
         if (RecentGames.Count > MostRecent) RecentGames.RemoveRange(MostRecent, RecentGames.Count - MostRecent);
     }

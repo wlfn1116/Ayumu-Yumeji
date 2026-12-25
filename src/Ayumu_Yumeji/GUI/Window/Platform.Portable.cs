@@ -40,6 +40,8 @@ internal static partial class Platform
         if (OperatingSystem.IsMacOS()) FreeMenuKeys();
     }
 
+    public static void AskBeforeShutdown(SDLWindowPtr window, Func<bool> unsaved) { }
+
     public static void BeforeQuit() => Voice.Finish();
 
     public static void Note(ref SDLEvent sdlEvent)

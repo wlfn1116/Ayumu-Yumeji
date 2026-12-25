@@ -122,10 +122,12 @@ internal sealed class Installer
                 Move(Path.Combine(New, part), now);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            while (moved.TryPop(out var move)) Rename(move.To, move.From);
-            throw;
+            while (moved.TryPop(out var move)) PutBack(move.To, move.From);
+            string[] missing = [.. _parts.Where(part => Path.Exists(Path.Combine(Old, part)) && !Path.Exists(Path.Combine(Target, part)))];
+            if (missing.Length == 0) throw;
+            throw new IOException($"{ex.Message}\n\n{Words.Listed(missing)} could not be put back and {(missing.Length == 1 ? "is" : "are")} in {Old} now.", ex);
         }
 
         void Move(string from, string to)
@@ -134,6 +136,13 @@ internal sealed class Installer
             SafeWrite.Move(() => Rename(from, to), MoveTries);
             moved.Push((from, to));
         }
+    }
+
+    private static void PutBack(string from, string to)
+    {
+        if (Path.Exists(to)) return;
+        try { SafeWrite.Move(() => Rename(from, to), MoveTries); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static void Rename(string from, string to)

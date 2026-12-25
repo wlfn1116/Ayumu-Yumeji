@@ -125,7 +125,7 @@ internal sealed partial class MapsTab
         if (here.Count == 0)
         {
             if (adding) return boxes;
-            if (ends && !boxes && _leads.Arrivals.TryGetValue(Own(map, square), out var arriving) && Array.Find(arriving, l => l.At.Map == map.Id) is { At.Map: > 0 } from)
+            if (ends && !boxes && _arrivals.TryGetValue(Own(map, square), out var arriving) && Array.Find(arriving, l => l.At.Map == map.Id) is { At.Map: > 0 } from)
             {
                 Select(from.At.Event);
                 return false;
@@ -166,7 +166,7 @@ internal sealed partial class MapsTab
         _dragEvent = 0;
         square = Own(map, square);
         bool free = Free(map, square.X, square.Y);
-        Lead? arriving = (free ? ends : work.Settings.ShowLinks) && _leads.Arrivals.TryGetValue(square, out var list) ? Sources(list)[0].Way.Lead : null;
+        Lead? arriving = (free ? ends : work.Settings.ShowLinks) && _arrivals.TryGetValue(square, out var list) ? Sources(list)[0].Way.Lead : null;
         if (free && arriving == null)
         {
             if (!Locked) NewEvent(map, square.X, square.Y);

@@ -86,7 +86,7 @@ internal sealed partial class DatabaseTab
 
     private void DrawTestMembers(Database db)
     {
-        ImGui.SeparatorText("Status");
+        GroupTitle("Status");
         if (ImGui.BeginTabBar("##members"))
         {
             for (int at = 0; at < _testSize; at++)
@@ -184,7 +184,7 @@ internal sealed partial class DatabaseTab
         ImGui.TableSetupColumn("##worn", ImGuiTableColumnFlags.WidthFixed, label + list);
         ImGui.TableSetupColumn("##stats", ImGuiTableColumnFlags.WidthFixed, Em(11f));
         ImGui.TableNextColumn();
-        ImGui.SeparatorText("Equipment");
+        GroupTitle("Equipment");
         for (int slot = 0; slot < TestWorn.Length; slot++)
         {
             FormLabel(slot == 1 && dual ? Worn[0] : Worn[slot], label);
@@ -195,7 +195,7 @@ internal sealed partial class DatabaseTab
 
         int[] stats = ActorStats.Of(work.Game!, actor, member.Int("level"), [.. Enumerable.Range(0, TestWorn.Length).Select(slot => TestItem(record, slot))]);
         ImGui.TableNextColumn();
-        ImGui.SeparatorText("Actor stats");
+        GroupTitle("Actor stats");
         if (BeginFacts("##stats"))
         {
             for (int stat = 0; stat < stats.Length; stat++)

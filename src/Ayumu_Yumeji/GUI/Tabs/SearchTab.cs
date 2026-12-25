@@ -106,7 +106,7 @@ internal sealed class SearchTab(Workspace work) : ITab
         ImGui.TableSetupColumn("Kind", ImGuiTableColumnFlags.WidthFixed, Em(5f));
         ImGui.TableSetupColumn("Text", ImGuiTableColumnFlags.WidthStretch);
         HeadersRow("search", _order, fresh, column => ResultOrder(column, results));
-        foreach (int i in VisibleRows(results.Count))
+        foreach (int i in VisibleRows(results.Count, GridTextRow))
         {
             int at = _order[i];
             var (entry, line) = results[at];

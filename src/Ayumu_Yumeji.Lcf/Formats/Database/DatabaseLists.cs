@@ -42,7 +42,7 @@ public abstract class DatabaseLists
 
     private protected T Read<T>(DbSection section, Func<ReadOnlyMemory<byte>?, T> read) where T : class, new()
     {
-        if (LcfIO.Readable(() => read(Bytes(section))) is { } whole) return whole;
+        if (LcfIO.Readable(() => read(LcfValue.Checked(section.Struct, Bytes(section), section.IsTable))) is { } whole) return whole;
         Unreadable.Add(section.Chunk);
         return new T();
     }

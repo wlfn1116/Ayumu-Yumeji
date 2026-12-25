@@ -42,8 +42,9 @@ internal sealed partial class GameData(string configDir, string key)
     public void Read()
     {
         Mode = Parsed(ModeFile, GameDataJson.Default.CollaborationMode, new(false, ""));
-        BroughtIn = Parsed(BroughtInFile, GameDataJson.Default.DictionaryStringDictionaryStringPlaced, []) ?? [];
-        _ranges = Parsed(RangesFile, GameDataJson.Default.ListNumberRange, []) ?? [];
+        BroughtIn = (Parsed(BroughtInFile, GameDataJson.Default.DictionaryStringDictionaryStringPlaced, []) ?? []).Where(brought => brought.Value != null)
+            .ToDictionary(brought => brought.Key, brought => brought.Value.Where(placed => placed.Value is { Hash: not null }).ToDictionary());
+        _ranges = NumberRange.Sound(Parsed(RangesFile, GameDataJson.Default.ListNumberRange, []));
         _collaborator = OwnFile.Read(CollaboratorFile)?.Trim() ?? "";
         _runsOn = PlayersOf(OwnFile.Read(PlayersFile) ?? "");
         Conditions = ConditionsOf(OwnFile.Read(ConditionsFile) ?? "");

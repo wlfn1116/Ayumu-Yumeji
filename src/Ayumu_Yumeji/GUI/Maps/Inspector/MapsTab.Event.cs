@@ -14,7 +14,7 @@ internal sealed partial class MapsTab
     private MapEvent? _headEvent, _headTyped, _pagesOf;
     private (int X, int Y) _headAt;
     private string _headName = "", _headProblem = "";
-    private int _headNumber, _headX, _headY;
+    private int _headId, _headNumber, _headX, _headY;
     private EventPage? _pagesActive, _pagesShown;
     private readonly List<string> _pageLabels = [];
     private readonly ButtonStrip _pageStrip = new();
@@ -61,6 +61,7 @@ internal sealed partial class MapsTab
                         : "No event selected. Click one on the map, or select one in the Events list and press Enter. Double-click an empty square to add one.");
             return;
         }
+        if (_typedInto != (map.Id, 0, ev.Id)) _headId++;
         TypeInto(ref _typedInto, (map.Id, 0, ev.Id));
         DrawEventHead(map, ev);
         if (ev.Pages.Count == 0)
@@ -101,13 +102,14 @@ internal sealed partial class MapsTab
         bool oneLine = ImGui.GetContentRegionAvail().X - beside >= Em(11f);
         ImGui.SetNextItemWidth(oneLine ? -beside : Fill);
         ImGui.BeginDisabled(Locked);
-        ImGui.PushID(ev.Id);
-        if (InputHint("##event_name", "Name", ref _headName) && _headName != ev.Name)
+        ImGui.PushID(_headId);
+        if (InputHint("##event_name", "Name", ref _headName) && Stored(_headName) is var name && name != ev.Name)
         {
             var before = ev.Clone();
-            ev.Name = _headName;
+            ev.Name = name;
             Commit(map, ev, before);
         }
+        if (!ImGui.IsItemActive()) _headName = ev.Name;
         if (oneLine) ImGui.SameLine();
         var row = new OptionRow(gap);
         bool active = false, left = false;

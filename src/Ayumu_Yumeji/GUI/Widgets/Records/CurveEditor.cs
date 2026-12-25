@@ -100,7 +100,7 @@ internal sealed class CurveEditor
         DrawStatTabs();
         var span = _values.AsSpan(_stat * _levels, _levels);
         DrawGraph(span, new Vector2(MathF.Max(Em(40f), _levels * 8f), Em(16f)) + grown);
-        ImGui.SeparatorText("Generate curve");
+        GroupTitle("Generate curve");
         ImGui.BeginDisabled(_locked);
         DrawGenerator(span);
         ImGui.EndDisabled();

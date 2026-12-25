@@ -86,7 +86,7 @@ internal sealed partial class MainWindow
             ("Shift+F10, right-click", "In the Map Tree, add, rename, move, copy, delete, or shift a map"),
             ("Del", "In the Map Tree, delete the map"),
             ("Enter, double-click", "In the list of events, open the event on the Event tab"),
-            ("Ctrl+click, Shift+click", "In the list of events, select several"),
+            ("Ctrl+click, Shift+click\nShift+arrow keys", "In the list of events, select several"),
             ("Ctrl+A", "In the list of events, select every event"),
             ("Ctrl+X, Ctrl+C, Ctrl+V", "In the list of events or encounters, cut, copy, or paste"),
             ("Del", "In the list of events or encounters, delete"),
@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
             ("Ctrl+Z", "Undo"),
             ("Ctrl+Y\nCtrl+Shift+Z", "Redo"),
             ("F4, F5", "Previous or next record"),
-            ("Ctrl+click, Shift+click", "Select several records"),
+            ("Ctrl+click, Shift+click\nShift+arrow keys", "Select several records"),
             ("Ctrl+A", "Select every record in the list"),
             ("Ctrl+C, Ctrl+V", "Copy or paste the selected records"),
             ("Del", "Reset the selected records to a new record's defaults"),
@@ -193,7 +193,7 @@ internal sealed partial class MainWindow
             ("Ctrl+Plus\nCtrl+Minus", "Zoom in or out; so does the mouse wheel"),
             ("Ctrl+0", "Fit the map to the view"),
             ("Ctrl+arrow keys", "Move the view; so does dragging with the right or middle button"),
-            ("Ctrl+Shift+Page Down\nCtrl+Shift+Page Up", "Next or previous map or record; ones with something to choose come first"),
+            ("Ctrl+Shift+Page Down\nCtrl+Shift+Page Up", "Next or previous map or record"),
             ("Alt+Left", "Back to Collaboration; so does the mouse's back button"),
         ]),
         ("Picture viewer",
@@ -223,7 +223,7 @@ internal sealed partial class MainWindow
         ]),
     ];
 
-    private static readonly string[] HelpKeys = [.. HelpCards.SelectMany(card => card.Rows.Select(row => row.Keys))];
+    private static readonly string[] HelpKeys = [.. HelpCards.SelectMany(card => card.Rows.Select(row => Platform.Keys(row.Keys)))];
 
     private string _helpFilter = "";
     private float _helpBar;
@@ -247,12 +247,13 @@ internal sealed partial class MainWindow
         {
             var (title, rows) = HelpCards[card];
             bool open = false;
-            foreach (var (keys, does) in rows)
+            foreach (var row in rows)
             {
+                string keys = Platform.Keys(row.Keys), does = Platform.Keys(row.Does);
                 if (!HelpShows(words, title, keys, does)) continue;
                 if (!open) BeginCard("##help_" + card, room, title);
                 open = true;
-                InfoRow(column, Platform.Keys(keys), Platform.Keys(does));
+                InfoRow(column, keys, does);
             }
             if (open) EndCard();
             any |= open;

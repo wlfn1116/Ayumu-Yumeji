@@ -11,15 +11,18 @@ public sealed partial class PoFile
 {
     private readonly Dictionary<(string Context, string Original), (TermPlace Place, PoText? Held)> _before = [];
     private readonly Dictionary<TermPlace, string> _from = [];
-    private Lazy<Dictionary<(string?, string), PoEntry>> _terms;
+    private Lazy<Dictionary<(string, string), PoEntry>> _terms;
     private bool _shorter;
 
-    private Dictionary<(string?, string), PoEntry> ByPlace()
+    private Dictionary<(string, string), PoEntry> ByPlace()
     {
-        var terms = new Dictionary<(string?, string), PoEntry>(Entries.Count);
-        foreach (var entry in Entries) terms.TryAdd((entry.Context, entry.Original), entry);
+        var terms = new Dictionary<(string, string), PoEntry>(Entries.Count);
+        foreach (var entry in Entries)
+            if ((entry.Context ?? "", entry.Original) is var place && (entry.Translated || !terms.ContainsKey(place))) terms[place] = entry;
         return terms;
     }
+
+    internal IEnumerable<PoEntry> Shown => _terms.Value.Values;
 
     public PoEntry? Term(TermPlace place, string original) => _terms.Value.GetValueOrDefault((place.Context, original));
 

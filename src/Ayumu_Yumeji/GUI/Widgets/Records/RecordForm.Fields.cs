@@ -323,7 +323,7 @@ internal sealed partial class RecordForm
         {
             bool on = i < bits.Length && bits[i] != 0;
             ImGui.PushID(i);
-            if (ImGui.Checkbox(names.Name(i + 1), ref on)) change = i;
+            if (ImGui.Checkbox(AsLabel(names.Name(i + 1)), ref on)) change = i;
             ImGui.PopID();
         }
         ImGui.PopStyleVar();

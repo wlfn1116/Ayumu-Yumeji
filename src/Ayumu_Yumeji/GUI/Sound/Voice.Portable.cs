@@ -18,7 +18,7 @@ internal sealed unsafe class Voice
     private readonly double _rate, _fadeIn;
     private readonly float _left, _right;
     private readonly ManualResetEventSlim _stop = new();
-    private long _fed;
+    private long _fed, _from;
 
     public volatile bool Loop;
     public volatile int Volume;
@@ -60,8 +60,8 @@ internal sealed unsafe class Voice
     {
         get
         {
-            long heard = Volatile.Read(ref _fed) - SDL.GetAudioStreamQueued(_stream) / FrameBytes;
-            return TimeSpan.FromSeconds((heard < 0 && _source.Frames > 0 ? heard + _source.Frames : Math.Max(0, heard)) / _rate);
+            long heard = Volatile.Read(ref _fed) - SDL.GetAudioStreamQueued(_stream) / FrameBytes, from = Volatile.Read(ref _from);
+            return TimeSpan.FromSeconds((heard < from && _source.Frames > 0 ? heard - from + _source.Frames : Math.Max(from, heard)) / _rate);
         }
     }
 
@@ -70,7 +70,7 @@ internal sealed unsafe class Voice
     private void Run()
     {
         try { Feed(); }
-        catch (Exception ex) { Failed = ex.Message; }
+        catch (Exception ex) { Failed = SampleSource.Problem(ex); }
         _stop.Wait();
         SDL.DestroyAudioStream(_stream);
         Alive.Signal();
@@ -106,10 +106,11 @@ internal sealed unsafe class Voice
                 Volatile.Write(ref _fed, _fed + read / 2);
                 continue;
             }
-            if (Loop && _fed / _rate > Shortest)
+            if (Loop && (_fed - _source.LoopFrom) / _rate > Shortest)
             {
                 _source.Rewind();
-                Volatile.Write(ref _fed, 0);
+                Volatile.Write(ref _from, _source.LoopFrom);
+                Volatile.Write(ref _fed, _source.LoopFrom);
                 continue;
             }
             SDL.FlushAudioStream(_stream);

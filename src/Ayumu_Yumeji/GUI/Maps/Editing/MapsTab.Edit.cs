@@ -121,6 +121,7 @@ internal sealed partial class MapsTab
 
     private void Relink(Linked change, bool again)
     {
+        foreach (var (doc, _) in change.Maps.FindAll(part => _kept.ContainsValue(part.Doc) && !UpToDate(part.Doc))) Drop(doc.Map.Id);
         bool one = change.Without.Count == 1;
         string others = $"{(one ? "map" : "maps")} {Words.Listed(change.Without.Select(id => id.ToString("0000")))}";
         if (again && change.Without.Count > 0)
@@ -137,7 +138,7 @@ internal sealed partial class MapsTab
             return;
         }
         var db = work.Game?.Database;
-        if (change.Records.Count > 0 && (db == null || !change.Records.TrueForAll(r => r.Holds(db, after: !again))))
+        if (change.Records.Count > 0 && (db == null || !ApplyRecords(db, change, again)))
         {
             work.Log.LogWarning($"Can't {(again ? "redo" : "undo")} {change.Name}: the database was changed after it.");
             return;
@@ -153,12 +154,18 @@ internal sealed partial class MapsTab
         }
         if (db != null && change.Records.Count > 0)
         {
-            foreach (var record in change.Records) record.Apply(db, again);
             db.Refresh();
             work.GameChanged();
         }
         Shelve();
         work.Log.Log($"{(again ? "Redid" : "Undid")} {change.Name}{(change.Without.Count > 0 ? $", but not on {others}" : "")}.");
+    }
+
+    private static bool ApplyRecords(Database db, Linked change, bool again)
+    {
+        if (!change.Records.TrueForAll(r => r.Holds(db, after: !again))) return false;
+        foreach (var record in change.Records) record.Apply(db, again);
+        return true;
     }
 
     private void Rebake()
@@ -236,6 +243,7 @@ internal sealed partial class MapsTab
         _mapConditionsOf = default;
         _headEvent = _pagesOf = null;
         _factsOf = null;
+        _linksMap = -1;
         _facts = Facts(map);
         foreach (int id in _chosen.Keys)
             if (!map.Events.ContainsKey(id)) _chosen.Remove(id);
@@ -276,7 +284,7 @@ internal sealed partial class MapsTab
 
     private void EndTyping()
     {
-        if (_doc is { Undo: [.., EventEdit { Field: not 0 } typed] } && typed.Field != ImGuiP.GetActiveID()) typed.Field = 0;
+        if (_doc is { Undo: [.., TypedEdit { Field: not 0 } typed] } && typed.Field != ImGuiP.GetActiveID()) typed.Field = 0;
     }
 
     private void ChangeSettings(Map map, MapSettings to)
@@ -285,8 +293,18 @@ internal sealed partial class MapsTab
         if (Locked || to == before) return;
         if (to.ScrollType != before.ScrollType) Deselect();
         map.Set(to);
-        Push(new SettingsEdit(before, to));
         _reshaped = true;
+        uint field = ImGuiP.GetActiveID();
+        if (field == 0 || _doc is not { AtSaved: false, Undo: [.., SettingsEdit last] } doc || last.Field != field)
+        {
+            Push(new SettingsEdit(before, to) { Field = field });
+            return;
+        }
+        last.After = to;
+        doc.ClearRedo();
+        if (!last.Nothing) return;
+        doc.Undo.RemoveAt(doc.Undo.Count - 1);
+        Settle(doc);
     }
 
     private void Resize(Map map, int width, int height)
@@ -317,25 +335,23 @@ internal sealed partial class MapsTab
         Push(new DungeonEdit(edit, before, map.DungeonFields()));
     }
 
-    private void ShiftMap(Game game, Map map, int dx, int dy)
+    private void ShiftMap(Map map, int dx, int dy)
     {
         if (Locked || _doc is not { } doc || !ReferenceEquals(doc.Map, map)) return;
         Deselect();
         var outside = map.Events.Values.Where(e => !map.Holds(e.X, e.Y)).Select(e => (e.Id, e.X, e.Y)).ToArray();
-        if (map.Shift(dx, dy))
-        {
-            Push(new ShiftEdit(dx, dy, outside));
-            MoveStarts(map, dx, dy);
-        }
-        else game.Tree.ShiftStarts(map.Id, dx, dy, map.Width, map.Height);
+        if (MoveStarts(map, dx, dy, shifted: map.Shift(dx, dy))) Push(new ShiftEdit(dx, dy, outside));
         Redraw(map);
     }
 
-    private void MoveStarts(Map map, int dx, int dy)
+    private bool MoveStarts(Map map, int dx, int dy, bool shifted = true)
     {
-        if (Locked || work.Game is not { } game || _doc is not { } doc || !ReferenceEquals(doc.Map, map)) return;
+        if (Locked || work.Game is not { } game || _doc is not { } doc || !ReferenceEquals(doc.Map, map)) return false;
+        int edits = game.Tree.Edits;
         game.Tree.ShiftStarts(map.Id, dx, dy, map.Width, map.Height);
-        doc.StartShifts.Add((dx, dy, map.Width, map.Height));
+        shifted |= game.Tree.Edits != edits;
+        if (shifted) doc.StartShifts.Add((dx, dy, map.Width, map.Height));
+        return shifted;
     }
 
     private static void TakeBackStarts(Game game, Doc doc)
@@ -346,6 +362,20 @@ internal sealed partial class MapsTab
             game.Tree.ShiftStarts(doc.Map.Id, -x, -y, width, height);
         }
         doc.StartShifts.Clear();
+    }
+
+    private void TakeBackRecords(Database db, Doc doc)
+    {
+        bool again = doc.SavedAt != null && doc.Redo.Contains(doc.SavedAt);
+        if (!again && doc.SavedAt != null && !doc.Undo.Contains(doc.SavedAt)) return;
+        var steps = again ? doc.Redo[doc.Redo.IndexOf(doc.SavedAt!)..] : doc.Undo[(doc.Undo.IndexOf(doc.SavedAt!) + 1)..];
+        bool changed = false;
+        foreach (var change in steps.OfType<LinkedEdit>().Reverse().Select(part => part.Change).Where(change => change is { Records.Count: > 0, Maps.Count: 1, Without.Count: 0 }))
+            if (ApplyRecords(db, change, again)) changed = true;
+            else work.Log.LogWarning($"The database keeps its part of {change.Name}: it was changed after it.");
+        if (!changed) return;
+        db.Refresh();
+        work.GameChanged();
     }
 
     private void Redraw(Map map)
@@ -395,11 +425,14 @@ internal sealed partial class MapsTab
     private void DiscardMap(Game game, int id)
     {
         if (_doc is { Map.Dirty: true } open && open.Map.Id == id) Revert(game);
-        else if (_unsaved.TryGetValue(id, out var doc))
-        {
-            Drop(id);
-            TakeBackStarts(game, doc);
-        }
+        else if (_unsaved.TryGetValue(id, out var doc)) GiveUp(game, doc);
+    }
+
+    private void GiveUp(Game game, Doc doc)
+    {
+        TakeBackRecords(game.Database, doc);
+        Drop(doc.Map.Id);
+        TakeBackStarts(game, doc);
     }
 
     private void Revert(Game game)
@@ -413,8 +446,7 @@ internal sealed partial class MapsTab
 
     private void Replace(Game game, Doc doc, Map map)
     {
-        Drop(map.Id);
-        TakeBackStarts(game, doc);
+        GiveUp(game, doc);
         Deselect();
         _doc = new Doc(map);
         _stroking = false;
@@ -440,7 +472,6 @@ internal sealed partial class MapsTab
         _scene = new MapScene(game, map);
         _mapFactsOf = null;
         _settingsOf = null;
-        _linksMap = -1;
         EventsChanged(map);
     }
 }

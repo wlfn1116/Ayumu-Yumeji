@@ -87,8 +87,14 @@ internal sealed partial class Workspace
         return content;
     }
 
-    public void LogSaved(string path, string? backup) =>
-        Log.Log($"Saved {Path.GetFileName(path)}" + (backup != null ? $"; the old file is kept as {Path.GetFileName(backup)}." : "."));
+    public void LogSaved(string path, string? backup)
+    {
+        string saved = $"Saved {Path.GetFileName(path)}", folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        if (backup == null) Log.Log($"{saved}.");
+        else if (SafeWrite.StayedBeside(path, backup))
+            Log.LogWarning($"{saved}; the old file is kept next to it as {Path.GetFileName(backup)}, because the backup folder can't be used.");
+        else Log.Log($"{saved}; the old file is kept as {(OnDisk.Within(backup, folder) ? Path.GetRelativePath(folder, backup) : backup)}.");
+    }
 
     private void FollowOutside(Game game)
     {

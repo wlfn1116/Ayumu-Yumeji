@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
+using Hexa.NET.SDL3;
 
 using Ayumu_Yumeji.Lcf;
 
@@ -17,8 +18,9 @@ internal static partial class Clips
         uint count = Changes();
         if (count != _read)
         {
-            _read = count;
-            if (Marshal.PtrToStringUTF8((nint)ImGui.GetClipboardText()) is { Length: > 0 } text && text != _text) (_text, _held) = (text, Clip.Of(text));
+            string text = Marshal.PtrToStringUTF8((nint)ImGui.GetClipboardText()) ?? "";
+            if (text.Length > 0 || !SDL.HasClipboardText()) _read = count;
+            if (text.Length > 0 && text != _text) (_text, _held) = (text, Clip.Of(text));
         }
         if (_held is not { } clip || clip.Kind != kind) return null;
         if (Typed.TryGetValue(kind, out var kept) && ReferenceEquals(kept.Of, clip)) return (T?)kept.Read;

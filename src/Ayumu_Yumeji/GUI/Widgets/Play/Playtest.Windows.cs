@@ -10,7 +10,7 @@ internal sealed partial class Playtest
     public const string PlayerHelp = "Plays the games that don't have EasyRPG Player's Player.exe in their own folder. A game's own Player.exe is still used first.";
     public const bool RunsRpgRt = true;
 
-    public static bool IsPlayer(string path) => File.Exists(path);
+    public static string? Problem(string path) => File.Exists(path) ? null : MainWindow.NoSuchFile;
 
     public static string? Player(Workspace work, Game game)
     {

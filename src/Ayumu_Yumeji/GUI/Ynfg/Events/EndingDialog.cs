@@ -74,9 +74,9 @@ internal sealed class EndingDialog : EventDialog
         Row("Scene");
         Dropdown("##scene", ref _ending.Scene, Scenes);
         Tip("After OK, the Editor opens the event at the line where your own scene goes.");
-        ImGui.SeparatorText("Credits");
+        GroupTitle("Credits");
         DrawCredits();
-        ImGui.SeparatorText("After the ending");
+        GroupTitle("After the ending");
         DrawAfter(game);
         _graphics.Draw(game, work);
         return _needs.TrueForAll(need => need.Ready) ? _ending.Problem : "Pick what it needs.";

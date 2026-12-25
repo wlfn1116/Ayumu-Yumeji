@@ -11,7 +11,7 @@ internal sealed unsafe partial class DrawDataRenderer : IDisposable
     private const int Sets = 3;
 
     private readonly GL _gl;
-    private readonly uint _program;
+    private readonly uint _program, _nearest;
     private readonly int _textureUniform, _projectionUniform;
     private readonly uint[] _arrays = new uint[Sets], _vertexBuffers = new uint[Sets], _indexBuffers = new uint[Sets];
     private readonly long[] _vertexRoom = new long[Sets], _indexRoom = new long[Sets];
@@ -45,6 +45,11 @@ internal sealed unsafe partial class DrawDataRenderer : IDisposable
             gl.VertexAttribPointer(color, 4, GLVertexAttribPointerType.UnsignedByte, true, sizeof(ImDrawVert), (void*)16);
         }
         gl.BindVertexArray(0);
+        _nearest = gl.GenSampler();
+        gl.SamplerParameteri(_nearest, GLSamplerParameterI.TextureMinFilter, (int)GLTextureMinFilter.Linear);
+        gl.SamplerParameteri(_nearest, GLSamplerParameterI.TextureMagFilter, (int)GLTextureMagFilter.Nearest);
+        gl.SamplerParameteri(_nearest, GLSamplerParameterI.TextureWrapS, (int)GLTextureWrapMode.ClampToEdge);
+        gl.SamplerParameteri(_nearest, GLSamplerParameterI.TextureWrapT, (int)GLTextureWrapMode.ClampToEdge);
     }
 
     public static DrawDataRenderer? TryCreate(GL gl, Logger log)
@@ -88,7 +93,6 @@ internal sealed unsafe partial class DrawDataRenderer : IDisposable
         var clipOffset = data.DisplayPos;
         var clipScale = data.FramebufferScale;
         long vertexBase = 0, indexBase = 0;
-        bool pixels = false;
         for (int l = 0; l < data.CmdLists.Size; l++)
         {
             var list = data.CmdLists.Data[l];
@@ -97,7 +101,7 @@ internal sealed unsafe partial class DrawDataRenderer : IDisposable
                 var cmd = &list.CmdBuffer.Data[c];
                 if (cmd->UserCallback != null)
                 {
-                    pixels = (nint)cmd->UserCallback == Sampling.PixelPointer;
+                    _gl.BindSampler(0, (nint)cmd->UserCallback == Sampling.PixelPointer ? _nearest : 0);
                     continue;
                 }
                 var clipMin = new Vector2((cmd->ClipRect.X - clipOffset.X) * clipScale.X, (cmd->ClipRect.Y - clipOffset.Y) * clipScale.Y);
@@ -106,8 +110,6 @@ internal sealed unsafe partial class DrawDataRenderer : IDisposable
                 // OpenGL counts rows from the bottom.
                 _gl.Scissor((int)clipMin.X, (int)(height - clipMax.Y), (int)(clipMax.X - clipMin.X), (int)(clipMax.Y - clipMin.Y));
                 _gl.BindTexture(GLTextureTarget.Texture2D, (uint)(ulong)ImGui.GetTexID(cmd).Handle);
-                if (pixels)
-                    _gl.TexParameteri(GLTextureTarget.Texture2D, GLTextureParameterName.MagFilter, (int)GLTextureMagFilter.Nearest);
                 _gl.DrawElementsBaseVertex(GLPrimitiveType.Triangles, (int)cmd->ElemCount, GLDrawElementsType.UnsignedShort,
                                            (void*)((indexBase + cmd->IdxOffset) * sizeof(ushort)), (int)(vertexBase + cmd->VtxOffset));
             }
@@ -115,6 +117,7 @@ internal sealed unsafe partial class DrawDataRenderer : IDisposable
             indexBase += list.IdxBuffer.Size;
         }
         _gl.BindVertexArray(0);
+        _gl.BindSampler(0, 0);
         _gl.Disable(GLEnableCap.ScissorTest);
         _gl.Disable(GLEnableCap.Blend);
     }
@@ -231,6 +234,7 @@ internal sealed unsafe partial class DrawDataRenderer : IDisposable
             _gl.DeleteBuffer(_vertexBuffers[i]);
             _gl.DeleteBuffer(_indexBuffers[i]);
         }
+        _gl.DeleteSampler(_nearest);
         _gl.DeleteProgram(_program);
         var io = ImGui.GetIO();
         io.BackendFlags &= ~(ImGuiBackendFlags.RendererHasVtxOffset | ImGuiBackendFlags.RendererHasTextures);

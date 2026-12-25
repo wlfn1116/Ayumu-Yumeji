@@ -47,9 +47,9 @@ internal sealed partial class ItemCompare
     {
         public static Widths Of(IReadOnlyList<Cell> cells)
         {
-            float text = cells.Where(cell => !cell.Plain).Select(cell => TextWidth(cell.Text)).DefaultIfEmpty().Max();
+            float text = cells.Where(cell => !cell.Plain).Select(cell => ImGui.CalcTextSize(cell.Text).X).DefaultIfEmpty().Max();
             float[] beside = [.. Enumerable.Range(0, MostBeside + 1).Select(most => cells.Select(cell => cell.Beside(most)).DefaultIfEmpty().Max())];
-            return new(text, cells.Select(cell => cell.Plain ? TextWidth(cell.Text) : text + beside[^1]).DefaultIfEmpty().Max(), beside);
+            return new(text, cells.Select(cell => cell.Plain ? ImGui.CalcTextSize(cell.Text).X : text + beside[^1]).DefaultIfEmpty().Max(), beside);
         }
 
         public (float Text, int Most) Within(float room)

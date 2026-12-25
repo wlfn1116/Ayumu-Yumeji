@@ -355,7 +355,7 @@ internal sealed partial class ItemCompare
         }
         var pictured = _map.Changes.OfType<MapSettingChange>().Select(change => (Change: change, Pair: Pictured(change)!)).Where(entry => entry.Pair != null).ToArray();
         if (pictured.Length == 0) return;
-        float facts = names + fields.Max(field => MathF.Max(TextWidth(MapText.Value(field, _map.Here, of.Here.Database.ChipsetName)), TextWidth(MapText.Value(field, _map.There, of.There.Database.ChipsetName)))) + gap * 3f;
+        float facts = names + fields.Max(field => MathF.Max(ImGui.CalcTextSize(MapText.Value(field, _map.Here, of.Here.Database.ChipsetName)).X, ImGui.CalcTextSize(MapText.Value(field, _map.There, of.There.Database.ChipsetName)).X)) + gap * 3f;
         Vector2 aside = new(facts, 0f);
         (Vector2 At, Vector2 Room, Vector2 Along)[] places = [(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail(), Vector2.UnitX), (corner + aside, whole - aside, Vector2.UnitX), (corner + aside, whole - aside, Vector2.UnitY)];
         var sights = pictured.SelectMany(entry => entry.Pair.Cells).SelectMany(cell => cell.Sights).ToArray();

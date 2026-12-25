@@ -12,6 +12,7 @@ internal sealed partial class Playtest
     public const bool RunsRpgRt = false;
 
     private const string Command = "easyrpg-player", App = "EasyRPG Player.app", Flatpak = "org.easyrpg.player";
+    private const string NotExecutable = "The file isn't marked as executable. Turn that on in its properties.";
     private const int ForeignProgram = 8, PermissionDenied = 13, CannotRun = 126, CannotLoad = 127;
 
     private static readonly string[] Beside = [Command, App, "Player.app"];
@@ -21,7 +22,7 @@ internal sealed partial class Playtest
         "/var/lib/flatpak/exports/bin/" + Flatpak,
     ];
 
-    public static bool IsPlayer(string path) => Program(path) != null;
+    public static string? Problem(string path) => Program(path) is not { } program ? MainWindow.NoSuchFile : IsExecutable(program) ? null : NotExecutable;
 
     public static string? Player(Workspace work, Game game)
     {
@@ -41,7 +42,7 @@ internal sealed partial class Playtest
         {
             throw new IOException(ex.NativeErrorCode switch
             {
-                PermissionDenied when !IsExecutable(start.FileName) => "The file isn't marked as executable. Turn that on in its properties.",
+                PermissionDenied when !IsExecutable(start.FileName) => NotExecutable,
                 ForeignProgram => "The file isn't a program for this computer.",
                 int error => new Win32Exception(error).Message,
             }, ex);

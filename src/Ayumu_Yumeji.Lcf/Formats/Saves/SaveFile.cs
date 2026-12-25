@@ -6,7 +6,7 @@ public sealed partial class SaveFile : IPageState
 {
     private const string Header = "LcfSaveData";
     private const int TitleChunk = 0x64, SystemChunk = 0x65, PicturesChunk = 0x67, LocationChunk = 0x68, ActorsChunk = 0x6C,
-                      InventoryChunk = 0x6D, MapInfoChunk = 0x6F, EventStateChunk = 0x71, EasyRpgChunk = 0xC8;
+                      InventoryChunk = 0x6D, MapInfoChunk = 0x6F, EventStateChunk = 0x71, CommonEventsChunk = 0x72, EasyRpgChunk = 0xC8;
 
     private Parts _parts = null!;
     private Encoding _gameEncoding = Encoding.UTF8, _names = Encoding.UTF8;
@@ -35,7 +35,9 @@ public sealed partial class SaveFile : IPageState
     {
         byte[] data = FileStamp.Read(path, out var stamp);
         var save = new SaveFile { File = new StoredFile(path, null, stamp), _gameEncoding = gameEncoding };
-        save.Read(LcfFile.Read(data, Header, Path.GetFileName(path)));
+        var file = LcfFile.Read(data, Header, Path.GetFileName(path));
+        file.RequireUpTo(file.Top.Has(TitleChunk) ? CommonEventsChunk : LastOfNewGame, path);
+        save.Read(file);
         return save;
     }
 
@@ -46,6 +48,10 @@ public sealed partial class SaveFile : IPageState
                   inventory = LcfIO.ReadStruct(top.Get(InventoryChunk)), location = LcfIO.ReadStruct(top.Get(LocationChunk));
         var actors = LcfIO.ReadArray(top.Get(ActorsChunk));
         _parts = new Parts(file, system, inventory, location, actors);
+        system.RequireNumbers(0x1F, 0x21);
+        inventory.RequireNumbers(0x01, 0x0B, TimerField(1), TimerField(2));
+        location.RequireNumbers(0x6F, 0x70, 0x71, 0x72, 0x73, 0x83);
+        foreach (var c in actors.Values) c.RequireNumbers(0x33, ClassField);
 
         var switches = system.Get(0x20) is { } on ? on.Span : [];
         Switches = new bool[switches.Length + 1];
@@ -58,6 +64,7 @@ public sealed partial class SaveFile : IPageState
         short[] ids = LcfIO.Numbers<short>(inventory.Get(0x0C));
         var counts = inventory.Get(0x0D) is { } held ? held.Span : [];
         var uses = inventory.Get(0x0E) is { } used ? used.Span : [];
+        if (counts.Length > ids.Length || uses.Length > ids.Length) throw LcfIO.Damaged;
         for (int i = 0; i < ids.Length; i++)
         {
             Items[ids[i]] = i < counts.Length ? counts[i] : 0;
@@ -79,7 +86,7 @@ public sealed partial class SaveFile : IPageState
                 Title = Name(c.Get(2)),
                 Level = c.Int(0x1F, 1),
                 Exp = c.Int(0x20),
-                HpBonus = c.Int(0x21),
+                HpBonus = c.Int(0x21, -1),
                 Hp = c.Int(0x47),
                 Skills = [.. LcfIO.Numbers<short>(c.Get(0x34))],
                 Equipment = LcfIO.Numbers<short>(c.Get(0x3D)),

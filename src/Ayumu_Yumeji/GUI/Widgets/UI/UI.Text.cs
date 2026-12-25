@@ -89,9 +89,14 @@ internal static partial class UI
     private static string ShowFitted(string text, float room)
     {
         string shown = Fit(text, room);
-        ImGui.TextUnformatted(shown);
-        if (!ReferenceEquals(shown, text) && (ImGui.IsItemHovered() || OnFocusedRow())) WrappedTooltip(text);
+        TextCut(shown, text);
         return shown;
+    }
+
+    public static void TextCut(string shown, string whole)
+    {
+        ImGui.TextUnformatted(shown);
+        if (!ReferenceEquals(shown, whole) && (ImGui.IsItemHovered() || OnFocusedRow())) WrappedTooltip(whole);
     }
 
     private static bool OnFocusedRow()
@@ -104,7 +109,7 @@ internal static partial class UI
     public static string Fit(string text, float room)
     {
         if (ImGui.CalcTextSize(text).X <= room) return text;
-        var key = (text, (int)room);
+        var key = (text, (int)room, ImGui.GetFontSize());
         if (!Fitted.TryGetValue(key, out string? shown))
         {
             if (Fitted.Count > 4000) Fitted.Clear();
@@ -126,7 +131,7 @@ internal static partial class UI
         if (note != null) Tip(note);
     }
 
-    private static readonly Dictionary<(string Text, int Room), string> Fitted = [];
+    private static readonly Dictionary<(string Text, int Room, float Font), string> Fitted = [];
 
     public static string Ellipsis => char.ConvertFromUtf32((int)ImGui.GetFont().EllipsisChar);
 

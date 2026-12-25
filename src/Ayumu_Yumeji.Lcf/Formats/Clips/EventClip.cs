@@ -26,6 +26,7 @@ public sealed record EventClip(Clip Source, MapEvent[] Events)
         {
             var encoding = clip.Encoding;
             MapEvent[] events = [.. clip.Items.Select(item => Map.EventOf(item, encoding) ?? throw new InvalidDataException())];
+            foreach (var (item, ev) in clip.Items.Zip(events)) Clip.Whole(item, from: 1 + Ber.Size(ev.Id));
             return events[0].Pages.Count == 0 ? null : new EventClip(clip, events);
         }
         catch (Exception ex) when (Clip.Unreadable(ex)) { return null; }

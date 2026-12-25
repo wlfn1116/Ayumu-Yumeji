@@ -49,13 +49,14 @@ public static class EasyProject
             var utf8 = new UTF8Encoding(false);
 
             status?.Invoke("Importing database and map tree...");
+            game.Database.RequireWhole();
             File.WriteAllText(Path.Combine(target, DatabaseFile), EasyXml.ToXml(LcfPart.Database, File.ReadAllBytes(game.Database.File.Path), game.Encoding, k3), utf8);
             File.WriteAllText(Path.Combine(target, TreeFile), EasyXml.ToXml(LcfPart.Tree, File.ReadAllBytes(game.Tree.File.Path), game.Encoding, k3), utf8);
 
             int done = 0;
             Parallel.ForEach(maps, Workers.Options(cancel), m =>
             {
-                string xml = EasyXml.ToXml(LcfPart.Map, File.ReadAllBytes(m.Value), game.Encoding, k3);
+                string xml = EasyXml.ToXml(LcfPart.Map, Map.Load(m.Value, m.Key, game.Encoding, k3).ToBytes(), game.Encoding, k3);
                 File.WriteAllText(Path.Combine(target, MapFile(m.Key)), xml, utf8);
                 status?.Invoke($"Importing maps... {Interlocked.Increment(ref done)} of {maps.Length}");
             });
@@ -66,7 +67,7 @@ public static class EasyProject
             foreach (var (id, map) in maps) converted.UnionWith([Path.GetFileName(map), MapFile(id)]);
             var taken = new HashSet<string>(held, StringComparer.OrdinalIgnoreCase);
             foreach (string folder in folders)
-                if (!folder.Equals(own, StringComparison.OrdinalIgnoreCase)) Directory.CreateDirectory(OnDisk.Place(target, Path.GetRelativePath(root, folder)));
+                if (!folder.Equals(own, OnDisk.PathCase) && !HoldsOnlyBackups(folder)) Directory.CreateDirectory(OnDisk.Place(target, Path.GetRelativePath(root, folder)));
             foreach (string file in held)
             {
                 cancel.ThrowIfCancellationRequested();
@@ -108,6 +109,9 @@ public static class EasyProject
     private static string MapFile(int id) => $"Map{id:0000}.emu";
 
     private static bool IsOwnBackup(string path) => path.EndsWith(".po.bak", StringComparison.OrdinalIgnoreCase) || SafeWrite.BackedUp(path) != null;
+
+    private static bool HoldsOnlyBackups(string folder) =>
+        Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories) is var files && files.Any() && files.All(IsOwnBackup);
 
     private static bool IsXyz(string path)
     {

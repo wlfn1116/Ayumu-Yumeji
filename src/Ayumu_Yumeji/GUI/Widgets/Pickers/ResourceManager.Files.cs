@@ -89,7 +89,7 @@ internal sealed partial class ResourceManager
     {
         if (!NativeDialogs.SaveAnyFile(_exportTo, entry.File, out string path)) return;
         _exportTo = Path.GetDirectoryName(path) ?? "";
-        try { File.Copy(entry.Path, path, overwrite: true); }
+        try { SafeWrite.Copy(entry.Path, path, overwrite: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Tell($"Could not export {entry.File}: {ex.Message}");

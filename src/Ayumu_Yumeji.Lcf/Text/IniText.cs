@@ -25,15 +25,14 @@ public sealed class IniText
 
     public string? Get(string section, string key, Encoding encoding)
     {
-        string? found = null;
         string current = "";
         foreach (byte[] line in _lines)
         {
             if (Heading(line) is { } name) current = name;
             else if (current.Equals(section, StringComparison.OrdinalIgnoreCase) && KeyOf(line) is { } named && named.Equals(key, StringComparison.OrdinalIgnoreCase))
-                found = encoding.GetString(line, Assign(line) + 1, Body(line).Length - Assign(line) - 1).Trim();
+                return encoding.GetString(line, Assign(line) + 1, Body(line).Length - Assign(line) - 1).Trim();
         }
-        return found;
+        return null;
     }
 
     public void Set(string section, string key, ReadOnlySpan<byte> value)
@@ -51,7 +50,7 @@ public sealed class IniText
             if (!current.Equals(section, StringComparison.OrdinalIgnoreCase)) continue;
             if (KeyOf(_lines[i]) is not { } named) continue;
             last = i;
-            if (named.Equals(key, StringComparison.OrdinalIgnoreCase)) at = i;
+            if (at < 0 && named.Equals(key, StringComparison.OrdinalIgnoreCase)) at = i;
         }
         if (at >= 0)
         {
@@ -87,7 +86,7 @@ public sealed class IniText
     {
         var text = Body(line);
         if (text.StartsWith(Encoding.UTF8.Preamble)) text = text[Encoding.UTF8.Preamble.Length..];
-        text = text.Trim((byte)' ');
+        text = text.Trim(" \t"u8);
         return text.Length > 1 && text[0] == (byte)'[' && text.IndexOf((byte)']') is >= 0 and var close ? Encoding.Latin1.GetString(text[1..close]).Trim() : null;
     }
 

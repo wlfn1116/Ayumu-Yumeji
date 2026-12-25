@@ -16,15 +16,19 @@ internal readonly ref struct StructView
     private readonly ReadOnlyMemory<byte> _data;
     private readonly Places _places;
 
-    public StructView(ReadOnlyMemory<byte> data, ref int pos)
+    public int End { get; }
+
+    public StructView(ReadOnlyMemory<byte> data, int start)
     {
         _data = data;
         var span = data.Span;
+        int pos = start;
         while (LcfIO.NextField(span, ref pos, out int id, out int length))
         {
             if ((uint)id < Most) _places[id] = (pos, pos + length);
             pos += length;
         }
+        End = pos;
     }
 
     public bool Has(int id) => _places[id].At > 0;

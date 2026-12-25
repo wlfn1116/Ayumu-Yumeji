@@ -39,8 +39,7 @@ internal sealed record StartOptions(string? GameFolder, string? Tab, int Map, in
                 case "--shot": shot = Next(); break;
                 case "--do": script = Next(); break;
                 case "--after":
-                    _ = double.TryParse(Next(), NumberStyles.Float,
-                                        CultureInfo.InvariantCulture, out after);
+                    if (double.TryParse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && double.IsFinite(seconds)) after = seconds;
                     break;
                 default:
                     if (!args[i].StartsWith("--", StringComparison.Ordinal)) folder ??= args[i];

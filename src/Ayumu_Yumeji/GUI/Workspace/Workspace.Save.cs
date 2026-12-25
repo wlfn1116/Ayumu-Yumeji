@@ -12,7 +12,7 @@ internal sealed partial class Workspace
         Settings.SaveFile = path;
         SaveVersion++;
         Log.Log($"Opened {LogColor.White(Path.GetFileName(path))}: {Term(save.HeroName)} level {save.HeroLevel}, " +
-                $"{save.Switches.Count(on => on)} switches on, on map {save.MapId:0000} at ({save.X}, {save.Y}).");
+                $"{Words.Counted(save.Switches.Count(on => on), "switch")} on, on map {save.MapId:0000} at ({save.X}, {save.Y}).");
     }
 
     private SaveFile? ReadSave(string path)

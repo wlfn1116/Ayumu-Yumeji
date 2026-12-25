@@ -64,7 +64,7 @@ internal sealed class SaveTab(Workspace work) : ITab
         TextFitted(Gray, save.File.Path);
         ImGui.TextUnformatted($"{work.Term(save.HeroName)}, level {save.HeroLevel}");
         ImGui.SameLine();
-        TextFitted(Gray, $"saved {save.SaveCount} times" + (save.Written is { } at ? $", last on {at:yyyy-MM-dd HH:mm}" : "") +
+        TextFitted(Gray, $"saved {Words.Counted(save.SaveCount, "time")}" + (save.Written is { } at ? $", last on {at:yyyy-MM-dd HH:mm}" : "") +
                           $"; {save.Switches.Count(on => on)} of {save.SwitchCount} switches on");
         ImGui.Spacing();
 
@@ -128,7 +128,7 @@ internal sealed class SaveTab(Workspace work) : ITab
 
             FactName("Stands on");
             float spacing = ImGui.GetStyle().ItemSpacing.X, buttons = ButtonWidth("Show on map") + spacing + ButtonWidth("Route from here");
-            bool oneLine = TextWidth(_place) + spacing + buttons <= ImGui.GetContentRegionAvail().X;
+            bool oneLine = ImGui.CalcTextSize(_place).X + spacing + buttons <= ImGui.GetContentRegionAvail().X;
             WrappedText(_place);
             if (oneLine) ImGui.SameLine();
             if (ImGui.SmallButton("Show on map"))
@@ -213,7 +213,7 @@ internal sealed class SaveTab(Workspace work) : ITab
                 ImGui.EndDisabled();
                 if (levelTyped)
                 {
-                    save.SetActorLevel(id, Math.Max(0, level));
+                    save.SetActorLevel(game.Database, id, Math.Max(0, level));
                     work.SaveChanged();
                 }
                 ImGui.TableNextColumn();
@@ -227,7 +227,7 @@ internal sealed class SaveTab(Workspace work) : ITab
 
     private void DrawItems(Game game, SaveFile save, float width, float height)
     {
-        BeginCard("##save_items", width, $"Items ({save.Items.Count} kinds held)", height, set: height > 0f);
+        BeginCard("##save_items", width, $"Items ({Words.Counted(save.Items.Count, "kind")} held)", height, set: height > 0f);
         Filter("##item_filter", ref _itemFilter, ImGui.GetStyle().ItemSpacing.X + OptionRow.ControlWidth("Only held", MostHeld));
         ImGui.SameLine();
         ImGui.Checkbox("Only held", ref _onlyHeld);

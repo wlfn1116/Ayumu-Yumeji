@@ -23,7 +23,7 @@ internal sealed partial class TranslationTab
             _editFor = _entry;
             _edit = e.Text;
             _faced = Faced(e);
-            _linesFor = (-1, "");
+            _linesFor = (-1, "", null);
         }
         var spacing = ImGui.GetStyle().ItemSpacing;
         var wanted = (e, work.GameVersion, work.TranslationVersion, ImGui.GetFontSize());
@@ -60,7 +60,7 @@ internal sealed partial class TranslationTab
         {
             row.Place(_spotWidths[i]);
             ImGui.PushID(i);
-            if (ImGui.Button(_spots[i].Label)) _spots[i].Open();
+            if (ImGui.Button(AsLabel(_spots[i].Label))) _spots[i].Open();
             ImGui.PopID();
         }
         ImGui.EndChild();
@@ -122,10 +122,11 @@ internal sealed partial class TranslationTab
         }
         ImGui.EndDisabled();
         Tip("The original changed since this was translated. Untick it once the translation fits. Editing the text unticks it too.", disabled: true);
-        if (_linesFor != (_entry, _edit))
+        var font = _language!.FontEncoding(work.Game!.Encoding);
+        if (_linesFor != (_entry, _edit, font))
         {
-            _linesFor = (_entry, _edit);
-            (_lines, _linesWarn) = LineNote(e, guides);
+            _linesFor = (_entry, _edit, font);
+            (_lines, _linesWarn) = LineNote(e, guides, font);
         }
         buttons.Place(TextWidth(_lines));
         ImGui.AlignTextToFramePadding();

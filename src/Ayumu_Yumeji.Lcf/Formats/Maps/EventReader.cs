@@ -10,6 +10,7 @@ internal sealed class EventReader
     private byte[] _graphicFrom = [];
     private string _graphic = "";
     private bool _lacksMoveType;
+    private ReadOnlyMemory<byte> _wholeRoute;
 
     public EventReader(Encoding encoding) => (_encoding, _event, _page) = (encoding, Event, Page);
 
@@ -18,7 +19,8 @@ internal sealed class EventReader
     private MapEvent Event(int id, ReadOnlyMemory<byte> data, ref int pos)
     {
         int start = pos;
-        var fields = new StructView(data, ref pos);
+        var fields = new StructView(data, start);
+        pos = fields.End;
         _lacksMoveType = false;
         return new MapEvent(new StoredFields(data[start..pos]))
         {
@@ -29,10 +31,13 @@ internal sealed class EventReader
 
     private EventPage Page(int number, ReadOnlyMemory<byte> data, ref int pos)
     {
-        int start = pos, at = 0;
-        var fields = new StructView(data, ref pos);
-        var condition = new StructView(fields.Get(2), ref at);
+        int start = pos;
+        var fields = new StructView(data, start);
+        pos = fields.End;
+        var condition = new StructView(fields.Get(2), 0);
+        LcfIO.CheckEnd(fields.Get(2), condition.End);
         _lacksMoveType |= !fields.Has(0x1F);
+        RequireWhole(in fields);
         return new EventPage(new StoredFields(data[start..pos]))
         {
             Number = number,
@@ -50,8 +55,22 @@ internal sealed class EventReader
             NoOverlap = fields.Flag(0x23),
             AnimationType = fields.Int(0x24),
             MoveSpeed = fields.Int(0x25, 3),
-            Commands = EventCommand.ReadList(fields.Get(0x34)),
+            Commands = LcfValue.Commands(fields.Get(0x34)),
         };
+    }
+
+    private void RequireWhole(in StructView page)
+    {
+        page.Int(0x33);
+        var data = page.Get(EventPage.RouteField);
+        if (data.Span.SequenceEqual(_wholeRoute.Span)) return;
+        var route = new StructView(data, 0);
+        LcfIO.CheckEnd(data, route.End);
+        route.Int(0x0B);
+        route.Flag(0x15);
+        route.Flag(0x16);
+        LcfValue.CheckSteps(route.Bytes(0x0C));
+        _wholeRoute = data;
     }
 
     private string Graphic(ReadOnlySpan<byte> name)

@@ -40,6 +40,8 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         _doc = null;
         _unsaved.Clear();
         _kept.Clear();
+        (_making, _asMade, _commandsOn) = (null, null, null);
+        (_linksGraph, _leads, _guards) = (null, MapLeads.None, [Guard.None]);
         _stroking = false;
         _strokeOld.Clear();
         Deselect();
@@ -75,13 +77,26 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         _place = _places.Count - 1;
     }
 
+    private int PlaceBeside(Game game, int from, int direction)
+    {
+        int to = from + direction;
+        while (to >= 0 && to < _places.Count && !game.HasMap(_places[to].Map)) to += direction;
+        return to < _places.Count ? to : -1;
+    }
+
     private void Step(Game game, int direction)
     {
-        int to = _place + direction;
-        if (to < 0 || to >= _places.Count) return;
         KeepPlace();
-        var place = _places[to];
-        if (!Visit(game, place.Map, () => _tabs.Show(place.Map, ImGui.GetTime())) || Map is not { } map) return;
+        int to = _place;
+        Place place;
+        do
+        {
+            to = PlaceBeside(game, to, direction);
+            if (to < 0) return;
+            place = _places[to];
+        }
+        while (!Visit(game, place.Map, () => _tabs.Show(place.Map, ImGui.GetTime())));
+        if (Map is not { } map) return;
         _place = to;
         (_fitOnDraw, _fitFrames) = (false, 0);
         _center = place.Center;
@@ -97,7 +112,6 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         var game = work.Game;
         if (game == null)
         {
-            Dispose();
             ColoredText(Gray, "Open a game on the Game tab first.");
             return;
         }
@@ -118,11 +132,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
     {
         if ((_gameVersion, _translationVersion) == (work.GameVersion, work.TranslationVersion)) return;
         (_gameVersion, _translationVersion) = (work.GameVersion, work.TranslationVersion);
-        if (!ReferenceEquals(_sceneGame, game))
-        {
-            Dispose();
-            _sceneGame = game;
-        }
+        _sceneGame = game;
         TreeChanged();
         _factsOf = null;
         _waits.Clear();
@@ -298,6 +308,11 @@ internal sealed partial class MapsTab(Workspace work) : ITab
     private bool SaveMap(Map map, bool force = false)
     {
         if (work.Game is not { } game) return false;
+        if (_stroking && ReferenceEquals(map, Map))
+        {
+            EndStroke(map);
+            _stroking = true;
+        }
         return work.TrySave($"save {map.File.Name}", force, () =>
         {
             string? backup = game.SaveMap(map, work.Settings.SaveBackups, force);

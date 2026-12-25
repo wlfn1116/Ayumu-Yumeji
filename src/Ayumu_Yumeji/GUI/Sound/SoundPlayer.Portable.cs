@@ -18,7 +18,7 @@ internal sealed partial class SoundPlayer
         _starting = Task.Run(() =>
         {
             try { return Make(path, how, heard, loop); }
-            catch (Exception ex) { return new Started(null, null, ex.Message); }
+            catch (Exception ex) { return new Started(null, null, SampleSource.Problem(ex)); }
         });
     }
 

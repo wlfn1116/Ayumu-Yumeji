@@ -34,7 +34,7 @@ internal sealed partial class MapsTab
         var here = EventsAt(map, _menuTile).ToList();
         var onSquare = here.Find(e => e.Id == _selected) ?? here.Find(e => _chosen.ContainsKey(e.Id)) ?? here.FirstOrDefault();
         foreach (var ev in here)
-            if (ev != onSquare && ImGui.MenuItem($"Select {EventLabel(ev)}##select{ev.Id}")) Select(ev.Id);
+            if (ev != onSquare && ImGui.MenuItem($"Select {AsLabel(EventLabel(ev))}##select{ev.Id}")) Select(ev.Id);
         bool free = onSquare == null;
         string chosen = !free && _chosen.Count > 1 ? Words.Counted(_chosen.Count, "event") : "event";
         CopyItems(map, chosen, free);
@@ -74,7 +74,7 @@ internal sealed partial class MapsTab
     {
         if (!ImGui.BeginMenu("Place a template", free && _templates.Length > 0 && !Locked)) return;
         foreach (string path in _templates)
-            if (ImGui.MenuItem(Path.GetFileNameWithoutExtension(path))) PlaceTemplate(map, path, _menuTile.X, _menuTile.Y);
+            if (ImGui.MenuItem(AsLabel(Path.GetFileNameWithoutExtension(path)))) PlaceTemplate(map, path, _menuTile.X, _menuTile.Y);
         ImGui.EndMenu();
     }
 
@@ -110,7 +110,7 @@ internal sealed partial class MapsTab
     {
         var (x, y) = _menuTile;
         foreach (var link in _links.Where(l => l.X == x && l.Y == y).DistinctBy(l => (l.ToMap, l.ToX, l.ToY)))
-            if (ImGui.MenuItem($"Go to {work.Text!.MapName(link.ToMap)} ({link.ToX}, {link.ToY})"))
+            if (ImGui.MenuItem($"Go to {AsLabel(work.Text!.MapName(link.ToMap))} ({link.ToX}, {link.ToY})"))
                 work.Asks.Put(new MapTarget(link.ToMap, link.ToX, link.ToY));
         if (ImGui.MenuItem("Copy coordinates")) ImGui.SetClipboardText($"{map.Id}, {x}, {y}");
         if (ImGui.MenuItem("Set player starting position", "", false, game.Tree.StartOf(0) != (map.Id, x, y) && !Locked)) work.SetStart(0, map.Id, x, y);
@@ -146,13 +146,17 @@ internal sealed partial class MapsTab
         if (!NativeDialogs.SavePngFile($"Map{map.Id:0000}.png", out string path)) return;
         var pages = work.Pages;
         var log = work.Log;
+        var shown = Map.FromBytes(Map.NewFile(1, 1, 1), map.File.Path, map.Id, game.Encoding, game.Database.Is2003);
+        shown.Set(map.Settings);
+        shown.SetLayers(map.Width, map.Height, [.. map.Lower], [.. map.Upper]);
+        foreach (var (id, ev) in map.Events) shown.Restore(id, ev);
         _ = Task.Run(() =>
         {
             try
             {
-                var picture = MapPicture.Render(game, map, pages);
+                var picture = MapPicture.Render(game, shown, pages);
                 PngWriter.Save(path, picture.Pixels, picture.Width, picture.Height);
-                log.Log($"Saved map {map.Id:0000} as {path} ({picture.Width} x {picture.Height}).");
+                log.Log($"Saved map {shown.Id:0000} as {path} ({picture.Width} x {picture.Height}).");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or OutOfMemoryException)
             {

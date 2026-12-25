@@ -10,7 +10,7 @@ public sealed record TroopPageClip(Clip Source, ChunkList Page)
     public static TroopPageClip? Of(Clip clip)
     {
         if (clip.Kind != Kind || clip.Items.Count != 1) return null;
-        try { return new TroopPageClip(clip, LcfIO.ReadStruct(clip.Items[0])); }
+        try { return new TroopPageClip(clip, Clip.Whole(LcfValue.Checked(Struct, clip.Items[0]))); }
         catch (Exception ex) when (Clip.Unreadable(ex)) { return null; }
     }
 

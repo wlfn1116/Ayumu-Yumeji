@@ -38,7 +38,7 @@ internal sealed partial class Workspace
     private void Launch(string? player, string own, string root, string project, IEnumerable<string> arguments, Func<string, string> started)
     {
         var start = new ProcessStartInfo(player ?? own) { WorkingDirectory = root, UseShellExecute = false };
-        bool beside = player == null || string.Equals(Path.GetDirectoryName(player), Path.TrimEndingDirectorySeparator(project), StringComparison.OrdinalIgnoreCase);
+        bool beside = player == null || string.Equals(Path.GetDirectoryName(player), Path.TrimEndingDirectorySeparator(project), OnDisk.PathCase);
         foreach (string argument in beside ? arguments : ["--project-path", project, .. arguments]) start.ArgumentList.Add(argument);
         try
         {

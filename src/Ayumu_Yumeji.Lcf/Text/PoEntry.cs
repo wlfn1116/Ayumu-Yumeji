@@ -119,11 +119,11 @@ public sealed partial class PoEntry
         foreach (string note in Notes) text.Append("#. ").Append(note).Append('\n');
         if (Fuzzy || Flags.Length > 0) text.Append("#, ").AppendJoin(", ", (Fuzzy ? new[] { "fuzzy" } : []).Concat(Flags)).Append('\n');
         if (Fuzzy && Previous.Length > 0) text.Append(Quoted("msgid", Previous, "#| ")).Append('\n');
-        if (Context != null) text.Append("msgctxt \"").Append(Escape(Context)).Append("\"\n");
+        if (Context != null) text.Append("msgctxt \"").Append(Escape(Context).Replace("\n", "\\n")).Append("\"\n");
         return text.Append(Quoted("msgid", Original)).Append('\n').Append(Quoted("msgstr", Text)).ToString();
     }
 
-    [GeneratedRegex(@"^ID (\d+)(?:, Page (\d+))?(?:, Line (\d+))?")]
+    [GeneratedRegex(@"^ID ([0-9]{1,9})(?:, Page ([0-9]{1,9}))?(?:, Line ([0-9]{1,9}))?(?![0-9])")]
     private static partial Regex PlaceNote();
 
     public IReadOnlyList<(int Event, int Page, int Line)> Places => _places ??=

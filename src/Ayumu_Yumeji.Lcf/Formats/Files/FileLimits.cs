@@ -11,6 +11,8 @@ public static class FileLimits
     public static long PicturePixels { get; set; } = DefaultPicturePixels;
     public static long MapPicturePixels { get; set; } = DefaultMapPicturePixels;
 
+    internal static int MostNames => Math.Max(Names, DefaultNames);
+
     internal static int Highest(IEnumerable<int> ids, int limit) => ids.Where(id => id <= limit).Prepend(0).Max();
 
     public static int Side(int size) => Math.Clamp(size, 1, Math.Max(1, MapSide));

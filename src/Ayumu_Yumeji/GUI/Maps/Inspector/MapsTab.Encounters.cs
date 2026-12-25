@@ -52,7 +52,7 @@ internal sealed partial class MapsTab
                 to[i] = troop;
             }
             Vector2 lineMin = ImGui.GetItemRectMin(), lineMax = ImGui.GetItemRectMax();
-            if (ImGui.IsItemClicked(ImGuiMouseButton.Left) || ImGui.IsItemClicked(ImGuiMouseButton.Right) || ImGui.IsItemFocused()) _encounterPicked = (info.Id, i);
+            if (ImGui.IsItemClicked(ImGuiMouseButton.Left) || ImGui.IsItemClicked(ImGuiMouseButton.Right) || (ImGui.IsItemFocused() && ImGui.GetIO().NavVisible)) _encounterPicked = (info.Id, i);
             if (_encounterPicked == (info.Id, i))
                 ImGui.GetWindowDrawList().AddOutline(lineMin, lineMax, ImGui.GetColorU32(Theme.Mark), 2f, style.FrameRounding);
             bool delete = DeleteOnItem();

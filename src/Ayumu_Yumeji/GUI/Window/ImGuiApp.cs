@@ -32,6 +32,7 @@ internal sealed unsafe class ImGuiApp
         (_options, _script, _started, _window, _pacer) = (options, script, started, window, new FramePacer(log));
         _main = new MainWindow(log, settings, DataFolder.Path, keepState: !options.Unattended, readOnly: options.ReadOnly);
         _main.Ask(options);
+        Platform.AskBeforeShutdown(window.Handle, () => _main.Unsaved);
     }
 
     public static int Start(StartOptions options)

@@ -31,7 +31,7 @@ public static class Autotile
         int At(int dx, int dy)
         {
             var (nx, ny) = map.Square(x + dx, y + dy);
-            return map.Holds(nx, ny) ? TileId.LowerKind(map.LowerAt(nx, ny)) : kind;
+            return map.Holds(nx, ny) ? TileId.LowerKind(map.LowerAt(nx, ny)) : kind == 2 ? 0 : kind;
         }
         bool Apart(int other) => Wet(kind) ? !Wet(other) : other != kind;
 

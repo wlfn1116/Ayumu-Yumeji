@@ -26,7 +26,7 @@ internal sealed partial class ItemCompare
         var text = new RecordText(NameIn, game.Database.Encoding, game.Database.Is2003);
         foreach (var change in record.Changes.OfType<RecordChange>()) _cells[change] = (NameCell(change, text.Name(change)), Value(change, here: true), Value(change, here: false));
 
-        Cell Value(RecordChange change, bool here) => ValueCell(change, text.Value(record, change, here).Replace("##", "# #"), here);
+        Cell Value(RecordChange change, bool here) => ValueCell(change, text.Value(record, change, here), here);
 
         string NameIn(string table, int id) => work.Translated(table, record.NameOf(table, id));
     }
@@ -192,7 +192,7 @@ internal sealed partial class ItemCompare
         ImGui.TableNextColumn();
         if (BothLabel(change) is not { } label) return;
         CenterIn(tall);
-        if (!ImGui.RadioButton(Id(Fit(label, ImGui.GetContentRegionAvail().X - columns.Radio), "##both"), TakesBoth(change))) return;
+        if (!ImGui.RadioButton(Id(AsLabel(Fit(label, ImGui.GetContentRegionAvail().X - columns.Radio)), "##both"), TakesBoth(change))) return;
         Select(change);
         if (!TakesBoth(change)) TakeBoth(change);
     }
@@ -207,7 +207,7 @@ internal sealed partial class ItemCompare
     {
         string shown = Fit(text, room);
         if (unused) ImGui.PushStyleColor(ImGuiCol.Text, Gray);
-        bool pressed = ImGui.RadioButton(Id(shown, "##take"), on);
+        bool pressed = ImGui.RadioButton(Id(AsLabel(shown), "##take"), on);
         if (unused) ImGui.PopStyleColor();
         if (!ReferenceEquals(shown, text) && ImGui.IsItemHovered()) WrappedTooltip(text);
         else if (why.Length > 0) Tip(why);

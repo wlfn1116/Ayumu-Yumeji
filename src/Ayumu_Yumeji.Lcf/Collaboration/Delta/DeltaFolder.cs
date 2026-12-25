@@ -33,9 +33,9 @@ public static partial class DeltaFolder
         (name.LastIndexOf('.') == 0 || SystemFiles.Contains(name, StringComparer.OrdinalIgnoreCase) || Array.Exists(folders, folder => folder.StartsWith('.') || folder == "__MACOSX"));
 
     public static bool Overlaps(string folder, string other) =>
-        Full(folder).StartsWith(Full(other), StringComparison.OrdinalIgnoreCase) || Full(other).StartsWith(Full(folder), StringComparison.OrdinalIgnoreCase);
+        OnDisk.Within(folder, other) || OnDisk.Within(other, folder);
 
-    public static bool SameFolder(string folder, string other) => string.Equals(Full(folder), Full(other), StringComparison.OrdinalIgnoreCase);
+    public static bool SameFolder(string folder, string other) => string.Equals(Full(folder), Full(other), OnDisk.PathCase);
 
     private static string Full(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
 

@@ -180,10 +180,10 @@ public sealed class TileSet(Picture picture, Chipset chipset)
 
     public static bool Passable(Chipset chipset, int lower, int upper)
     {
-        int up = chipset.PassUpper[TileId.UpperIndex(upper)];
+        int up = chipset.PassUpper[TileId.UpperIndex(upper)], down = chipset.PassLower[TileId.LowerKind(lower)];
         if ((up & Pass.Any) == 0) return false;
         if ((up & Pass.Above) == 0) return true;
-        return (chipset.PassLower[TileId.LowerKind(lower)] & Pass.Any) != 0;
+        return (up & down & Pass.Any) != 0 || (down & Pass.Wall) != 0 && TileId.IsWallTop(lower);
     }
 
     public int WaterFrame(long ticks) => WaterFrame(Chipset.AnimationType, Chipset.AnimationSpeed, ticks);

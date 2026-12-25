@@ -12,16 +12,17 @@ public sealed class LcfFile
         int pos = 0;
         string header = LcfIO.ReadHeader(data.Span, ref pos);
         if (header != expected) throw new InvalidDataException($"{fileName} does not start with {expected}.");
-        int bodyStart = pos;
-        var top = LcfIO.ReadStruct(data, ref pos);
-        int written = LcfIO.StructSize(top);
-        return new LcfFile
-        {
-            Header = header,
-            Top = top,
-            _terminated = pos - bodyStart == written + 1,
-            _tail = data[Math.Min(pos, data.Length)..].ToArray(),
-        };
+        var top = LcfIO.ReadStruct(data, ref pos, out bool ended);
+        return new LcfFile { Header = header, Top = top, _terminated = ended, _tail = data[pos..].ToArray() };
+    }
+
+    internal static InvalidDataException CutOff(string path) => new($"{Path.GetFileName(path)} ends too early.");
+
+    internal bool Reaches(int lastPart) => Top.Get(lastPart) is { Length: > 0 } || (_terminated && _tail.Length == 0);
+
+    internal void RequireUpTo(int lastPart, string path)
+    {
+        if (!Reaches(lastPart)) throw CutOff(path);
     }
 
     internal static LcfFile New(string header) => new() { Header = header };

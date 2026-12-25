@@ -23,6 +23,11 @@ public sealed class ChunkList : List<Chunk>
 
     public bool Flag(int id, bool fallback = false) => Int(id, fallback ? 1 : 0) != 0;
 
+    internal void RequireNumbers(params ReadOnlySpan<int> ids)
+    {
+        foreach (int id in ids) Int(id);
+    }
+
     public string Str(int id, Encoding encoding) => Get(id) is { } d ? encoding.GetString(d.Span) : "";
 
     public void Set(int id, ReadOnlyMemory<byte> data)

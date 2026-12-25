@@ -152,7 +152,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         if (!FittedCombo("##roll", _anew ? anew : _only == null ? all : Name(_only))) return;
         if (_made.Length > 1 && ComboRow(all, !_anew && _only == null)) Pick(null, anew: false);
         foreach (var (at, unit) in _made.Index())
-            if (ComboRow(Id(Name(unit), "##", at.ToString()), !_anew && _only == unit)) Pick(unit, anew: false);
+            if (ComboRow(Name(unit), !_anew && _only == unit, at)) Pick(unit, anew: false);
         if (ComboRow(anew, _anew)) Pick(null, anew: true);
         ImGui.EndCombo();
     }

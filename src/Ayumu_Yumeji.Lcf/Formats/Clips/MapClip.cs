@@ -9,7 +9,7 @@ public sealed record MapClip(Clip Source, byte[] File, ChunkList Fields, int Id)
     public static MapClip? Of(Clip clip)
     {
         if (clip.Kind != Kind || clip.Items.Count != 2) return null;
-        try { return new MapClip(clip, clip.Items[0], LcfIO.ReadStruct(clip.Items[1]), clip.Number("map")); }
+        try { return new MapClip(clip, clip.Items[0], Clip.Whole(clip.Items[1]), clip.Number("map")); }
         catch (Exception ex) when (Clip.Unreadable(ex)) { return null; }
     }
 
