@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
             ("Space, click", "Select the event on the square"),
             ("Ctrl+click", "Add an event to the selection, or take it out"),
             ("Shift+arrow keys", "Move the selected events; so does dragging them"),
-            ("Enter, double-click", "On an empty square, add an event; on an event that teleports, go where it leads"),
+            ("Enter, double-click", "On an empty square, add an event; on an event that teleports, go where it leads; on a destination dot, go to where it comes from"),
             ("Shift+F10, right-click", "Open the square's menu"),
             ("Ctrl+X, Ctrl+C, Ctrl+V", "Cut, copy, or paste the selected events"),
             ("Del", "Delete the selected events"),

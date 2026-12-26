@@ -119,7 +119,13 @@ internal sealed partial class MapsTab
     private void DrawLinkMarks(ImDrawListPtr dl, Map map, in MapOnScreen view)
     {
         float tile = view.Tile;
-        if (!work.Settings.LinkDots)
+        var settings = work.Settings;
+        if (settings.OriginDots)
+        {
+            uint dot = MapCanvas.Faded(LinkColor, AlphaOf(settings.OriginDotOpacity));
+            foreach (var (x, y) in _marks) dl.AddCircleFilled(view.At(x, y) + new Vector2(tile * 0.5f), MathF.Max(2.5f, tile * 0.15f), dot);
+        }
+        else
         {
             float inset = MapCanvas.BoxInset(view.Zoom);
             int side = (int)MathF.Max(4f, MathF.Round(tile * 0.25f));
@@ -129,12 +135,11 @@ internal sealed partial class MapsTab
                 for (int row = 0; row < side; row++)
                     dl.AddRectFilled(corner + new Vector2(row - side, row), corner + new Vector2(0f, row + 1), LinkMark);
             }
-            return;
         }
-        uint dot = MapCanvas.Faded(LinkColor, AlphaOf(work.Settings.LinkDotOpacity));
-        foreach (var (x, y) in _marks) dl.AddCircleFilled(view.At(x, y) + new Vector2(tile * 0.5f), MathF.Max(2.5f, tile * 0.15f), dot);
+        if (!settings.DestinationDots) return;
+        uint arrival = MapCanvas.Faded(LinkColor, AlphaOf(settings.DestinationDotOpacity));
         foreach (var (x, y) in _arrivals.Keys)
-            if (map.Holds(x, y)) dl.AddCircleFilled(view.At(x + 0.5f, y + 0.5f), MathF.Max(2f, tile * 0.09f), dot);
+            if (map.Holds(x, y)) dl.AddCircleFilled(view.At(x + 0.5f, y + 0.5f), MathF.Max(2f, tile * 0.09f), arrival);
     }
 
     private static readonly string[] StartMarks = ["Start", "Boat start", "Ship start", "Airship start"];

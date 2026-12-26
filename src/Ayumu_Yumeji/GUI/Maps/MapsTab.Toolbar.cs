@@ -112,11 +112,14 @@ internal sealed partial class MapsTab
         if (!ImGui.BeginPopup("##map_show")) return;
         var settings = work.Settings;
         float under = ImGui.GetFrameHeight() + InnerGap;
-        float fields = MathF.Max(OptionRow.ControlWidth("Origin preview", null) + OptionGap, under + LabelWidth("Copies each way"));
+        float fields = MathF.Max(OptionRow.ControlWidth("Destination dots", null) + OptionGap, under + LabelWidth("Copies each way"));
         ImGui.Checkbox("Events", ref settings.ShowEvents);
         ImGui.Checkbox("Event numbers", ref settings.ShowEventIds);
         ImGui.Checkbox("Teleport marks", ref settings.ShowLinks);
-        DrawLinkOption("Teleport dots", ref settings.LinkDots, "##link_dot_opacity", ref settings.LinkDotOpacity, fields, disabled: !settings.ShowLinks);
+        DrawLinkOption("Origin dots", ref settings.OriginDots, "##origin_dot_opacity", ref settings.OriginDotOpacity, fields, !settings.ShowLinks,
+            "Shows where teleports start as a dot in the middle of the square instead of a corner.");
+        DrawLinkOption("Destination dots", ref settings.DestinationDots, "##destination_dot_opacity", ref settings.DestinationDotOpacity, fields, !settings.ShowLinks,
+            "Shows a small dot where teleports arrive. Double-click it to go to where they come from.");
         DrawLinkOption("Teleport links", ref settings.ShowLinkLines, "##link_line_opacity", ref settings.LinkLineOpacity, fields);
         var previews = new OptionRow(OptionGap, wraps: false);
         previews.Checkbox("Origin preview", ref settings.ShowOriginPreviews, width: fields - OptionGap);
@@ -154,10 +157,11 @@ internal sealed partial class MapsTab
         ImGui.EndPopup();
     }
 
-    private static void DrawLinkOption(string label, ref bool shown, string id, ref float opacity, float fields, bool disabled = false)
+    private static void DrawLinkOption(string label, ref bool shown, string id, ref float opacity, float fields, bool disabled = false, string? tip = null)
     {
         var row = new OptionRow(OptionGap, wraps: false);
         row.Checkbox(label, ref shown, disabled: disabled, width: fields - OptionGap);
+        if (tip != null) Tip(tip, disabled: true);
         row.Place(0f);
         DrawOpacity(id, ref opacity, disabled || !shown);
         Tip("Opacity", disabled: true);

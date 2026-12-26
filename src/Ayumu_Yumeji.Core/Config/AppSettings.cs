@@ -57,8 +57,8 @@ internal sealed partial class AppSettings
     public float LoopCopyOpacity = 0.55f;
     public bool RandomTiles;
     public bool OneLayer;
-    public bool LinkDots;
-    public float LinkDotOpacity = 0.59f, LinkLineOpacity = 0.43f;
+    public bool OriginDots, DestinationDots;
+    public float OriginDotOpacity = 0.59f, DestinationDotOpacity = 0.59f, LinkLineOpacity = 0.43f;
     public bool AnimateTiles = true, AnimateEvents = true, AnimateParallax = true;
     public readonly SidePane ComparePane = new(SidePane.Right);
     public float CompareSidesHeight;
@@ -157,13 +157,14 @@ internal sealed partial class AppSettings
 
     private sealed record Key(string Name, Action<AppSettings, TomlTable> Read, Func<AppSettings, object> Write);
 
-    private static Key Flag(string name, Field<bool> field) => new(name, (s, t) => field(s) = Bool(t, name) ?? field(s), s => field(s));
+    private static Key Flag(string name, Field<bool> field, string? before = null) =>
+        new(name, (s, t) => field(s) = Bool(t, name) ?? Bool(t, before ?? name) ?? field(s), s => field(s));
 
     private static Key Whole(string name, Field<int> field, int min = int.MinValue, int max = int.MaxValue) =>
         new(name, (s, t) => field(s) = Math.Clamp(Int(t, name) ?? field(s), min, max), s => (long)field(s));
 
-    private static Key Real(string name, Field<float> field, float min = -Widest, float max = Widest) =>
-        new(name, (s, t) => field(s) = Math.Clamp((float)(Dbl(t, name) ?? field(s)), min, max), s => (double)field(s));
+    private static Key Real(string name, Field<float> field, float min = -Widest, float max = Widest, string? before = null) =>
+        new(name, (s, t) => field(s) = Math.Clamp((float)(Dbl(t, name) ?? Dbl(t, before ?? name) ?? field(s)), min, max), s => (double)field(s));
 
     private static Key Text(string name, Field<string> field) => new(name, (s, t) => field(s) = Str(t, name) ?? field(s), s => field(s));
 
@@ -273,8 +274,10 @@ internal sealed partial class AppSettings
             Flag("map_border", s => ref s.ShowMapBorder),
             Flag("random_tiles", s => ref s.RandomTiles),
             Flag("one_layer", s => ref s.OneLayer),
-            Flag("link_dots", s => ref s.LinkDots),
-            Real("link_dot_opacity", s => ref s.LinkDotOpacity, 0.1f, 1f),
+            Flag("origin_dots", s => ref s.OriginDots, "link_dots"),
+            Flag("destination_dots", s => ref s.DestinationDots, "link_dots"),
+            Real("origin_dot_opacity", s => ref s.OriginDotOpacity, 0.1f, 1f, "link_dot_opacity"),
+            Real("destination_dot_opacity", s => ref s.DestinationDotOpacity, 0.1f, 1f, "link_dot_opacity"),
             Real("link_line_opacity", s => ref s.LinkLineOpacity, 0.1f, 1f),
             Flag("animate", s => ref s.AnimateTiles),
             Flag("animate_events", s => ref s.AnimateEvents),

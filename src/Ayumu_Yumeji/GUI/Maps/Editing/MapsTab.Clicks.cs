@@ -59,7 +59,7 @@ internal sealed partial class MapsTab
         if (DragArea(dl, map, view) is { } area) ChooseIn(map, area);
     }
 
-    private bool ShowsArrivals(in MapOnScreen view) => work.Settings.ShowLinks && work.Settings.LinkDots && view.Tile >= 6f;
+    private bool ShowsArrivals(in MapOnScreen view) => work.Settings.ShowLinks && work.Settings.DestinationDots && view.Tile >= 6f;
 
     private void ClickOnEvents(Map map, in MapOnScreen view, (int X, int Y)? hover, bool pointer)
     {
