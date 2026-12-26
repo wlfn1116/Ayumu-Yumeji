@@ -16,7 +16,7 @@ public sealed class Changes
 
     public bool Any => Entries > 0;
 
-    public void Apply(SaveFile save, Func<string, string> name)
+    public void Apply(SaveFile save, Func<string, string> given, Func<string, string> usual)
     {
         for (int id = 1; id < After.Switches.Length; id++)
             if (After.Switches[id] != Before.Switches[id]) save.SetSwitch(id, After.Switches[id]);
@@ -29,7 +29,12 @@ public sealed class Changes
             var was = Before.Hero(id);
             if (hero.Level != was.Level) save.SetActorLevel(_db, id, hero.Level);
             if ((hero.HpBonus, hero.Hp) != (was.HpBonus, was.Hp)) save.SetActorHp(id, hero.HpBonus, hero.Hp);
-            if (hero.Name != was.Name) save.SetActorName(id, _db.Actors.TryGetValue(id, out var actor) && actor.Name == hero.Name ? null : name(hero.Name));
+            if (hero.Name != was.Name)
+            {
+                bool own = !_db.Actors.TryGetValue(id, out var actor) || actor.Name != hero.Name;
+                string name = own ? given(hero.Name) : usual(hero.Name);
+                save.SetActorName(id, own ? name : null, name);
+            }
             foreach (int skill in hero.Skills.Except(was.Skills).Order().ToArray()) save.SetSkill(id, skill, true);
             foreach (int skill in was.Skills.Except(hero.Skills).Order().ToArray()) save.SetSkill(id, skill, false);
         }

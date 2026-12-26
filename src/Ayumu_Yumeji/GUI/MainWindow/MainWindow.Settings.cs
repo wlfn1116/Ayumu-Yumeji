@@ -18,7 +18,7 @@ internal sealed partial class MainWindow
         (CollaborationTab.Experiment, "Collaboration tab", "Saves your changes to a folder of their own, merges other people's changes, compares another copy of the game, imports maps from it, and tracks everyone's number ranges."),
         ("problems", "Problems tab", "Checks the game for broken teleports, doors with no way back, missing files, and unused switches and variables."),
         ("effects", "Effects tab", "Shows what each of the game's effects looks like and does, where it's given, and which events react to it. Changes all of that and makes new effects."),
-        ("yume2kki", "Yume 2kki tab", "Shows an open Yume 2kki save's progress the way the game counts it, what is missing and where, and unlocks it."),
+        (Yume2kkiTab.Experiment, "Yume 2kki tab", "Shows an open Yume 2kki save's progress the way the game counts it, what is missing and where, and unlocks it."),
         ("ynfg_template", "YNFG template", "A button on the Game tab that adds the start of a Yume Nikki fangame: a bedroom, a dream room, a nexus, and worlds, with the parts you pick."),
         ("commands_as_text", "Commands as TKcode", "An As TKcode button and Add from TKcode... above every command list, to read, edit and write commands in TkoolBridge's TKcode."),
         ("changed_save", "Load savegame with changes", "A play mode that plays a copy of a save with some switches, variables, and the party's position changed."),
@@ -172,13 +172,16 @@ internal sealed partial class MainWindow
         HelpLine("Features that are still being tried out.");
         foreach (var (key, name, help) in Experiments)
         {
-            bool on = _settings.Experiment(key);
-            if (ImGui.Checkbox(name + "##experiment_" + key, ref on))
+            bool was = _settings.Experiment(key), on = was;
+            var row = new OptionRow();
+            row.Checkbox(name + "##experiment_" + key, ref on, help);
+            if (on != was)
             {
                 _settings.SetExperiment(key, on);
                 NoteInput();
             }
-            HelpMarker(help);
+            if (on && key == Yume2kkiTab.Experiment && _work.IsYume2kki)
+                row.Checkbox("Ask about additional unlocks", ref _settings.Yume2kkiAskUnlocks, "When an unlock would also unlock other entries, a window lists them and asks first.");
         }
         EndCard();
     }

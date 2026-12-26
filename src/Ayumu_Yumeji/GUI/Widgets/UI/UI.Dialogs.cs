@@ -207,7 +207,7 @@ internal static partial class UI
 
     public static Vector2 DialogButton => new(Em(6f), 0f);
 
-    private const int MostListed = 12;
+    public const int MostListed = 12;
     private const float MessageWidth = 30f;
 
     public static void DialogList(IReadOnlyList<string> names)

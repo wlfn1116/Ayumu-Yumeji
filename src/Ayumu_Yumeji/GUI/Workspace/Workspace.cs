@@ -211,7 +211,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         try
         {
             var game = Lcf.Game.Open(folder, Settings.CodePage, readOnly);
-            var data = new GameData(DataFolder.Path, GameIdentity.KeyOf(game, DataFolder.Path));
+            var data = new GameData(DataFolder.Path, KeyOf(game));
             Data.Finish();
             data.Read();
             if (Settings.Experiment(CollaborationTab.Experiment))
@@ -260,6 +260,9 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
             return false;
         }
     }
+
+    private string KeyOf(Game game) =>
+        GameIdentity.KeyOf(game, DataFolder.Path, Game is { } open && string.Equals(open.Folder, game.Folder, OnDisk.PathCase) ? Data.Key : null);
 
     private Translation? StartTranslation(Game game)
     {
@@ -334,6 +337,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
             if (ReferenceEquals(Game, game)) WriteTree(game, force: true);
         });
         _treeRefused = saved ? default : state;
+        if (saved && game.Delta == null) KeyOf(game);
         GameChanged();
     }
 

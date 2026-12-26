@@ -14,7 +14,7 @@ internal static class GameIdentity
 
     private sealed record Entry(string Key, string Folder, uint[] Print);
 
-    public static string KeyOf(Game game, string configDir)
+    public static string KeyOf(Game game, string configDir, string? open = null)
     {
         string folder = Full(game.Folder);
         var entries = Read(configDir);
@@ -22,7 +22,7 @@ internal static class GameIdentity
         var here = entries.FindAll(e => IsAt(e, folder));
         var gone = entries.Where((e, at) => e.Print[0] == print[0] && Similarity(e.Print, print) >= Elsewhere &&
                                             (entries.FindLastIndex(other => IsAt(other, e.Folder)) > at || !Directory.Exists(e.Folder)));
-        string key = (Closest(here.Where(e => Similarity(e.Print, print) >= AtFolder), print) ?? Closest(gone, print))?.Key
+        string key = open ?? (Closest(here.Where(e => Shared(e.Print, print) >= AtFolder), print) ?? Closest(gone, print))?.Key
             ?? (here.Count == 0 ? Legacy(folder, configDir) : null) ?? NewKey(folder);
         entries.RemoveAll(e => e.Key == key);
         entries.Add(new Entry(key, folder, print));
@@ -93,6 +93,19 @@ internal static class GameIdentity
         for (int i = 1; i < Hashes; i++)
             if (a[i] == b[i]) agree++;
         return agree / (double)(Hashes - 1);
+    }
+
+    private static double Shared(uint[] a, uint[] b) => Math.Max(Kept(a, b), Kept(b, a));
+
+    private static double Kept(uint[] from, uint[] to)
+    {
+        int kept = 0, seen = 0;
+        for (int i = 1; i < Hashes; i++)
+        {
+            if (from[i] <= to[i]) seen++;
+            if (from[i] == to[i]) kept++;
+        }
+        return seen == 0 ? 0 : kept / (double)seen;
     }
 
     private static List<Entry> Read(string configDir)

@@ -24,8 +24,8 @@ public sealed partial class SaveFile : IPageState
     public int X { get; private set; }
     public int Y { get; private set; }
     public int SaveCount { get; private set; }
-    public string HeroName { get; private set; } = "";
-    public int HeroLevel { get; private set; }
+    public string HeroName => _hero.Name;
+    public int HeroLevel => _hero.Level;
     public DateTime? Written { get; private set; }
 
     public int SwitchCount => Switches.Length - 1;
@@ -92,8 +92,7 @@ public sealed partial class SaveFile : IPageState
                 Equipment = LcfIO.Numbers<short>(c.Get(0x3D)),
             };
 
-        HeroName = title.Get(0x0B) is { } hero ? Decode(hero.Span) : "";
-        HeroLevel = title.Int(0x0C);
+        _hero = (title.Get(0x0B) is { } hero ? Decode(hero.Span) : "", title.Int(0x0C), title.Int(0x0D));
         if (title.Get(1) is { Length: 8 } stamp)
         {
             double days = BitConverter.ToDouble(stamp.Span);

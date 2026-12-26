@@ -8,12 +8,13 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class Yume2kkiTab(Workspace work) : ITab
 {
+    public const string Experiment = "yume2kki";
+
     public string Title => "Yume 2kki";
-    public bool Available => work.IsYume2kki && work.Settings.Experiment("yume2kki");
+    public bool Available => work.IsYume2kki && work.Settings.Experiment(Experiment);
 
     private const double Settle = 0.4;
-    private const int MostNamed = 12;
-    private const string AlsoPopup = "Lock###y2_also";
+    private const string AlsoPopup = "###y2_also";
     private readonly PictureWindow _picture = new("y2_picture");
     private static readonly string[] Units = ["h", "m", "s"];
     private static readonly ThemeColor SameFile = ThemeColor.Surface(18, 46, 72);
@@ -31,7 +32,7 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
     private Tally? _tally;
     private (Completion? Completion, SaveFile? Save, int Version) _tallyFor, _countFor;
     private (Completion? Completion, SaveFile? Save, int Version, bool Lock) _changeFor;
-    private Changes? _pending;
+    private Question? _pending;
     private bool _ask;
     private string? _viewing;
     private readonly List<Line> _lines = [];
@@ -57,6 +58,13 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
         public Group Group = group;
         public readonly string Kind = kind, Number = number, Name = name;
         public string? Needs, Where;
+    }
+
+    private sealed class Question(Changes changes, string[] names)
+    {
+        public readonly Changes Changes = changes;
+        public readonly string[] Names = names;
+        public float Font, Widest;
     }
 
     private bool Busy => _building.Running || _counting.Running || _changing.Running;
@@ -137,7 +145,8 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
             work.Log.LogWarning(why);
             return;
         }
-        if (locking && changes.Also.Count > 0) (_pending, _ask) = (changes, true);
+        bool asks = locking || work.Settings.Yume2kkiAskUnlocks;
+        if (asks && changes.Any && changes.Also.Count > 0) (_pending, _ask) = (new Question(changes, [.. changes.Also.Select(RowText)]), true);
         else Apply(changes, locking);
     }
 
@@ -156,7 +165,7 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
         if (work.Save is not { } save) return;
         if (changes.Any)
         {
-            changes.Apply(save, name => work.Translation?.Message(0, name) ?? name);
+            changes.Apply(save, name => work.Translation?.Message(0, name) ?? name, name => work.Term(name, "actors.name"));
             work.SaveChanged();
             work.Log.Log($"{(locking ? "Locked" : "Unlocked")} {Entries(changes.Entries + changes.Also.Count)}.");
         }

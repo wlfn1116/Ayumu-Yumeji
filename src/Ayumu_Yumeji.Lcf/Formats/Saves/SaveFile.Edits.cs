@@ -18,6 +18,7 @@ public sealed partial class SaveFile
     private int _fileGold;
     private int[] _fileParty = [];
     private (int Map, int X, int Y) _filePlace;
+    private (string Name, int Level, int Hp) _hero = ("", 0, 0), _fileHero;
     private readonly Dictionary<int, (string? Name, int Level, int Exp, int HpBonus, int Hp, short[] Skills, short[] Equipment)> _fileActors = [];
 
     public bool Dirty => _systemDirty || _inventoryDirty || _locationDirty || _actorsDirty || _mapStateDropped;
@@ -26,7 +27,7 @@ public sealed partial class SaveFile
     {
         (_fileSwitches, _fileVariables) = ([.. Switches], [.. Variables]);
         (_fileItems, _fileUses, _fileGold, _fileParty) = (new(Items), new(_itemUses), Gold, [.. Party]);
-        _filePlace = (MapId, X, Y);
+        (_filePlace, _fileHero) = ((MapId, X, Y), _hero);
         _timers.Clear();
         _fileActors.Clear();
         foreach (var (id, actor) in Actors) _fileActors[id] = (actor.Name, actor.Level, actor.Exp, actor.HpBonus, actor.Hp, [.. actor.Skills], actor.Equipment);
@@ -55,10 +56,15 @@ public sealed partial class SaveFile
         _inventoryDirty = Gold != _fileGold || _timers.Count > 0 || !Items.SequenceEqual(_fileItems) || !Party.SequenceEqual(_fileParty) ||
                           Items.Keys.Any(id => _itemUses.GetValueOrDefault(id) != _fileUses.GetValueOrDefault(id));
 
-    private void ActorsChanged() =>
+    private void ActorsChanged()
+    {
         _actorsDirty = Actors.Any(a => !_fileActors.TryGetValue(a.Key, out var file) || a.Value.Name != file.Name ||
                                        a.Value.Level != file.Level || a.Value.HpBonus != file.HpBonus || a.Value.Hp != file.Hp ||
                                        !a.Value.Skills.SequenceEqual(file.Skills) || !a.Value.Equipment.AsSpan().SequenceEqual(file.Equipment));
+        if (!_actorsDirty) _hero = _fileHero;
+    }
+
+    private bool Leads(int actor) => Party.Count > 0 && Party[0] == actor;
 
     public bool SetInParty(int actor, bool on)
     {
@@ -123,25 +129,55 @@ public sealed partial class SaveFile
     {
         if (!Actors.TryGetValue(id, out var actor) || actor.Level == level) return;
         var file = _fileActors[id];
+        foreach (short skill in Learned(db, id, file.Level, actor.Level))
+            if (!file.Skills.Contains(skill)) actor.Skills.Remove(skill);
+        foreach (short skill in Learned(db, id, file.Level, level)) Learn(actor, skill);
         (actor.Level, actor.Exp) = (level, file.Exp);
         if (level > file.Level) actor.Exp = Math.Max(file.Exp, ExpFor(db, id, level));
         else if (level < file.Level && file.Exp >= ExpFor(db, id, level + 1)) actor.Exp = ExpFor(db, id, level);
+        if (Leads(id)) _hero.Level = level;
         ActorsChanged();
+    }
+
+    private ChunkList? Growth(DatabaseLists db, int actor, out StructDef def)
+    {
+        bool byClass = db.Table(DbSections.Classes).TryGetValue(_parts.Actors[actor].Int(ClassField), out var record);
+        def = LcfSchema.Struct((byClass ? DbSections.Classes : DbSections.Actors).Struct);
+        return byClass ? record : db.Table(DbSections.Actors).GetValueOrDefault(actor);
     }
 
     private int ExpFor(DatabaseLists db, int actor, int level)
     {
-        bool byClass = db.Table(DbSections.Classes).TryGetValue(_parts.Actors[actor].Int(ClassField), out var record);
-        if (!byClass && !db.Table(DbSections.Actors).TryGetValue(actor, out record)) return 0;
-        var def = LcfSchema.Struct((byClass ? DbSections.Classes : DbSections.Actors).Struct);
-        int Of(string key) => LcfValue.Int(record!, def.Field(key)!, db.Is2003);
+        if (Growth(db, actor, out var def) is not { } record) return 0;
+        int Of(string key) => LcfValue.Int(record, def.Field(key)!, db.Is2003);
         return Experience.Total(level, Of("exp_base"), Of("exp_inflation"), Of("exp_correction"), Experience.Rules(db));
     }
 
-    public void SetActorName(int id, string? name)
+    private List<short> Learned(DatabaseLists db, int actor, int after, int upTo)
     {
-        if (!Actors.TryGetValue(id, out var actor) || actor.Name == name) return;
-        actor.Name = name;
+        var skills = new List<short>();
+        if (Growth(db, actor, out var def) is not { } record) return skills;
+        var learning = LcfSchema.Struct("Learning");
+        foreach (var taught in LcfIO.ReadArray(record.Get(def.Field("skills")!.Id)).Values)
+        {
+            int level = LcfValue.Int(taught, learning.Field("level")!, db.Is2003), skill = LcfValue.Int(taught, learning.Field("skill_id")!, db.Is2003);
+            if (level > after && level <= upTo && db.Skills.ContainsKey(skill)) skills.Add((short)skill);
+        }
+        return skills;
+    }
+
+    private static void Learn(SaveActor actor, short skill)
+    {
+        if (actor.Skills.Contains(skill)) return;
+        int next = actor.Skills.FindIndex(known => known > skill);
+        actor.Skills.Insert(next < 0 ? actor.Skills.Count : next, skill);
+    }
+
+    public void SetActorName(int id, string? own, string shown)
+    {
+        if (!Actors.TryGetValue(id, out var actor) || actor.Name == own) return;
+        actor.Name = own;
+        if (Leads(id)) _hero.Name = shown;
         ActorsChanged();
     }
 
@@ -149,17 +185,14 @@ public sealed partial class SaveFile
     {
         if (!Actors.TryGetValue(id, out var actor) || (actor.HpBonus, actor.Hp) == (bonus, hp)) return;
         (actor.HpBonus, actor.Hp) = (bonus, hp);
+        if (Leads(id)) _hero.Hp = hp;
         ActorsChanged();
     }
 
     public void SetSkill(int actorId, int skill, bool learned)
     {
         if (!Actors.TryGetValue(actorId, out var actor) || actor.Skills.Contains((short)skill) == learned) return;
-        if (learned)
-        {
-            actor.Skills.Add((short)skill);
-            actor.Skills.Sort();
-        }
+        if (learned) Learn(actor, (short)skill);
         else actor.Skills.Remove((short)skill);
         ActorsChanged();
     }

@@ -24,6 +24,7 @@ internal sealed partial class GameData(string configDir, string key)
     private string _collaborator = "";
     private Players? _runsOn;
 
+    public string Key => key;
     public string Templates { get; } = Path.Combine(configDir, "templates", key);
     public string ModeFile => Path.Combine(Templates, "collaboration_mode.json");
     public string BroughtInMaps => Path.Combine(Templates, "brought_in");

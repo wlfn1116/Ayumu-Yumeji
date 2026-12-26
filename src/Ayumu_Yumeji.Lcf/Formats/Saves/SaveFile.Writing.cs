@@ -104,6 +104,17 @@ public sealed partial class SaveFile
             c.Set(0x34, LcfIO.NumberBytes<short>([.. actor.Skills]));
         }
         parts.File.Top.Set(ActorsChunk, LcfIO.ArrayBytes(parts.Actors));
+        if (_hero != _fileHero) WriteTitle(parts.File.Top);
+    }
+
+    private void WriteTitle(ChunkList top)
+    {
+        if (top.Get(TitleChunk) is not { } raw) return;
+        var title = LcfIO.ReadStruct(raw);
+        if (_hero.Name != _fileHero.Name) title.Set(0x0B, Encode(_hero.Name));
+        if (_hero.Level != _fileHero.Level) title.SetInt(0x0C, _hero.Level);
+        if (_hero.Hp != _fileHero.Hp) title.SetInt(0x0D, _hero.Hp);
+        top.Set(TitleChunk, LcfIO.StructBytes(title));
     }
 
     public string? Write(string path, int keep, bool force = false)

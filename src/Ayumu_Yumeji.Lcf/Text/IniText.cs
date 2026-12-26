@@ -7,10 +7,11 @@ public sealed class IniText
     private static readonly byte[] CrLf = "\r\n"u8.ToArray(), Lf = "\n"u8.ToArray();
 
     private readonly List<byte[]> _lines = [];
+    private bool _commentsAfterValues;
 
-    public static IniText Of(byte[] bytes)
+    public static IniText Of(byte[] bytes, bool commentsAfterValues = false)
     {
-        var ini = new IniText();
+        var ini = new IniText { _commentsAfterValues = commentsAfterValues };
         for (int start = 0; start < bytes.Length;)
         {
             int end = Array.IndexOf(bytes, (byte)'\n', start);
@@ -30,7 +31,7 @@ public sealed class IniText
         {
             if (Heading(line) is { } name) current = name;
             else if (current.Equals(section, StringComparison.OrdinalIgnoreCase) && KeyOf(line) is { } named && named.Equals(key, StringComparison.OrdinalIgnoreCase))
-                return encoding.GetString(line, Assign(line) + 1, Body(line).Length - Assign(line) - 1).Trim();
+                return encoding.GetString(line, Assign(line) + 1, ValueEnd(line) - Assign(line) - 1).Trim();
         }
         return null;
     }
@@ -55,7 +56,7 @@ public sealed class IniText
         if (at >= 0)
         {
             byte[] line = _lines[at];
-            _lines[at] = [.. line[..(Assign(line) + 1)], .. value, .. line[Body(line).Length..]];
+            _lines[at] = [.. line[..(Assign(line) + 1)], .. value, .. line[ValueEnd(line)..]];
             return;
         }
         byte[] ending = Ending();
@@ -95,6 +96,15 @@ public sealed class IniText
         var text = Body(line);
         int eq = text.IndexOf((byte)'=');
         return eq > 0 && text.TrimStart((byte)' ')[0] is not ((byte)';' or (byte)'#') ? eq : -1;
+    }
+
+    private int ValueEnd(byte[] line)
+    {
+        var text = Body(line);
+        if (_commentsAfterValues)
+            for (int i = Assign(line) + 2; i < text.Length; i++)
+                if (text[i] == (byte)';' && text[i - 1] is (byte)' ' or (byte)'\t') return text[..i].TrimEnd(" \t"u8).Length;
+        return text.Length;
     }
 
     private static string? KeyOf(byte[] line) => Assign(line) is >= 0 and var eq ? Encoding.Latin1.GetString(line, 0, eq).Trim() : null;

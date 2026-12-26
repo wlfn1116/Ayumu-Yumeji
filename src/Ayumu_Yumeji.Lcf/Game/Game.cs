@@ -217,7 +217,10 @@ public sealed partial class Game
 
     private static readonly char[] IniBlanks = [' ', '\t', '\r'];
 
-    public IniText Ini(string name) => IniText.Of(FileOf(name) is { } path ? FileStamp.Read(path, out _) : []);
+    public IniText Ini(string name) => IniOf(name, FileOf(name) is { } path ? FileStamp.Read(path, out _) : []);
+
+    private static IniText IniOf(string name, byte[] bytes) =>
+        IniText.Of(bytes, commentsAfterValues: name.Equals(RuntimeLimits.PlayerFile, StringComparison.OrdinalIgnoreCase));
 
     public void EditIni(string name, Action<IniText> edit, int keep)
     {
@@ -225,7 +228,7 @@ public sealed partial class Game
         name = Find(Folder, name) is { } found ? Path.GetFileName(found) : name;
         string path = FileOf(name) ?? Path.Combine(Folder, name), target = Path.Combine(WriteFolder, name);
         var stamp = FileStamp.None;
-        var ini = IniText.Of(File.Exists(path) ? FileStamp.Read(path, out stamp) : []);
+        var ini = IniOf(name, File.Exists(path) ? FileStamp.Read(path, out stamp) : []);
         edit(ini);
         SafeWrite.Over(target, Delta == null ? null : Under(name), ini.ToBytes(), keep, stamp);
         _runtime = null;

@@ -65,7 +65,7 @@ internal sealed partial class AppSettings
     public string CompareView = CompareViews[0];
     public bool PlayMapMusic;
     public bool Yume2kkiUnlocker, Yume2kkiShowWhere;
-    public bool Yume2kkiOnlyMissing = true;
+    public bool Yume2kkiOnlyMissing = true, Yume2kkiAskUnlocks = true;
     public bool EditorView;
     public bool ShowEventMarks = true;
     public bool PagesFromSave = true;
@@ -321,6 +321,7 @@ internal sealed partial class AppSettings
             Flag("unlocker", s => ref s.Yume2kkiUnlocker),
             Flag("only_missing", s => ref s.Yume2kkiOnlyMissing),
             Flag("show_where", s => ref s.Yume2kkiShowWhere),
+            Flag("ask_unlocks", s => ref s.Yume2kkiAskUnlocks),
         ]),
         ("tkcode",
         [

@@ -329,37 +329,49 @@ internal sealed partial class Yume2kkiTab
 
     private void DrawAlso()
     {
+        bool locking = _changeFor.Lock;
+        string verb = locking ? "Lock" : "Unlock";
         OpenAsked(AlsoPopup, ref _ask);
-        if (!BeginDialog(AlsoPopup)) return;
+        if (!BeginDialog(verb + AlsoPopup)) return;
         if (_pending is not { } pending)
         {
             ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
             return;
         }
-        ImGui.TextUnformatted("This also locks:");
-        ImGui.Indent();
-        for (int i = 0; i < Math.Min(pending.Also.Count, MostNamed); i++) ImGui.TextUnformatted(RowText(pending.Also[i]));
-        if (pending.Also.Count > MostNamed) ImGui.TextUnformatted($"and {pending.Also.Count - MostNamed} more");
-        ImGui.Unindent();
+        ImGui.TextUnformatted($"This also {(locking ? "locks" : "unlocks")} {Entries(pending.Names.Length)}:");
+        if (pending.Names.Length > MostListed) DrawNames(pending, ImGui.GetItemRectSize().X);
+        else DialogList(pending.Names);
         ImGui.Spacing();
-        if (Theme.PrimaryButton("Lock", DialogButton))
+        if (Theme.PrimaryButton(verb, DialogButton))
         {
             _pending = null;
             ImGui.CloseCurrentPopup();
             if (Stale() is { } why) work.Log.LogWarning(why);
-            else Apply(pending, locking: true);
+            else Apply(pending.Changes, locking);
         }
+        ImGui.SetItemDefaultFocus();
         ImGui.SameLine();
         if (CancelButton()) _pending = null;
         ImGui.EndPopup();
+    }
+
+    private static void DrawNames(Question asked, float least)
+    {
+        var style = ImGui.GetStyle();
+        float font = ImGui.GetFontSize(), line = ImGui.GetTextLineHeightWithSpacing();
+        if (asked.Font != font) (asked.Font, asked.Widest) = (font, asked.Names.Max(name => ImGui.CalcTextSize(name).X));
+        float wide = MathF.Max(asked.Widest + style.ScrollbarSize + style.WindowPadding.X * 2f, MathF.Max(least, DialogButton.X * 2f + style.ItemSpacing.X));
+        ImGui.BeginChild("##also", new Vector2(MathF.Min(MathF.Ceiling(wide), DialogRoom.X), line * MostListed - style.ItemSpacing.Y + style.WindowPadding.Y * 2f), ImGuiChildFlags.Borders);
+        foreach (int row in VisibleRows(asked.Names.Length, line)) TextFitted(asked.Names[row]);
+        ImGui.EndChild();
     }
 
     private string RowText(string key)
     {
         if (!_rowAt.TryGetValue(key, out int at)) return key;
         var row = _rows[at];
-        return string.Join(' ', ((string[])[row.Kind, row.Number, row.Name]).Where(part => part.Length > 0));
+        return OneLine(string.Join(' ', ((string[])[row.Kind, row.Number, row.Name]).Where(part => part.Length > 0)));
     }
 
     public void Frame()

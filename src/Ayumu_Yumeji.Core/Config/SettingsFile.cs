@@ -10,6 +10,7 @@ internal sealed class SettingsFile(string file, string loaded)
     [
         ("game", ["recent", "code_page", "rtp_2000_folder", "rtp_2003_folder", "easyrpg_player", "sound_font"]),
         ("options", null), ("performance", null), ("experimental", null), ("updates", null), ("themes", null),
+        ("yume2kki", ["ask_unlocks"]),
     ];
 
     private static readonly string[] Lists = ["recent", "off", "log_levels", "debug_areas"];

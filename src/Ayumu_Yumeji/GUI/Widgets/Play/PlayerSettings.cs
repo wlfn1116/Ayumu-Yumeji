@@ -17,7 +17,7 @@ internal sealed class PlayerSettings
     private Players _players, _wasPlayers;
     private bool _overridden, _destiny;
 
-    private enum Kind { Tick, Switch, Variable }
+    private enum Kind { Tick, Version, Switch, Variable }
 
     private sealed record Entry(string File, string Section, string Key, string Label, Kind Kind, string Note = "")
     {
@@ -34,12 +34,12 @@ internal sealed class PlayerSettings
     [
         Patch("EasyRPG", "EasyRPG extensions", Kind.Tick, "Turns on the EasyRPG engine extensions."),
         Patch("DynRPG", "DynRPG", Kind.Tick),
-        Patch("Maniac", "Maniac Patch", Kind.Tick),
+        Patch("Maniac", "Maniac Patch", Kind.Version),
         Patch("CommonThisEvent", "This Event in common events", Kind.Tick, "Supports This Event in common events."),
         Patch("PicUnlock", "Pictures during messages", Kind.Tick, "Allows picture commands while a message is shown."),
         Patch("KeyPatch", "Ineluki Key Patch", Kind.Tick),
         Patch("RPG2k3Commands", "RPG Maker 2003 commands", Kind.Tick, "Turns on the RPG Maker 2003 event commands."),
-        Patch("PowerMode2003", "Power Mode 2003", Kind.Tick),
+        Patch("PowerMode2003", "Power Mode 2003", Kind.Version),
     ];
 
     private static readonly Entry[] Pickers =
@@ -73,9 +73,6 @@ internal sealed class PlayerSettings
 
     public void Ask(Game game, Workspace work) => _open = Load(game, work);
 
-    private static int Parse(string? text) =>
-        text == null ? 0 : int.TryParse(text, out int number) ? number : text.ToLowerInvariant() is "true" or "yes" or "on" ? 1 : 0;
-
     private bool Load(Game game, Workspace work)
     {
         if (work.TryRead("the player settings", () => (IniText[])[game.Ini(RuntimeFile), game.Ini(PlayerFile)]) is not [var runtime, var player]) return false;
@@ -84,9 +81,9 @@ internal sealed class PlayerSettings
         _values.Clear();
         _was.Clear();
         foreach (var entry in Written)
-            _was[entry.Id] = _values[entry.Id] = Parse(Read(entry));
-        _was[ScreenWidth.Id] = _values[ScreenWidth.Id] = Read(ScreenWidth) is { } width ? Parse(width) : DefaultWidth;
-        _was[ScreenHeight.Id] = _values[ScreenHeight.Id] = Read(ScreenHeight) is { } height ? Parse(height) : DefaultHeight;
+            _was[entry.Id] = _values[entry.Id] = entry.Kind != Kind.Tick ? RuntimeLimits.Number(Read(entry)) : RuntimeLimits.IsOn(Read(entry)) ? 1 : 0;
+        _was[ScreenWidth.Id] = _values[ScreenWidth.Id] = Read(ScreenWidth) is { } width ? RuntimeLimits.Number(width) : DefaultWidth;
+        _was[ScreenHeight.Id] = _values[ScreenHeight.Id] = Read(ScreenHeight) is { } height ? RuntimeLimits.Number(height) : DefaultHeight;
         _engine = _wasEngine = player.Get("Game", "Engine", encoding) ?? "";
         _enginePath = _wasEnginePath = player.Get("Game", "EnginePath", encoding) ?? "";
         _overridden = Array.Exists(RuntimeLimits.PatchKeys, key => player.Get(PatchSection, key, encoding) != null);
@@ -130,7 +127,7 @@ internal sealed class PlayerSettings
         }
         var edits = new List<(string File, string Section, string Key, string Value)>();
         foreach (var entry in Written)
-            if (Changed(entry)) edits.Add((entry.File, entry.Section, entry.Key, entry.Kind == Kind.Tick ? (_values[entry.Id] != 0 ? "1" : "0") : _values[entry.Id].ToString()));
+            if (Changed(entry)) edits.Add((entry.File, entry.Section, entry.Key, _values[entry.Id].ToString()));
         if (_engine != _wasEngine) edits.Add((PlayerFile, "Game", "Engine", _engine));
         if (_enginePath != _wasEnginePath) edits.Add((PlayerFile, "Game", "EnginePath", _enginePath));
         if (_values[ScreenWidth.Id] != _was[ScreenWidth.Id] || _values[ScreenHeight.Id] != _was[ScreenHeight.Id])
@@ -217,12 +214,12 @@ internal sealed class PlayerSettings
 
         ImGui.SameLine(0, WideGap);
         InlineLabel("Engine", InnerGap);
-        int engine = Array.FindIndex(Engines, known => known.Value.Equals(_engine, StringComparison.OrdinalIgnoreCase));
+        int engine = Array.FindIndex(Engines, known => known.Value == _engine);
         ImGui.SetNextItemWidth(Em(14f));
         if (FittedCombo("##player_engine", engine >= 0 ? Engines[engine].Name : _engine))
         {
             foreach (var (value, name) in Engines)
-                if (ComboRow(name, value.Equals(_engine, StringComparison.OrdinalIgnoreCase))) _engine = value;
+                if (ComboRow(name, value == _engine)) _engine = value;
             ImGui.EndCombo();
         }
         Tip("The engine the game was made with. Automatic reads it from the game's RPG_RT.exe.");

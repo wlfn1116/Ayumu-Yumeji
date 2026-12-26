@@ -17,7 +17,7 @@ public sealed partial class RuntimeLimits
     {
         var ini = LcfIO.Readable(() => game.Ini(PlayerFile)) ?? IniText.Of([]);
         string? Get(string section, string key) => ini.Get(section, key, game.IniEncoding);
-        bool Tick(string key) => Get(PatchSection, key)?.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on";
+        bool Tick(string key) => IsOn(Get(PatchSection, key));
         var exe = game.FileOf("RPG_RT.exe") is { } path ? Exe.Read(path) : null;
         var probe = Get("Game", "EnginePath") is not { Length: > 0 } named ? exe : game.FileOf(named) is { } other ? Exe.Read(other) : null;
 
@@ -26,7 +26,7 @@ public sealed partial class RuntimeLimits
         if (engineFromExe) easyEngine = probe!.Engine;
         var detected = Patches(game, engineFromExe ? probe : null);
         bool overridden = Array.Exists(PatchKeys, key => Get(PatchSection, key) != null);
-        int easyManiac = overridden ? Leading(Get(PatchSection, "Maniac")) : detected.GetValueOrDefault("Maniac");
+        int easyManiac = overridden ? Number(Get(PatchSection, "Maniac")) : detected.GetValueOrDefault("Maniac");
 
         bool hasOwn = exe is { IsEasyRpg: false };
         var (is2003, build) = exe?.Engine ?? (game.Database.Is2003, Build.English);
@@ -103,7 +103,9 @@ public sealed partial class RuntimeLimits
     private static int Setting(Database database, string field) =>
         LcfValue.Int(database.Single(DbSections.System), LcfSchema.Struct("System").Field(field)!, database.Is2003);
 
-    private static int Leading(string? text)
+    public static bool IsOn(string? text) => text?.ToLowerInvariant() is "1" or "true" or "yes" or "on";
+
+    public static int Number(string? text)
     {
         var digits = (text ?? "").Trim().TakeWhile(char.IsAsciiDigit).ToArray();
         return digits.Length > 0 && int.TryParse(digits, out int value) ? value : 0;
@@ -125,7 +127,7 @@ public sealed partial class RuntimeLimits
 
     private static string Date(int version) => $"20{version / 10000:00}/{version / 100 % 100:00}/{version % 100:00}";
 
-    private static (bool, Build)? Named(string? engine) => engine?.Trim().ToLowerInvariant() switch
+    private static (bool, Build)? Named(string? engine) => engine switch
     {
         "rpg2k" or "2000" => (false, Build.Legacy),
         "rpg2kv150" or "2000v150" => (false, Build.Updated),
