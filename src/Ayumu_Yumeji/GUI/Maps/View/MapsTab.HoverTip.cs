@@ -15,7 +15,7 @@ internal sealed partial class MapsTab
     private void HoverTip(Map map, (int X, int Y) square, (Vector2 Min, Vector2 Max)? beside = null)
     {
         var here = EventsAt(map, square).ToList();
-        var arriving = work.Settings.ShowLinks && _arrivals.TryGetValue(Own(map, square), out var list) ? list : [];
+        var arriving = (work.Settings.ShowLinks || work.Settings.ShowOriginPreviews) && _arrivals.TryGetValue(Own(map, square), out var list) ? list : [];
         if (here.Count == 0 && arriving.Length == 0) return;
         _tip.Clear();
         foreach (var ev in here.Take(MostListed))
@@ -38,7 +38,7 @@ internal sealed partial class MapsTab
             var lead = way.Lead;
             string name = $"to {work.Text!.MapName(lead.ToMap)}";
             _tip.To.Add(Listed(here.Count > 1 ? $"EV{ev.Id:0000} {name}" : name, lead.Known ? (lead.ToX, lead.ToY) : null, to.Count, way,
-                               i < likely ? Preview(_toPreviews[i], to.Map, to.Lead.ToX, to.Lead.ToY) : null));
+                               work.Settings.ShowDestinationPreviews && i < likely ? Preview(_toPreviews[i], to.Map, to.Lead.ToX, to.Lead.ToY) : null));
         }
         _tip.To.More = Math.Max(0, ways.Count - MostListed);
     }
@@ -51,7 +51,7 @@ internal sealed partial class MapsTab
             var from = way.Lead;
             string name = $"from {work.Text!.MapName(from.At.Map)}";
             bool known = from.FromX >= 0;
-            bool pictured = _tip.From.Places.Count == 0 && !_tip.To.Places.Exists(to => to.Picture is { } shown && shown.Map == from.At.Map
+            bool pictured = work.Settings.ShowOriginPreviews && _tip.From.Places.Count == 0 && !_tip.To.Places.Exists(to => to.Picture is { } shown && shown.Map == from.At.Map
                 && (!known || Math.Max(Math.Abs(shown.X - from.FromX), Math.Abs(shown.Y - from.FromY)) <= 2));
             _tip.From.Add(Listed(known ? name : $"{name}, EV{from.At.Event:0000}", known ? (from.FromX, from.FromY) : null, count, way,
                                  pictured ? Preview(_fromPreview, from.At.Map, from.FromX, from.FromY) : null));
@@ -74,7 +74,7 @@ internal sealed partial class MapsTab
     private PlacesTip.Picture? Preview(SceneLoader loader, int map, int x, int y)
     {
         var game = work.Game!;
-        if (!work.Settings.ShowLinkPreviews || !game.HasMap(map)) return null;
+        if (!game.HasMap(map)) return null;
         loader.Want(game, map, work.MapInMemory, (x, y));
         bool shows = loader.Scene() is { } scene ? scene.Tiles != null || scene.Parallax != null : loader.Problem == null && !HasNoTiles(game, map);
         return shows ? new(loader, map, x, y, work.Pages) : null;

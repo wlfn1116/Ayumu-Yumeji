@@ -105,5 +105,7 @@ internal sealed partial class MapsTab
         Sampling.Pixel(dl);
     }
 
-    private int CopyAlpha => Math.Clamp((int)MathF.Round(work.Settings.LoopCopyOpacity * 255f), 0, 255);
+    private int CopyAlpha => AlphaOf(work.Settings.LoopCopyOpacity);
+
+    private static int AlphaOf(float opacity) => Math.Clamp((int)MathF.Round(opacity * 255f), 0, 255);
 }

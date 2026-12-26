@@ -41,7 +41,11 @@ internal static partial class UI
         if (window.ScrollTarget.X != float.MaxValue || window.ScrollTarget.Y != float.MaxValue) return true;
         Vector2 content = Vector2.Truncate(window.DC.CursorMaxPos - window.DC.CursorStartPos), given = window.ContentSizeExplicit;
         content = new Vector2(given.X != 0f ? given.X : content.X, given.Y != 0f ? given.Y : content.Y);
-        if (Has(ImGuiWindowFlags.AlwaysAutoResize)) return content.Y != window.ContentSize.Y || content.X != window.ContentSize.X && !Has(ImGuiWindowFlags.ChildWindow);
+        if (Has(ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            bool sized = content.Y == window.ContentSize.Y && (content.X == window.ContentSize.X || Has(ImGuiWindowFlags.ChildWindow));
+            if (!sized || !Has(ImGuiWindowFlags.HorizontalScrollbar)) return !sized;
+        }
         if (Has(ImGuiWindowFlags.NoScrollbar)) return false;
         Vector2 needed = content + window.WindowPadding * 2f, room = window.InnerRect.Max - window.InnerRect.Min + window.ScrollbarSizes;
         float bar = ImGui.GetStyle().ScrollbarSize;

@@ -141,7 +141,9 @@ internal static partial class UI
         uint id = ImGui.GetID(title);
         PlaceDialog(id);
         if (ImGuiP.FindWindowByName(title) is { IsNull: false } known && known.ContentSize.X > DialogRoom.X) flags |= ImGuiWindowFlags.HorizontalScrollbar;
-        return KeepPlace(id, ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize | flags));
+        if (!KeepPlace(id, ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize | flags))) return false;
+        if (DialogPlaces[id].Since == ImGui.GetFrameCount() && !ImGui.IsWindowAppearing()) MeasureAnew();
+        return true;
     }
 
     public const ImGuiWindowFlags BodyScrolls = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
@@ -179,6 +181,7 @@ internal static partial class UI
     {
         var window = ImGuiP.GetCurrentWindow();
         window.ContentRegionRect.Max.X = window.WorkRect.Max.X = window.DC.CursorPos.X;
+        DrawAgain();
     }
 
     private static float ColumnGap => Whole(Em(0.7f)) * 2f;

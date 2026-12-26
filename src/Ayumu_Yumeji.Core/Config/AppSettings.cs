@@ -52,12 +52,13 @@ internal sealed partial class AppSettings
     public float MapZoom = 2f;
     public bool ShowUpper = true, ShowEvents = true, ShowParallax = true;
     public bool ShowGrid, ShowPassability, ShowEventIds;
-    public bool ShowLinks = true, ShowLinkLines = true, ShowLinkPreviews = true, ShowLoopCopies = true, ShowMapBorder = true;
+    public bool ShowLinks = true, ShowLinkLines = true, ShowOriginPreviews = true, ShowDestinationPreviews = true, ShowLoopCopies = true, ShowMapBorder = true;
     public int LoopCopyRings = 1;
     public float LoopCopyOpacity = 0.55f;
     public bool RandomTiles;
     public bool OneLayer;
     public bool LinkDots;
+    public float LinkDotOpacity = 0.59f, LinkLineOpacity = 0.43f;
     public bool AnimateTiles = true, AnimateEvents = true, AnimateParallax = true;
     public readonly SidePane ComparePane = new(SidePane.Right);
     public float CompareSidesHeight;
@@ -264,7 +265,8 @@ internal sealed partial class AppSettings
             Flag("event_ids", s => ref s.ShowEventIds),
             Flag("links", s => ref s.ShowLinks),
             Flag("link_lines", s => ref s.ShowLinkLines),
-            Flag("link_previews", s => ref s.ShowLinkPreviews),
+            Flag("link_previews", s => ref s.ShowDestinationPreviews),
+            new("origin_previews", (s, t) => s.ShowOriginPreviews = Bool(t, "origin_previews") ?? s.ShowLinks && s.ShowDestinationPreviews, s => s.ShowOriginPreviews),
             Flag("loop_copies", s => ref s.ShowLoopCopies),
             Whole("loop_copy_rings", s => ref s.LoopCopyRings, 1, 99),
             Real("loop_copy_opacity", s => ref s.LoopCopyOpacity, 0.1f, 1f),
@@ -272,6 +274,8 @@ internal sealed partial class AppSettings
             Flag("random_tiles", s => ref s.RandomTiles),
             Flag("one_layer", s => ref s.OneLayer),
             Flag("link_dots", s => ref s.LinkDots),
+            Real("link_dot_opacity", s => ref s.LinkDotOpacity, 0.1f, 1f),
+            Real("link_line_opacity", s => ref s.LinkLineOpacity, 0.1f, 1f),
             Flag("animate", s => ref s.AnimateTiles),
             Flag("animate_events", s => ref s.AnimateEvents),
             Flag("animate_parallax", s => ref s.AnimateParallax),

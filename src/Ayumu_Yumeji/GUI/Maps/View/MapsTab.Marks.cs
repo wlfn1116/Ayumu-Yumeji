@@ -100,7 +100,7 @@ internal sealed partial class MapsTab
 
     private MapCanvas.RimSquare[] FrameOf(Map map, IEnumerable<(int X, int Y)> squares) => MapCanvas.Rim(squares.ToHashSet(), Around ? map : null);
 
-    private static readonly uint LinkMark = Rgba(240, 132, 214, 230), LinkDot = Rgba(240, 132, 214, 150), LinkLine = Rgba(240, 132, 214, 110);
+    private static readonly uint LinkColor = Rgba(240, 132, 214), LinkMark = Rgba(240, 132, 214, 230);
 
     private void DrawLinks(ImDrawListPtr dl, Map map, in MapOnScreen view)
     {
@@ -110,9 +110,10 @@ internal sealed partial class MapsTab
 
     private void DrawLinkLines(ImDrawListPtr dl, Map map, in MapOnScreen view)
     {
+        uint color = MapCanvas.Faded(LinkColor, AlphaOf(work.Settings.LinkLineOpacity));
         foreach (var link in _links)
             if (link.ToMap == map.Id && map.Holds(link.ToX, link.ToY))
-                dl.AddLine(view.At(link.X + 0.5f, link.Y + 0.5f) - new Vector2(0.5f), view.At(link.ToX + 0.5f, link.ToY + 0.5f) - new Vector2(0.5f), LinkLine, 1.5f);
+                dl.AddLine(view.At(link.X + 0.5f, link.Y + 0.5f) - new Vector2(0.5f), view.At(link.ToX + 0.5f, link.ToY + 0.5f) - new Vector2(0.5f), color, 1.5f);
     }
 
     private void DrawLinkMarks(ImDrawListPtr dl, Map map, in MapOnScreen view)
@@ -130,9 +131,10 @@ internal sealed partial class MapsTab
             }
             return;
         }
-        foreach (var (x, y) in _marks) dl.AddCircleFilled(view.At(x, y) + new Vector2(tile * 0.5f), MathF.Max(2.5f, tile * 0.15f), LinkDot);
+        uint dot = MapCanvas.Faded(LinkColor, AlphaOf(work.Settings.LinkDotOpacity));
+        foreach (var (x, y) in _marks) dl.AddCircleFilled(view.At(x, y) + new Vector2(tile * 0.5f), MathF.Max(2.5f, tile * 0.15f), dot);
         foreach (var (x, y) in _arrivals.Keys)
-            if (map.Holds(x, y)) dl.AddCircleFilled(view.At(x + 0.5f, y + 0.5f), MathF.Max(2f, tile * 0.09f), LinkDot);
+            if (map.Holds(x, y)) dl.AddCircleFilled(view.At(x + 0.5f, y + 0.5f), MathF.Max(2f, tile * 0.09f), dot);
     }
 
     private static readonly string[] StartMarks = ["Start", "Boat start", "Ship start", "Airship start"];

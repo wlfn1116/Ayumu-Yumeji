@@ -111,15 +111,17 @@ internal sealed partial class MapsTab
     {
         if (!ImGui.BeginPopup("##map_show")) return;
         var settings = work.Settings;
+        float under = ImGui.GetFrameHeight() + InnerGap;
+        float fields = MathF.Max(OptionRow.ControlWidth("Origin preview", null) + OptionGap, under + LabelWidth("Copies each way"));
         ImGui.Checkbox("Events", ref settings.ShowEvents);
         ImGui.Checkbox("Event numbers", ref settings.ShowEventIds);
         ImGui.Checkbox("Teleport marks", ref settings.ShowLinks);
-        ImGui.SameLine(0, OptionGap);
-        ImGui.BeginDisabled(!settings.ShowLinks);
-        ImGui.Checkbox("Dots", ref settings.LinkDots);
-        ImGui.EndDisabled();
-        ImGui.Checkbox("Teleport lines", ref settings.ShowLinkLines);
-        ImGui.Checkbox("Where teleports lead", ref settings.ShowLinkPreviews);
+        DrawLinkOption("Teleport dots", ref settings.LinkDots, "##link_dot_opacity", ref settings.LinkDotOpacity, fields, disabled: !settings.ShowLinks);
+        DrawLinkOption("Teleport links", ref settings.ShowLinkLines, "##link_line_opacity", ref settings.LinkLineOpacity, fields);
+        var previews = new OptionRow(OptionGap, wraps: false);
+        previews.Checkbox("Origin preview", ref settings.ShowOriginPreviews, width: fields - OptionGap);
+        Tip("Hovering a square where teleports arrive shows a preview of where they come from.");
+        previews.Checkbox("Destination preview", ref settings.ShowDestinationPreviews);
         Tip("Hovering a teleport event shows a preview of where it leads.");
         ImGui.Checkbox("Parallax background", ref settings.ShowParallax);
         if (ImGui.Checkbox("Copies around looping maps", ref settings.ShowLoopCopies) && Map is { ScrollType: > 0 }) Deselect();
@@ -128,16 +130,12 @@ internal sealed partial class MapsTab
         ImGui.BeginDisabled(!settings.ShowLoopCopies);
         ImGui.Checkbox("Map border", ref settings.ShowMapBorder);
         Tip("Draws a thin line around a looping map's edges, so you can see where the map ends among its copies.", disabled: true);
-        float under = ImGui.GetFrameHeight() + InnerGap;
         ImGui.Indent(under);
-        float copiesLabel = LabelWidth("Copies each way", "Opacity");
-        FormLabel("Copies each way", copiesLabel);
+        FormLabel("Copies each way", fields - under);
         ImGui.SetNextItemWidth(Em(9f));
         WholeNumber("##loop_copy_rings", ref settings.LoopCopyRings, 1, 99);
-        FormLabel("Opacity", copiesLabel);
-        ImGui.SetNextItemWidth(Em(9f));
-        int opacity = (int)MathF.Round(settings.LoopCopyOpacity * 100f);
-        if (SliderInt("##loop_copy_opacity", ref opacity, 10, 100, "%d%%")) settings.LoopCopyOpacity = Math.Clamp(opacity, 10, 100) / 100f;
+        FormLabel("Opacity", fields - under);
+        DrawOpacity("##loop_copy_opacity", ref settings.LoopCopyOpacity);
         ImGui.Unindent(under);
         ImGui.EndDisabled();
         ImGui.Checkbox("Blocked collision tiles", ref settings.ShowPassability);
@@ -154,6 +152,24 @@ internal sealed partial class MapsTab
         Tip("When off, each event shows the page it would in a new game. The changes on the Conditions tab count either way.", disabled: true);
         ImGui.EndDisabled();
         ImGui.EndPopup();
+    }
+
+    private static void DrawLinkOption(string label, ref bool shown, string id, ref float opacity, float fields, bool disabled = false)
+    {
+        var row = new OptionRow(OptionGap, wraps: false);
+        row.Checkbox(label, ref shown, disabled: disabled, width: fields - OptionGap);
+        row.Place(0f);
+        DrawOpacity(id, ref opacity, disabled || !shown);
+        Tip("Opacity", disabled: true);
+    }
+
+    private static void DrawOpacity(string id, ref float opacity, bool disabled = false)
+    {
+        int percent = (int)MathF.Round(opacity * 100f);
+        ImGui.BeginDisabled(disabled);
+        ImGui.SetNextItemWidth(Em(9f));
+        if (SliderInt(id, ref percent, 10, 100, "%d%%")) opacity = Math.Clamp(percent, 10, 100) / 100f;
+        ImGui.EndDisabled();
     }
 
     private void DrawLayerButtons(bool name)
