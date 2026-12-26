@@ -50,7 +50,9 @@ public abstract class DatabaseLists
         }
     }
 
-    public bool ReadInPart => DbSections.All.Any(section => (Is2003 || !section.Only2003) && Damaged(section));
+    public IEnumerable<DbSection> DamagedSections => DbSections.All.Where(section => (Is2003 || !section.Only2003) && Damaged(section));
+
+    public bool ReadInPart => DamagedSections.Any();
 
     public virtual ChunkList Single(DbSection section)
     {

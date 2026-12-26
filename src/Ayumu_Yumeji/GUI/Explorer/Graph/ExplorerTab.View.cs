@@ -176,7 +176,7 @@ internal sealed partial class ExplorerTab
         float high = ImGui.GetTextLineHeight();
         if (graph.Count == 0)
         {
-            float top = origin.Y + pad.Y;
+            float top = PanePlace.BesideTabs(origin.Y + pad.Y, high, covers);
             dl.AddText(new Vector2(PanePlace.Uncovered(origin.X, pad.X, top, top + high, covers), top), gray, "The game has no maps.");
             return;
         }
@@ -184,7 +184,7 @@ internal sealed partial class ExplorerTab
         if (_placed) DrawGraph(graph, dl, hovered, active, released, keys);
         else _hover = -1;
 
-        float line = ImGui.GetTextLineHeightWithSpacing(), last = PanePlace.BesideTabs(origin.Y + size.Y - pad.Y - high, high, covers);
+        float line = ImGui.GetTextLineHeightWithSpacing(), last = origin.Y + size.Y - pad.Y - high;
         Vector2 status = new(PanePlace.Uncovered(origin.X, pad.X, last - line, last + high, covers), last);
         if (_thumbnails?.Progress is { Total: > 0 } drawn)
         {

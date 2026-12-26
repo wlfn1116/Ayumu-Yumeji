@@ -6,7 +6,7 @@ public sealed class HalfMergedException(string message, Exception inner) : IOExc
 
 public sealed class MergeRollback : IDisposable
 {
-    private const string FileName = "ayumu-yumeji-merge.tmp", Mark = "Ayumu Yumeji merge 1";
+    private const string FileName = "ayumu-yumeji-merge.tmp", Mark = "Ayumu Yumeji merge 1", BeforeName = "before merge ";
     private const int FlushMs = 1000;
     private static readonly TimeSpan Margin = TimeSpan.FromSeconds(10);
 
@@ -88,7 +88,7 @@ public sealed class MergeRollback : IDisposable
         try { return new MergeRollback(game, history, file); }
         catch (Exception ex) when (LcfIO.Failed(ex) || ex is FormatException)
         {
-            if (readOnly) file.Dispose();
+            if (readOnly || ex is UnauthorizedAccessException or IOException and not EndOfStreamException) file.Dispose();
             else Delete(file);
             return null;
         }
@@ -125,6 +125,28 @@ public sealed class MergeRollback : IDisposable
                             .Select(kept => Path.GetFileName(kept.Path))];
     }
 
+    public string SaveBefore(string? folder)
+    {
+        var before = Changed().Where(kept => kept.Stamp.Exists && OnDisk.Within(kept.Path, _game)).ToList();
+        if (before.Count == 0) return "";
+        string name = BeforeName + SafeWrite.TimeOf(_began.ToLocalTime());
+        return folder != null ? SaveBefore(before, Path.Combine(folder, name)) : SafeWrite.Kept(_file.Name, _game, (_, backups) => SaveBefore(before, Path.Combine(backups, name)));
+    }
+
+    private string SaveBefore(List<Kept> before, string to)
+    {
+        foreach (var kept in before)
+        {
+            string file = Path.Combine(to, Path.GetRelativePath(_game, kept.Path));
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            SafeWrite.Update(file, Was(kept));
+            File.SetLastWriteTimeUtc(file, kept.Stamp.WrittenUtc);
+        }
+        return to;
+    }
+
+    internal static bool IsBefore(string folder) => folder.StartsWith(BeforeName, StringComparison.OrdinalIgnoreCase);
+
     public List<string> PutBack()
     {
         SafeWrite.DeleteTemps(_kept.Select(kept => kept.Path), _game);
@@ -133,6 +155,7 @@ public sealed class MergeRollback : IDisposable
 
     internal List<string> Undo(string? except = null)
     {
+        SafeWrite.StopGathering();
         _file.SetLength(_end);
         Step();
         var left = new List<string>();
@@ -149,13 +172,19 @@ public sealed class MergeRollback : IDisposable
             SafeWrite.Move(() => File.Delete(kept.Path));
             return;
         }
-        byte[] was = new byte[kept.Stamp.Length];
-        _file.Position = kept.At;
-        _file.ReadExactly(was);
+        byte[] was = Was(kept);
         if (SafeWrite.Backups(kept.Path, _game).Concat(SafeWrite.Deleted(kept.Path)).FirstOrDefault(file => !_there.Contains(file) && SafeWrite.Same(file, was)) is { } backup)
             SafeWrite.Restore(backup, kept.Path);
         else SafeWrite.Update(kept.Path, was);
         File.SetLastWriteTimeUtc(kept.Path, kept.Stamp.WrittenUtc);
+    }
+
+    private byte[] Was(Kept kept)
+    {
+        byte[] was = new byte[kept.Stamp.Length];
+        _file.Position = kept.At;
+        _file.ReadExactly(was);
+        return was;
     }
 
     public void Done() => Delete(_file);

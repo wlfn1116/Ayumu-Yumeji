@@ -103,11 +103,12 @@ internal sealed partial class MapsTab
 
     private void DrawSizeRow(Map map)
     {
-        float inner = InnerGap;
+        float inner = InnerGap, between = inner * 2f + TextWidth("x");
         FactName("Map size", framed: true);
+        float width = Math.Clamp(MathF.Floor((ImGui.GetContentRegionAvail().X - between) * 0.5f), Whole(Em(2.6f)), ShortNumberWidth);
         var size = new OptionRow(inner);
-        size.Place(ShortNumberWidth * 2f + inner * 2f + TextWidth("x"));
-        SizeInputs(ref _sizeWidth, ref _sizeHeight, own: map);
+        size.Place(width * 2f + between);
+        SizeInputs(ref _sizeWidth, ref _sizeHeight, own: map, boxes: width);
         size.Place(ButtonWidth("Resize"));
         ImGui.BeginDisabled(Locked || _sizeWidth == map.Width && _sizeHeight == map.Height);
         if (ImGui.Button("Resize")) Resize(map, _sizeWidth, _sizeHeight);
@@ -273,15 +274,16 @@ internal sealed partial class MapsTab
         return clicked;
     }
 
-    internal static void SizeInputs(ref int width, ref int height, int leastWidth = 1, int leastHeight = 1, Map? own = null)
+    internal static void SizeInputs(ref int width, ref int height, int leastWidth = 1, int leastHeight = 1, Map? own = null, float boxes = 0f)
     {
         float inner = InnerGap;
-        ImGui.SetNextItemWidth(ShortNumberWidth);
+        if (boxes == 0f) boxes = ShortNumberWidth;
+        ImGui.SetNextItemWidth(boxes);
         WholeNumber("##width", ref width);
         ImGui.SameLine(0, inner);
         ImGui.TextUnformatted("x");
         ImGui.SameLine(0, inner);
-        ImGui.SetNextItemWidth(ShortNumberWidth);
+        ImGui.SetNextItemWidth(boxes);
         WholeNumber("##height", ref height);
         (width, height) = Map.Allowed(Math.Max(leastWidth, width), Math.Max(leastHeight, height), own?.Width ?? 0, own?.Height ?? 0);
     }

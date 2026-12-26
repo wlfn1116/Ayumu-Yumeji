@@ -311,7 +311,7 @@ internal static class MapCanvas
     public static void ViewLine(ImDrawListPtr dl, Vector2 origin, float high, uint color, string text, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
     {
         Vector2 pad = new(MathF.Round(Em(0.3f)), MathF.Round(Em(0.18f))), box = ImGui.CalcTextSize(text) + pad * 2f;
-        float top = high > 0f ? PanePlace.BesideTabs(origin.Y + high - pad.X - box.Y, box.Y, covers) : origin.Y + pad.X;
+        float top = high > 0f ? origin.Y + high - pad.X - box.Y : PanePlace.BesideTabs(origin.Y + pad.X, box.Y, covers);
         Vector2 min = Snap(new Vector2(PanePlace.Uncovered(origin.X, pad.X, top, top + box.Y, covers, wide: pad.X), top));
         dl.AddRectFilled(min, min + box, Rgba(10, 11, 14), pad.Y);
         dl.AddText(min + pad, color, text);

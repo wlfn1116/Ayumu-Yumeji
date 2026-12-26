@@ -169,7 +169,7 @@ internal abstract class BoxedPage(Workspace workspace)
 
     protected static float Inner => ImGui.GetContentRegionAvail().X;
 
-    protected static float Rest(float least, int linesAfter = 0) =>
+    public static float Rest(float least, int linesAfter = 0) =>
         MathF.Max(least, ImGui.GetContentRegionAvail().Y - ImGui.GetFrameHeightWithSpacing() * linesAfter);
 
     protected static float BeforeUnit(string unit) => -(TextWidth(unit) + InnerGap);

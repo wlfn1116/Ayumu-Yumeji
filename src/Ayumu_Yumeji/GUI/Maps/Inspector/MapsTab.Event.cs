@@ -159,7 +159,7 @@ internal sealed partial class MapsTab
         if (_pageStrip.RightClicked >= 0) ShowPage(game, ev, ev.Pages[_pageStrip.RightClicked]);
         if (ImGui.BeginPopup("##page_why"))
         {
-            ImGui.TextUnformatted(_pageWhy);
+            WrappedText(_pageWhy, MathF.Min(TextWidth(_pageWhy), DialogRoom.X));
             ImGui.EndPopup();
         }
         if (onLine)
@@ -233,6 +233,6 @@ internal sealed partial class MapsTab
             _commands.Mark(_markLine);
             _markLine = -1;
         }
-        _commands.Draw("##event_commands", work, map.Id);
+        _commands.Draw("##event_commands", work, map.Id, BoxedPage.Rest(Em(6f), 1));
     }
 }

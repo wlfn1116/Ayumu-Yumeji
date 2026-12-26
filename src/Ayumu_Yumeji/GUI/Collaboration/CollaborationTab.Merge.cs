@@ -422,8 +422,17 @@ internal sealed partial class CollaborationTab
             }
             if (rollback.ChangedSince() is { Count: > 0 } since)
             {
-                rollback.Done();
-                work.Log.LogWarning($"{cutOff}. {Words.Listed(since, 3)} {(since.Count == 1 ? "was" : "were")} changed after that, so nothing was put back. Merge the {Words.Delta} again to get the rest of its changes.");
+                string stays = $"{cutOff}. {Words.Listed(since, 3)} {(since.Count == 1 ? "was" : "were")} changed after that, so nothing was put back.";
+                try
+                {
+                    string before = rollback.SaveBefore(game.Delta == null ? null : work.Data.Templates);
+                    rollback.Done();
+                    work.Log.LogWarning($"{stays} Merge the {Words.Delta} again to get the rest of its changes." + (before.Length > 0 ? $" The files from before the merge are in {before}" : ""));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    work.Log.LogWarning($"{stays} The files from before the merge could not be saved in a folder: {ex.Message}");
+                }
                 return;
             }
             work.Data.Finish();

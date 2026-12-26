@@ -11,7 +11,7 @@ internal sealed class SearchTab(Workspace work) : ITab
 
     private const string Failed = "Could not search the maps: ";
 
-    private string _query = "", _problem = "";
+    private string _query = "", _problem = "", _leftOut = "";
     private bool _messages = true, _comments = true, _names = true, _events = true;
     private (string Query, bool Messages, bool Comments, bool Names, bool Events, int Most, int Game, int Translation) _searched = ("\0", false, false, false, false, 0, -1, -1);
     private List<(TextEntry Entry, string Text)> _results = [];
@@ -55,6 +55,7 @@ internal sealed class SearchTab(Workspace work) : ITab
         if (wanted != _searched)
         {
             _searched = wanted;
+            _leftOut = work.LeftOut("searched", index.Failed, game.Database.Damaged(DbSections.Troops) ? [DbSections.Troops] : []);
             Start(game, index, wanted.Item1);
         }
         if (_searching.TryTake(out var found, out var error))
@@ -70,6 +71,7 @@ internal sealed class SearchTab(Workspace work) : ITab
             : _problem.Length > 0 ? _problem
             : _found > _results.Count ? $"{_found} found; {_found - _results.Count} left out. Double-click or press Enter to open one."
             : $"{_found} found. Double-click or press Enter to open one.");
+        if (_leftOut.Length > 0) WrappedText(Yellow, _leftOut);
         if (ImGui.BeginTable("##search_results", 3, Grid | ImGuiTableFlags.ScrollY)) DrawResults(_results);
     }
 

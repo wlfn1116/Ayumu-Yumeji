@@ -96,6 +96,7 @@ internal sealed partial class GameTab
         string? save = work.Save?.File.Path;
         work.CloseGame();
         work.StopThumbnails();
+        SafeWrite.StopGathering();
         Exception? failed = null;
         try
         {

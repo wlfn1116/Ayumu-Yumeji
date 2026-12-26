@@ -30,7 +30,7 @@ public static partial class DeltaFolder
 
     internal static bool IsForeign(string file) =>
         file.Split('\\') is [.. var folders, var name] &&
-        (name.LastIndexOf('.') == 0 || SystemFiles.Contains(name, StringComparer.OrdinalIgnoreCase) || Array.Exists(folders, folder => folder.StartsWith('.') || folder == "__MACOSX"));
+        (name.LastIndexOf('.') == 0 || SystemFiles.Contains(name, StringComparer.OrdinalIgnoreCase) || Array.Exists(folders, folder => folder.StartsWith('.') || folder == "__MACOSX" || MergeRollback.IsBefore(folder)));
 
     public static bool Overlaps(string folder, string other) =>
         OnDisk.Within(folder, other) || OnDisk.Within(other, folder);

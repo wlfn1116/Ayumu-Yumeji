@@ -7,6 +7,7 @@ public static partial class SafeWrite
 {
     private const int AbsentAfterMs = 2000;
     private static readonly Dictionary<string, Task<bool>> Drives = new(StringComparer.OrdinalIgnoreCase);
+    private static (Task Task, CancellationTokenSource Stop) _gathering = (Task.CompletedTask, new());
 
     public static bool BackupsApart { get; set; }
     public static string BackupFolder { get; set; } = "";
@@ -15,7 +16,7 @@ public static partial class SafeWrite
     {
         if (folder != beside && (game == null ? Game.IsRpgMakerGame(beside) : !OnDisk.Within(beside, BackupsOf(game)))) Gather(beside, folder);
         var made = Dated(path, game);
-        string time = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), named = Path.Combine(folder, Path.GetFileName(path));
+        string time = TimeOf(DateTime.Now), named = Path.Combine(folder, Path.GetFileName(path));
         for (int n = made.Find(backup => backup.Time == time).N + 1; ; n++)
         {
             string backup = n == 1 ? $"{named}.{time}.bak" : $"{named}.{time}-{n}.bak";
@@ -28,6 +29,8 @@ public static partial class SafeWrite
             catch (IOException) when (File.Exists(backup) && n < 1000) { }
         }
     });
+
+    internal static string TimeOf(DateTime time) => time.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
 
     internal static void KeepOriginal(string path, string game)
     {
@@ -43,7 +46,7 @@ public static partial class SafeWrite
         });
     }
 
-    private static T Kept<T>(string path, string? game, Func<string, string, T> keep)
+    internal static T Kept<T>(string path, string? game, Func<string, string, T> keep)
     {
         string beside = Path.GetDirectoryName(Path.GetFullPath(path))!;
         if (BackupsApart)
@@ -102,11 +105,42 @@ public static partial class SafeWrite
 
     private static void Gather(string beside, string apart)
     {
-        if (!PlayFolder.SameDrive(beside, apart)) return;
-        foreach (string file in Directory.GetFiles(beside, "*.bak"))
-            if (BackedUp(file) != null)
+        string[] files = [.. Directory.GetFiles(beside, "*.bak").Where(file => BackedUp(file) != null)];
+        if (PlayFolder.SameDrive(beside, apart))
+            foreach (string file in files)
                 try { File.Move(file, Path.Combine(apart, Path.GetFileName(file))); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        else if (files.Length > 0)
+            lock (Drives)
+            {
+                if (!_gathering.Task.IsCompleted) return;
+                var stop = new CancellationTokenSource();
+                _gathering = (Task.Run(() => Gather(files, apart, stop.Token)), stop);
+            }
+    }
+
+    private static void Gather(string[] files, string apart, CancellationToken stop)
+    {
+        foreach (string file in files)
+        {
+            if (stop.IsCancellationRequested) return;
+            string to = Path.Combine(apart, Path.GetFileName(file));
+            try
+            {
+                if (!File.Exists(to)) Copy(file, to);
+                if (Same(to, File.ReadAllBytes(file))) TryDelete(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (!Reaches(apart, file)) return;
+            }
+        }
+    }
+
+    public static void StopGathering()
+    {
+        lock (Drives) _gathering.Stop.Cancel();
+        _gathering.Task.Wait(AbsentAfterMs);
     }
 
     public static void GameMoved(string from, string to)
@@ -139,7 +173,7 @@ public static partial class SafeWrite
     {
         string full = Path.GetFullPath(path), name = Path.GetFileName(full), beside = Path.GetDirectoryName(full)!, pattern = name + ".*.bak";
         var backups = new List<(string Time, int N, string File)>();
-        foreach (string file in Directory.EnumerateFiles(beside, pattern).Concat(InBackupFolder(beside, game, pattern)))
+        foreach (string file in Directory.EnumerateFiles(beside, pattern).Concat(InBackupFolder(beside, game, pattern)).DistinctBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
             if (BackupName().Match(Path.GetFileName(file)) is { Success: true } parts && parts.Groups["of"].ValueSpan.Equals(name, StringComparison.OrdinalIgnoreCase))
                 backups.Add((parts.Groups["time"].Value, parts.Groups["n"].Success ? int.Parse(parts.Groups["n"].ValueSpan, CultureInfo.InvariantCulture) : 1, file));
         backups.Sort((a, b) => a.Time != b.Time ? string.CompareOrdinal(b.Time, a.Time) : b.N.CompareTo(a.N));

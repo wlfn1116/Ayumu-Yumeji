@@ -174,9 +174,7 @@ internal sealed partial class ItemCompare
         var map = layer.Scene.Map;
         var extent = MapLens.Extent(map);
         bool keys = _cursor.Update(map.Width, map.Height);
-        bool minimized = work.Settings.IsMinimized(work.Settings.ComparePane);
-        var beside = Uncovered(origin, size, covers, sideways: minimized);
-        var (clear, room) = minimized ? (origin, size) : beside;
+        var (clear, room) = work.Settings.IsMinimized(work.Settings.ComparePane) ? (origin, size) : Uncovered(origin, size, covers);
         if (_fit)
         {
             _fit = false;
@@ -203,7 +201,7 @@ internal sealed partial class ItemCompare
             dl.AddOutline(view.At(hx, hy), view.At(hx + 1, hy + 1), Rgba(255, 255, 255, 110));
         }
         if (keys) GridCursor.Draw(dl, view.At(_cursor.X, _cursor.Y), view.At(_cursor.X + 1, _cursor.Y + 1), inside: true);
-        DrawKey(dl, beside.Min, beside.Size, covers);
+        DrawKey(dl, clear, room);
         if (layer.Scene.Problem != null) MapCanvas.ViewNote(dl, origin, layer.Scene.Problem, covers);
         dl.PopClipRect();
 
@@ -224,7 +222,7 @@ internal sealed partial class ItemCompare
 
     private void LookAt(MapEvent ev) => (_version, _spot, _look) = (Version.Result, (ev.X, ev.Y), BoundsOf([(ev.X, ev.Y)]));
 
-    private static (Vector2 Min, Vector2 Size) Uncovered(Vector2 min, Vector2 size, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers, bool sideways)
+    private static (Vector2 Min, Vector2 Size) Uncovered(Vector2 min, Vector2 size, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
     {
         foreach (var (low, high) in covers)
         {
@@ -235,7 +233,7 @@ internal sealed partial class ItemCompare
                 (min, size with { X = from.X - min.X }), (min with { X = to.X }, size with { X = max.X - to.X }),
                 (min, size with { Y = from.Y - min.Y }), (min with { Y = to.Y }, size with { Y = max.Y - to.Y }),
             ];
-            (min, size) = beside.Take(sideways ? 2 : 4).MaxBy(part => part.Size.X * part.Size.Y);
+            (min, size) = beside.MaxBy(part => part.Size.X * part.Size.Y);
         }
         return (min, size);
     }
@@ -337,7 +335,7 @@ internal sealed partial class ItemCompare
     private static readonly (string Name, ThemeColor Color)[] KeyNames =
         [("Added", Theme.Added), ("Removed", Theme.Removed), ("Changed", Theme.Changed), ("Moved", Theme.Moved), ("Conflict", Theme.Conflict)];
 
-    private void DrawKey(ImDrawListPtr dl, Vector2 clear, Vector2 room, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
+    private void DrawKey(ImDrawListPtr dl, Vector2 clear, Vector2 room)
     {
         var used = _marks.Where(mark => Shows(mark.Change) && (mark.Spots.Length > 0 || mark.Squares.Count > 0)).Select(mark => ColorOf(mark.Change)).ToHashSet();
         var names = KeyNames.Where(key => used.Contains(key.Color)).ToList();
@@ -355,8 +353,7 @@ internal sealed partial class ItemCompare
             wide = MathF.Max(wide, next.X + own);
             next.X += own + apart;
         }
-        float tall = line + pad.Y * 2f, foot = PanePlace.BesideTabs(clear.Y + room.Y - pad.X - tall, tall, covers);
-        Vector2 box = new(MathF.Round(wide) + pad.X * 2f, next.Y + tall), at = Snap(new Vector2(clear.X + pad.X, foot - next.Y));
+        Vector2 box = new(MathF.Round(wide) + pad.X * 2f, next.Y + line + pad.Y * 2f), at = Snap(new Vector2(clear.X + pad.X, clear.Y + room.Y - pad.X - box.Y));
         dl.AddRectFilled(at, at + box, Rgba(10, 11, 14, 225), pad.Y);
         foreach (var ((name, color), place) in names.Zip(places))
         {

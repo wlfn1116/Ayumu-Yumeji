@@ -14,14 +14,17 @@ internal sealed class ProblemsTab(Workspace work) : ITab
     public string Title => "Problems";
     public bool Available => work.Settings.Experiment("problems");
 
+    private sealed record Found(List<GameProblem> Problems, List<int> Unread, DbSection[] Damaged);
+
+    private Found? _found;
     private List<GameProblem> _problems = [];
     private readonly List<string> _where = [], _what = [];
     private int _namedFor = -1;
     private readonly List<int> _rows = [];
     private readonly int[] _counts = new int[Kinds.Length];
-    private readonly Background<List<GameProblem>> _looking = new();
+    private readonly Background<Found> _looking = new();
     private bool _looked, _refilter = true;
-    private string _filter = "", _filtered = "";
+    private string _filter = "", _filtered = "", _leftOut = "";
     private int _lookedAt = -1;
 
     public void Draw()
@@ -41,6 +44,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
         DrawCheck(game, index);
         if (!_looked) return;
         DrawFilter();
+        if (_leftOut.Length > 0) WrappedText(Yellow, _leftOut);
         DrawKinds();
         DrawProblems(fresh: RefreshRows());
     }
@@ -49,7 +53,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
     {
         if (!_looking.TryTake(out var found, out var error)) return;
         if (error != null) work.Log.LogWarning("Looking for problems failed: " + error.Message);
-        _problems = found ?? [];
+        (_found, _problems) = (found, found?.Problems ?? []);
         Array.Clear(_counts);
         foreach (var problem in _problems) _counts[(int)problem.Kind]++;
         (_looked, _refilter, _namedFor) = (error == null, true, -1);
@@ -58,6 +62,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
     private void Describe(CommandText text)
     {
         (_namedFor, _refilter) = (work.TranslationVersion, true);
+        _leftOut = _found == null ? "" : work.LeftOut("checked", _found.Unread, _found.Damaged);
         _where.Clear();
         _what.Clear();
         foreach (var problem in _problems)
@@ -81,7 +86,8 @@ internal sealed class ProblemsTab(Workspace work) : ITab
             var graph = ReferenceEquals(work.GraphIndex, index) ? work.Graph : null;
             bool maniacLoops = game.Runtime.ManiacLoops;
             var weather = GameWeather.Unnoticed(work.EffectSystem, index);
-            _looking.Start((cancel, _) => GameProblems.Find(snapshot, index, graph, debugRooms, maniacLoops, weather, cancel));
+            _looking.Start((cancel, _) => new Found(GameProblems.Find(snapshot, index, graph, debugRooms, maniacLoops, weather, cancel), index.Failed,
+                                                    [.. snapshot.Database.DamagedSections]));
         }
         ImGui.EndDisabled();
         ImGui.SameLine();
@@ -180,7 +186,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
     public void ForgetGame()
     {
         _looking.Cancel();
-        _problems = [];
+        (_found, _problems, _leftOut) = (null, [], "");
         Array.Clear(_counts);
         _rows.Clear();
         _where.Clear();

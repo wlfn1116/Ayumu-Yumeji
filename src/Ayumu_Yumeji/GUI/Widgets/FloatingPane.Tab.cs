@@ -31,9 +31,9 @@ internal sealed partial class FloatingPane
     {
         if (!pane.Minimized) return;
         var style = ImGui.GetStyle();
-        float left = MathF.Ceiling(_min.X), right = MathF.Floor(_max.X), bottom = MathF.Floor(_max.Y), gap = style.ItemInnerSpacing.X;
+        float left = MathF.Ceiling(_min.X), right = MathF.Floor(_max.X), top = MathF.Ceiling(_min.Y), gap = style.ItemInnerSpacing.X;
         _size = new Vector2(TextWidth(title) + style.FramePadding.X * 2f, ImGui.GetFrameHeight());
-        float top = bottom - _size.Y;
+        float bottom = top + _size.Y;
         var (low, high) = beside?.Rect ?? default;
         float at = TabOnRight
             ? -PanePlace.Uncovered(-right - gap, gap, top, bottom, [(new(-high.X, low.Y), new(-low.X, high.Y))], _size.X) - _size.X
@@ -41,16 +41,16 @@ internal sealed partial class FloatingPane
         if (at < left || at + _size.X > right)
         {
             at = TabOnRight ? right - _size.X : left;
-            beside?.EndAt(top + style.WindowBorderSize);
+            beside?.StartBelow(bottom - style.WindowBorderSize);
         }
         _at = new Vector2(at, top);
-        _fits = right - left >= _size.X && top >= _min.Y;
+        _fits = right - left >= _size.X && bottom <= _max.Y;
     }
 
-    private void EndAt(float bottom)
+    private void StartBelow(float top)
     {
-        if (!pane.Stuck || pane.Minimized) return;
-        _size.Y = bottom - _at.Y;
+        if (pane.Minimized || _at.Y >= top) return;
+        (_at.Y, _size.Y) = (top, MathF.Min(_size.Y, MathF.Floor(_max.Y) - top));
         _fits &= _size.Y >= LeastTall;
     }
 
@@ -69,8 +69,8 @@ internal sealed partial class FloatingPane
         if (ImGui.InvisibleButton("##restore", _size, ImGuiButtonFlags.EnableNav)) Turn();
         uint back = ImGui.GetColorU32(ImGui.IsItemHovered() || ImGui.IsItemActive() ? ImGuiCol.TabHovered : ImGuiCol.Tab);
         var dl = ImGui.GetWindowDrawList();
-        dl.AddRectFilled(_at, _at + _size, back, style.WindowRounding, ImDrawFlags.RoundCornersTop);
-        dl.AddRect(_at, _at + _size, ImGui.GetColorU32(ImGuiCol.Border), style.WindowRounding, ImDrawFlags.RoundCornersTop);
+        dl.AddRectFilled(_at, _at + _size, back, style.WindowRounding, ImDrawFlags.RoundCornersBottom);
+        dl.AddRect(_at, _at + _size, ImGui.GetColorU32(ImGuiCol.Border), style.WindowRounding, ImDrawFlags.RoundCornersBottom);
         ImGuiP.RenderText(_at + style.FramePadding, title);
         DrawMenu();
         ImGui.End();

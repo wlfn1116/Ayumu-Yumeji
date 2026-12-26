@@ -62,8 +62,6 @@ public sealed class Guard(Need[] needs, Need[][] unless, Odds odds = default)
     public bool? Status(IPageState state) =>
         OnlyCalled ? null : Together(Needs.Select(need => need.Status(state)).Concat(Unless.Select(page => !Together(page.Select(need => need.Status(state))))));
 
-    public bool Holds(IPageState state) => Status(state) == true;
-
     public IEnumerable<(NeedKind Kind, int Id)> Reads() => Needs.Concat(Unless.SelectMany(page => page)).SelectMany(need => need.Reads());
 
     private static bool? Together(IEnumerable<bool?> parts)

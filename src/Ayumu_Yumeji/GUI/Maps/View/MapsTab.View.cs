@@ -25,6 +25,8 @@ internal sealed partial class MapsTab
     private Guard[] _guards = [Guard.None];
     private readonly List<(int X, int Y)> _marks = [];
     private readonly HashSet<(int X, int Y)> _marked = [];
+    private readonly List<((int X, int Y) From, (int X, int Y) To, Vector2 Way)> _lines = [];
+    private readonly Dictionary<(int X, int Y), List<Vector2>> _joined = [];
     private readonly Dictionary<(int Guard, bool Several), string> _waits = [];
     private int _linksVersion = -1, _linksMap = -1, _linksStamp;
     private MapGraph? _linksGraph;
@@ -49,6 +51,8 @@ internal sealed partial class MapsTab
         _arrivals.Clear();
         _marks.Clear();
         _marked.Clear();
+        _lines.Clear();
+        _joined.Clear();
         _waits.Clear();
         (_leads, _guards) = (MapLeads.None, [Guard.None]);
         if (work.Index is not { } index) return;
@@ -69,6 +73,27 @@ internal sealed partial class MapsTab
         }
         foreach (var (square, leads) in _leads.Arrivals)
             if (leads.Select(lead => Present(map, lead)).OfType<Lead>().ToArray() is { Length: > 0 } arriving) _arrivals[square] = arriving;
+        JoinSquares(map);
+    }
+
+    private void JoinSquares(Map map)
+    {
+        var known = new HashSet<((int, int), (int, int))>();
+        foreach (var link in _links)
+        {
+            (int X, int Y) from = (link.X, link.Y), to = (link.ToX, link.ToY);
+            if (link.ToMap != map.Id || from == to || !map.Holds(to.X, to.Y) || known.Contains((to, from)) || !known.Add((from, to))) continue;
+            Vector2 way = Vector2.Normalize(new Vector2(to.X - from.X, to.Y - from.Y));
+            _lines.Add((from, to, way));
+            Join(from, way);
+            Join(to, -way);
+        }
+    }
+
+    private void Join((int X, int Y) square, Vector2 way)
+    {
+        if (!_joined.TryGetValue(square, out var ways)) _joined[square] = ways = [];
+        ways.Add(way);
     }
 
     private static bool Has(MapEvent ev, Predicate<EventCommand> command) => ev.Pages.Exists(page => Array.Exists(page.Commands, command));
@@ -109,8 +134,8 @@ internal sealed partial class MapsTab
         if (_scene is not { } scene)
         {
             var padding = ImGui.GetStyle().WindowPadding;
-            float y = origin.Y + padding.Y;
-            dl.AddText(new Vector2(PanePlace.Uncovered(origin.X, padding.X, y, y + ImGui.GetTextLineHeight(), covers), y),
+            float high = ImGui.GetTextLineHeight(), y = PanePlace.BesideTabs(origin.Y + padding.Y, high, covers);
+            dl.AddText(new Vector2(PanePlace.Uncovered(origin.X, padding.X, y, y + high, covers), y),
                        ImGui.GetColorU32(Theme.Faint.OnCanvas), "Pick a map from the list.");
             return;
         }

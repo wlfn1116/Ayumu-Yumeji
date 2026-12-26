@@ -160,6 +160,14 @@ internal static partial class UI
         return true;
     }
 
+    public static Vector2 PopupRoom => ImGui.GetMainViewport().WorkSize - ImGui.GetStyle().DisplaySafeAreaPadding * 2f;
+
+    public static bool BeginOptions(string id)
+    {
+        ImGui.SetNextWindowSizeConstraints(Vector2.Zero, PopupRoom);
+        return ImGui.BeginPopup(id, ImGuiWindowFlags.HorizontalScrollbar);
+    }
+
     public const ImGuiWindowFlags BodyScrolls = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
 
     private static readonly Dictionary<uint, (Vector2 Size, Vector2 Drawn, Vector2 Room)> Bodies = [];

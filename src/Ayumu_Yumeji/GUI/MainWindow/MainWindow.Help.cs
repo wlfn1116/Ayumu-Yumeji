@@ -22,7 +22,7 @@ internal sealed partial class MainWindow
             ("Menu key", "The same as Shift+F10, everywhere on this page"),
             ("Drag", "On a floating pane's title bar, move it; let go at the left or right side to dock it there"),
             ("Right-click", "On a floating pane's title bar or its tab, minimize or restore it, dock or undock it, or reset its position or size"),
-            ("Click", "On a minimized pane's tab at the bottom of the map, bring the pane back"),
+            ("Click", "On a minimized pane's tab in the upper corner of the map, bring the pane back"),
             ("Double-click", "On a picture you can change, choose another"),
             ("Double-click, Ctrl+click", "On a slider, type the value"),
             ("Shift+F10, right-click", "On a slider, open its menu"),

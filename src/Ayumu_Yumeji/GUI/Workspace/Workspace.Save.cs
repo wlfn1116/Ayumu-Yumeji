@@ -13,7 +13,11 @@ internal sealed partial class Workspace
         catch (Exception ex) { Log.LogError($"Could not save {what}: {ex.Message}"); }
     }));
 
-    public void FinishSaving() => _saving.Wait();
+    public void FinishSaving()
+    {
+        _saving.Wait();
+        SafeWrite.StopGathering();
+    }
 
     public void OpenSave(string path)
     {

@@ -63,8 +63,9 @@ internal sealed partial class Playtest
         Tip("When off, the title screen shows its menu without the title picture.");
 
         BeginRow("Play mode", easy);
-        DrawMode(s, easy);
-        DrawSlot(work, game);
+        var mode = new OptionRow(OptionGap, wraps);
+        DrawMode(ref mode, s, easy, wraps);
+        DrawSlot(ref mode, work, game);
         EndRow(easy ? null : NeedsPlayer);
 
         BeginRow("Options", easy);
@@ -100,11 +101,14 @@ internal sealed partial class Playtest
         if (tip != null) Tip(tip, disabled: true);
     }
 
-    private static void DrawMode(Config.AppSettings s, bool easy)
+    private static void DrawMode(ref OptionRow row, Config.AppSettings s, bool easy, bool wraps)
     {
         bool changes = s.Experiment("changed_save");
         int mode = Math.Max(0, Array.IndexOf(ModeKeys, s.PlayMode));
-        ImGui.SetNextItemWidth(changes ? ComboWidth(ModeNames) : Em(11f));
+        float width = changes ? ComboWidth(ModeNames) : Em(11f);
+        if (wraps) width = MathF.Min(width, ImGui.GetContentRegionAvail().X);
+        row.Place(width);
+        ImGui.SetNextItemWidth(width);
         if (ImGui.BeginCombo("##play_mode", ModeNames[mode]))
         {
             for (int i = 0; i < ModeNames.Length; i++)
@@ -116,13 +120,15 @@ internal sealed partial class Playtest
                 "Load savegame with changes loads a copy of that save with the changes below. The copy is kept outside the game folder.");
     }
 
-    private void DrawSlot(Workspace work, Game game)
+    private void DrawSlot(ref OptionRow row, Workspace work, Game game)
     {
         var s = work.Settings;
-        ImGui.SameLine(0, OptionGap);
+        const string label = "Save game";
+        float width = Em(5f);
+        row.Place(TextWidth(label) + InnerGap + width);
         ImGui.BeginDisabled(s.PlayMode is not (LoadSave or ChangedSave));
-        InlineLabel("Save game", InnerGap);
-        ImGui.SetNextItemWidth(Em(5f));
+        InlineLabel(label, InnerGap);
+        ImGui.SetNextItemWidth(width);
         if (_save.Slot != s.PlaySave) _save = (s.PlaySave, s.PlaySave.ToString("00"));
         if (ImGui.BeginCombo("##play_save", _save.Text))
         {
@@ -181,6 +187,7 @@ internal sealed partial class Playtest
         if (of != _lineOf) (_lineOf, _line) = (of, work.Text?.Place(start.Item1, start.Item2, start.Item3) ?? "");
         ImGui.BeginDisabled(!s.PlayStart);
         const string pick = "...##play_start_pick";
+        if (wraps && ImGui.GetContentRegionAvail().X < Em(10f)) ImGui.NewLine();
         float room = wraps ? MathF.Min(MembersWidth, ImGui.GetContentRegionAvail().X) : MembersWidth;
         ImGui.SetNextItemWidth(room - inner - ButtonWidth(pick));
         Input("##play_start", ref _line, ImGuiInputTextFlags.ReadOnly);

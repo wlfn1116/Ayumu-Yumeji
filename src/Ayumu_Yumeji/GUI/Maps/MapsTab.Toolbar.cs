@@ -11,7 +11,7 @@ internal sealed partial class MapsTab
     internal static readonly float[] ZoomSteps = [0.125f, 0.25f, 0.5f, 1f, 1.5f, 2f, 3f, 4f, 6f, 8f];
 
     private readonly Playtest _playtest = new();
-    private float _playtestWidth;
+    private float _playtestEms;
 
     private string _title = "", _facts = "";
 
@@ -109,7 +109,7 @@ internal sealed partial class MapsTab
 
     private void DrawShowPopup()
     {
-        if (!ImGui.BeginPopup("##map_show")) return;
+        if (!BeginOptions("##map_show")) return;
         var settings = work.Settings;
         float under = ImGui.GetFrameHeight() + InnerGap;
         float fields = MathF.Max(OptionRow.ControlWidth("Destination dots", null) + OptionGap, under + LabelWidth("Copies each way"));
@@ -117,9 +117,9 @@ internal sealed partial class MapsTab
         ImGui.Checkbox("Event numbers", ref settings.ShowEventIds);
         ImGui.Checkbox("Teleport marks", ref settings.ShowLinks);
         DrawLinkOption("Origin dots", ref settings.OriginDots, "##origin_dot_opacity", ref settings.OriginDotOpacity, fields, !settings.ShowLinks,
-            "Shows where teleports start as a dot in the middle of the square instead of a corner.");
+            "Shows where teleports start as a filled circle in the middle of the square instead of a corner.");
         DrawLinkOption("Destination dots", ref settings.DestinationDots, "##destination_dot_opacity", ref settings.DestinationDotOpacity, fields, !settings.ShowLinks,
-            "Shows a small dot where teleports arrive. Double-click it to go to where they come from.");
+            "Shows a ring where teleports arrive. Double-click it to go to where they come from.");
         DrawLinkOption("Teleport links", ref settings.ShowLinkLines, "##link_line_opacity", ref settings.LinkLineOpacity, fields);
         var previews = new OptionRow(OptionGap, wraps: false);
         previews.Checkbox("Origin preview", ref settings.ShowOriginPreviews, width: fields - OptionGap);
@@ -296,14 +296,20 @@ internal sealed partial class MapsTab
         if (ImGui.ArrowButton("##playtest_options", ImGuiDir.Down)) ImGui.OpenPopup("##playtest");
         Tip("Playtest options");
         var window = ImGui.GetMainViewport();
-        float furthest = window.WorkPos.X + window.WorkSize.X - _playtestWidth - style.WindowPadding.X;
-        ImGui.SetNextWindowPos(new Vector2(MathF.Max(window.WorkPos.X, MathF.Min(playLeft, furthest)), ImGui.GetItemRectMax().Y + style.ItemSpacing.Y));
+        Vector2 edge = window.WorkPos + style.DisplaySafeAreaPadding, room = PopupRoom;
+        float width = MathF.Round(Em(_playtestEms)), top = ImGui.GetItemRectMax().Y + style.ItemSpacing.Y;
+        float furthest = window.WorkPos.X + window.WorkSize.X - width - style.WindowPadding.X;
+        bool wraps = width > room.X;
+        ImGui.SetNextWindowPos(new Vector2(MathF.Max(edge.X, MathF.Min(playLeft, furthest)), top));
+        ImGui.SetNextWindowSizeConstraints(Vector2.Zero, edge + room - new Vector2(edge.X, top));
+        if (wraps) ImGui.SetNextWindowSize(new Vector2(room.X, 0f));
         if (ImGui.BeginPopup("##playtest"))
         {
-            Remember(ref _playtestWidth, ImGui.GetWindowSize().X);
-            if (ImGui.BeginTable("##playtest_rows", 2, ImGuiTableFlags.SizingFixedFit))
+            float wanted = MathF.Max(ImGui.GetWindowSize().X, ImGuiP.GetCurrentWindow().ContentSizeIdeal.X + style.WindowPadding.X * 2f);
+            if (!wraps) Remember(ref _playtestEms, wanted / ImGui.GetFontSize());
+            if (wraps ? BeginFacts("##playtest_rows") : ImGui.BeginTable("##playtest_rows", 2, ImGuiTableFlags.SizingFixedFit))
             {
-                _playtest.Rows(work, game, wraps: false);
+                _playtest.Rows(work, game, wraps);
                 ImGui.EndTable();
             }
             _playtest.Dialogs(work, game);

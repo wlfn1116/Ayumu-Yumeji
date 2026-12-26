@@ -46,7 +46,7 @@ internal readonly record struct PanePlace(float Across, float Down, float Width,
     public static float BesideTabs(float top, float high, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
     {
         foreach (var (min, max) in covers)
-            if (min.Y > top) return (min.Y + max.Y - high) * 0.5f;
+            if (max.Y > min.Y && max.Y < top + high) return (min.Y + max.Y - high) * 0.5f;
         return top;
     }
 

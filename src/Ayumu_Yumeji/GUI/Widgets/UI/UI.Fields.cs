@@ -182,6 +182,7 @@ internal static partial class UI
     {
         float padding = ImGui.GetStyle().FramePadding.X, room = ImGui.CalcItemWidth() - ImGui.GetFrameHeight() - padding;
         string shown = ImGui.CalcTextSize(OneLine(preview)).X <= room ? preview : Fit(preview, room - padding);
+        if (ImGui.CalcItemWidth() > PopupRoom.X) ImGui.SetNextWindowSize(new Vector2(PopupRoom.X, 0f));
         if (ImGui.BeginCombo(id, AsLabel(shown), flags)) return true;
         if (!ReferenceEquals(shown, preview) && ImGui.IsItemHovered()) WrappedTooltip(preview);
         return false;
@@ -191,10 +192,12 @@ internal static partial class UI
 
     public static bool ComboRow(string text, bool current, int id = 0)
     {
-        float top = ImGui.GetCursorPosY();
+        float top = ImGui.GetCursorPosY(), room = DialogRoom.X;
+        string shown = text.Length * ImGui.GetFontSize() <= room ? text : Fit(text, room);
         ImGui.PushID(id);
-        bool picked = ImGui.Selectable(AsLabel(text), current);
+        bool picked = ImGui.Selectable(AsLabel(shown), current);
         ImGui.PopID();
+        if (!ReferenceEquals(shown, text) && ImGui.IsItemHovered()) WrappedTooltip(text);
         if (!current || !ImGui.IsWindowAppearing()) return picked;
         ImGui.SetItemDefaultFocus();
         ImGui.SetScrollY(MathF.Max(0f, top - ImGuiP.GetCurrentWindow().WindowPadding.Y - RowsAboveCurrent * ImGui.GetTextLineHeightWithSpacing()));

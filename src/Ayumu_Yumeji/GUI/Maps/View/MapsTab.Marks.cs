@@ -102,44 +102,55 @@ internal sealed partial class MapsTab
 
     private static readonly uint LinkColor = Rgba(240, 132, 214), LinkMark = Rgba(240, 132, 214, 230);
 
+    private readonly LinkShapes _linkShapes = new();
+    private (int Links, float Tile, uint Line, uint Origin, uint Destination) _linkLook;
+
     private void DrawLinks(ImDrawListPtr dl, Map map, in MapOnScreen view)
     {
-        if (work.Settings.ShowLinkLines) DrawLinkLines(dl, map, view);
-        if (work.Settings.ShowLinks && view.Tile >= 6f) DrawLinkMarks(dl, map, view);
-    }
+        static uint Color(bool shown, float opacity) => shown ? MapCanvas.Faded(LinkColor, AlphaOf(opacity)) : 0;
 
-    private void DrawLinkLines(ImDrawListPtr dl, Map map, in MapOnScreen view)
-    {
-        uint color = MapCanvas.Faded(LinkColor, AlphaOf(work.Settings.LinkLineOpacity));
-        foreach (var link in _links)
-            if (link.ToMap == map.Id && map.Holds(link.ToX, link.ToY))
-                dl.AddLine(view.At(link.X + 0.5f, link.Y + 0.5f) - new Vector2(0.5f), view.At(link.ToX + 0.5f, link.ToY + 0.5f) - new Vector2(0.5f), color, 1.5f);
-    }
-
-    private void DrawLinkMarks(ImDrawListPtr dl, Map map, in MapOnScreen view)
-    {
-        float tile = view.Tile;
         var settings = work.Settings;
-        if (settings.OriginDots)
+        bool marks = settings.ShowLinks && view.Tile >= 6f;
+        var look = (_linksStamp, view.Tile, Color(settings.ShowLinkLines, settings.LinkLineOpacity),
+                    Color(marks && settings.OriginDots, settings.OriginDotOpacity), Color(marks && settings.DestinationDots, settings.DestinationDotOpacity));
+        if (look != _linkLook)
         {
-            uint dot = MapCanvas.Faded(LinkColor, AlphaOf(settings.OriginDotOpacity));
-            foreach (var (x, y) in _marks) dl.AddCircleFilled(view.At(x, y) + new Vector2(tile * 0.5f), MathF.Max(2.5f, tile * 0.15f), dot);
+            _linkLook = look;
+            ShapeLinks(dl, map);
         }
-        else
+        _linkShapes.Draw(dl, view.TopLeft);
+        if (marks && !settings.OriginDots) DrawLinkCorners(dl, view);
+    }
+
+    private void ShapeLinks(ImDrawListPtr dl, Map map)
+    {
+        var (_, tile, line, origin, destination) = _linkLook;
+        Vector2 Middle((int X, int Y) square) => new Vector2(square.X + 0.5f, square.Y + 0.5f) * tile;
+        bool Dotted((int, int) square) => origin != 0 && _marked.Contains(square) || destination != 0 && _arrivals.ContainsKey(square);
+        void AddDots(IEnumerable<(int X, int Y)> squares, bool hollow, uint color)
         {
-            float inset = MapCanvas.BoxInset(view.Zoom);
-            int side = (int)MathF.Max(4f, MathF.Round(tile * 0.25f));
-            foreach (var (x, y) in _marks)
-            {
-                Vector2 corner = Snap(view.At(x, y) + new Vector2(tile - inset, inset));
-                for (int row = 0; row < side; row++)
-                    dl.AddRectFilled(corner + new Vector2(row - side, row), corner + new Vector2(0f, row + 1), LinkMark);
-            }
+            foreach (var square in squares)
+                if (color != 0 && map.Holds(square.X, square.Y))
+                    _linkShapes.AddDot(Middle(square), line != 0 && _joined.TryGetValue(square, out var ways) ? ways : [], hollow, color);
         }
-        if (!settings.DestinationDots) return;
-        uint arrival = MapCanvas.Faded(LinkColor, AlphaOf(settings.DestinationDotOpacity));
-        foreach (var (x, y) in _arrivals.Keys)
-            if (map.Holds(x, y)) dl.AddCircleFilled(view.At(x + 0.5f, y + 0.5f), MathF.Max(2f, tile * 0.09f), arrival);
+
+        _linkShapes.Start(dl, MathF.Max(2.5f, tile * 0.15f));
+        if (line != 0)
+            foreach (var (from, to, way) in _lines) _linkShapes.AddLine(Middle(from), Middle(to), way, Dotted(from), Dotted(to), line);
+        AddDots(_marks, hollow: false, origin);
+        AddDots(_arrivals.Keys, hollow: true, destination);
+    }
+
+    private void DrawLinkCorners(ImDrawListPtr dl, in MapOnScreen view)
+    {
+        float inset = MapCanvas.BoxInset(view.Zoom);
+        int side = (int)MathF.Max(4f, MathF.Round(view.Tile * 0.25f));
+        foreach (var (x, y) in _marks)
+        {
+            Vector2 corner = Snap(view.At(x, y) + new Vector2(view.Tile - inset, inset));
+            for (int row = 0; row < side; row++)
+                dl.AddRectFilled(corner + new Vector2(row - side, row), corner + new Vector2(0f, row + 1), LinkMark);
+        }
     }
 
     private static readonly string[] StartMarks = ["Start", "Boat start", "Ship start", "Airship start"];

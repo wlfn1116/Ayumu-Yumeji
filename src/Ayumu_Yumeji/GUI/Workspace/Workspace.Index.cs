@@ -14,6 +14,15 @@ internal sealed partial class Workspace
 
     public string MapsUnread => IndexBuilding ? "The game's maps are still being read." : "The game's maps could not be read.";
 
+    public string LeftOut(string done, List<int> maps, IEnumerable<DbSection> damaged)
+    {
+        var said = new List<string>();
+        if (maps.Count == 1) said.Add($"Map {MapLabel(maps[0])} could not be read, so it isn't {done}.");
+        else if (maps.Count > 1) said.Add($"{maps.Count} maps could not be read, so they aren't {done}: {Words.Listed(maps.Select(MapLabel))}.");
+        foreach (var section in damaged) said.Add($"The {section.Label} data in the database is damaged, so it isn't {done}.");
+        return string.Join(" ", said);
+    }
+
     private readonly Background<MapGraph> _grapher = new();
     private (GameIndex Index, int Version)? _graphFor;
     private object? _progressBy;

@@ -95,7 +95,7 @@ internal sealed partial class MainWindow
         HelpMarker("Docked keeps the Editor's Map Tree and Properties, the Explorer's Properties, and the changes of compared maps beside the map. " +
                    "Floating puts them in windows over the map: drag one by its title bar to move it freely at its own size, or to the left or right side to dock it there. " +
                    "Right-click the title bar to do the same, or to reset the position and size. " +
-                   "The button on the right of the title bar minimizes it to a tab at the bottom of the map; click the tab to bring it back.");
+                   "The button on the right of the title bar minimizes it to a tab in the upper corner of the map; click the tab to bring it back.");
 
         Side("Map Tree", _settings.MapTree);
         Side("Properties", _settings.Inspector);

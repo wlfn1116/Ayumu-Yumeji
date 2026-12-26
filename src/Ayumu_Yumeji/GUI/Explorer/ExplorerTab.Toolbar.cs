@@ -72,7 +72,7 @@ internal sealed partial class ExplorerTab
 
     private void DrawShowPopup()
     {
-        if (!ImGui.BeginPopup("##explorer_show")) return;
+        if (!BeginOptions("##explorer_show")) return;
         var settings = work.Settings;
         float label = LabelWidth("Not reached from the Start/Center", "Thumbnails");
         float combo = MathF.Max(ComboWidth(Colours), ComboWidth(ThumbnailKinds));
@@ -87,6 +87,7 @@ internal sealed partial class ExplorerTab
         Pick("##colour", ref settings.ExplorerColour, Colours, ColourKeys, combo);
         FormLabel("Links", label);
         Pick("##links", ref settings.ExplorerLinks, LinkKinds, LinkKeys, combo);
+        Tip("Two-way shows the links with teleports in both directions, open or closed. While only one direction is open, such a link is drawn with an arrow.");
         FormLabel("Not reached from the Start/Center", label);
         Pick("##unreached", ref settings.ExplorerUnreached, Unreached, UnreachedKeys, combo);
         Tip("Maps no link reaches from the Start/Center. Teleports whose map comes from variables may still reach them.");
