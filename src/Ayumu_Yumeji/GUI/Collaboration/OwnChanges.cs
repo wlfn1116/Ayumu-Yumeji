@@ -6,6 +6,7 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed class OwnChanges(Game game, GameData data, Logger log)
 {
     private const int LookEveryMs = 2000;
+    public const string CouldNotSave = "Could not save the list of your changes: ";
 
     private readonly Background<Look> _looking = new();
     private (int Files, string Collaborator)? _seen;
@@ -14,23 +15,40 @@ internal sealed class OwnChanges(Game game, GameData data, Logger log)
     private bool _unreadable;
     private bool _couldSave = !game.ReadOnly;
 
-    private sealed record Look(DeltaMetadata? Changes);
+    private sealed record Look(DeltaMetadata? Changes, string NotSaved);
 
     public Game Game => game;
     public DeltaMetadata? Listed { get; private set; }
     public string Problem { get; private set; } = "";
+    public string NotSaved { get; private set; } = "";
 
     public (Game Under, Game Over) Halves() =>
         (Game.Open(game.Folder, game.CodePage, readOnly: true), Game.Open(game.Folder, game.CodePage, readOnly: true, [game.Delta!]));
 
     public void Frame()
     {
-        if (_looking.TryTake(out var look, out var failed)) Take(look?.Changes, failed);
+        TakeLook();
         long now = Environment.TickCount64;
         if (_looking.Running || now - _lookedAt < LookEveryMs) return;
         _lookedAt = now;
         bool write = CouldSave();
-        _looking.Start((cancel, _) => new Look(List(write, cancel)));
+        _looking.Start((cancel, _) => List(write, cancel));
+    }
+
+    public void SaveAgain()
+    {
+        if (NotSaved.Length == 0) return;
+        _looking.Wait();
+        TakeLook();
+        NotSaved = Save(CancellationToken.None);
+    }
+
+    public void LeaveUnsaved()
+    {
+        if (NotSaved.Length == 0) return;
+        _looking.Wait();
+        TakeLook();
+        (_unwritten, NotSaved) = (null, "");
     }
 
     public void Cancel() => _looking.Cancel();
@@ -49,12 +67,14 @@ internal sealed class OwnChanges(Game game, GameData data, Logger log)
         return before || _couldSave;
     }
 
-    private void Take(DeltaMetadata? listed, Exception? failed)
+    private void TakeLook()
     {
+        if (!_looking.TryTake(out var look, out var failed)) return;
         bool passing = failed is IOException or UnauthorizedAccessException && !_unreadable;
         _unreadable = failed is IOException or UnauthorizedAccessException;
         if (failed != null && !passing) Tell(failed);
-        else if (listed != null) (Listed, Problem) = (listed, "");
+        else if (look is { Changes: { } listed }) (Listed, Problem) = (listed, "");
+        if (look != null) NotSaved = look.NotSaved;
     }
 
     private void Tell(Exception failed)
@@ -64,7 +84,7 @@ internal sealed class OwnChanges(Game game, GameData data, Logger log)
         (Listed, Problem) = (null, problem);
     }
 
-    private DeltaMetadata? List(bool write, CancellationToken cancel)
+    private Look List(bool write, CancellationToken cancel)
     {
         string delta = game.Delta!, collaborator = data.Collaborator;
         DeltaMetadata? listed = null;
@@ -86,16 +106,17 @@ internal sealed class OwnChanges(Game game, GameData data, Logger log)
             _seen = null;
             throw;
         }
-        if (write && _unwritten != null)
-            try
-            {
-                DeltaFolder.Write(delta, _unwritten, cancel);
-                _unwritten = null;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                if (listed != null) log.LogWarning($"Could not save the list of your changes: {ex.Message}");
-            }
-        return listed;
+        string notSaved = write ? Save(cancel) : "";
+        if (notSaved.Length > 0 && notSaved != NotSaved) log.LogWarning(notSaved);
+        return new Look(listed, notSaved);
+    }
+
+    private string Save(CancellationToken cancel)
+    {
+        if (_unwritten == null) return "";
+        try { DeltaFolder.Write(game.Delta!, _unwritten, cancel); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return CouldNotSave + ex.Message; }
+        _unwritten = null;
+        return "";
     }
 }

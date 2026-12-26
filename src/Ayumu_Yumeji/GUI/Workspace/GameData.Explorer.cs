@@ -8,11 +8,13 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class GameData
 {
-    private const int MarksDelayMs = 600;
-    private const string SharedLine = "S\n";
+    private const int MarksDelayMs = 600, ShareAgainMs = 2000;
+    private const string SharedLine = "S\n", SharedMarks = "map notes and debug rooms", SharedRanges = "number ranges";
+    public const string CouldNotShare = "Could not save the shared ";
 
     private int _marksSeen, _marksWritten;
-    private long _marksChangedAt;
+    private long _marksChangedAt, _askedToShareAt;
+    private Task<bool>? _canShare;
     private bool _marksNotShared;
     private string _notesKept = "";
     private string? _arrangement;
@@ -37,7 +39,7 @@ internal sealed partial class GameData
         if (OwnFile.Read(NotesFile) is not { } now || now == _notesKept) return;
         if (ExplorerMarks.Of(now) is { } there)
         {
-            Marks.TakeIn(ExplorerMarks.Of(_notesKept) ?? new(), there);
+            Marks.TakeOwn(ExplorerMarks.Of(_notesKept) ?? new(), there, _sharedMarks, notShared: !now.EndsWith(SharedLine, StringComparison.Ordinal));
             _notesKept = now;
         }
         else OwnFile.StartOver(NotesFile, "it isn't a list of notes");
@@ -53,7 +55,7 @@ internal sealed partial class GameData
 
     private void Forget(int map)
     {
-        Marks.SetNote(map, "");
+        Marks.Settle(map, "");
         Marks.SetBookmark(map, false);
         Marks.SetDebugRoom(map, false);
         if (Center == map) SetCenter(map, false);
@@ -72,33 +74,54 @@ internal sealed partial class GameData
     {
         long now = Environment.TickCount64;
         if (_marksSeen != Marks.NotesVersion) (_marksSeen, _marksChangedAt) = (Marks.NotesVersion, now);
-        else if (_marksSeen != _marksWritten && now - _marksChangedAt >= MarksDelayMs) WriteMarks();
+        else if (_marksSeen != _marksWritten && now - _marksChangedAt >= MarksDelayMs || CanShareAgain(now)) WriteMarks();
+    }
+
+    private bool CanShareAgain(long now)
+    {
+        if (NotShared.Length == 0) return false;
+        if (_canShare is { IsCompleted: true } asked)
+        {
+            _canShare = null;
+            return asked.Result;
+        }
+        if (_canShare != null || now - _askedToShareAt < ShareAgainMs) return false;
+        string file = ProjectFile.Target(_game!);
+        (_canShare, _askedToShareAt) = (Task.Run(() => SafeWrite.CanWrite(file)), now);
+        return false;
     }
 
     private void FinishMarks()
     {
-        if (_marksWritten != Marks.NotesVersion || _marksNotShared) WriteMarks();
+        if (_marksWritten != Marks.NotesVersion || _marksNotShared || NotShared.Length > 0) WriteMarks();
     }
 
     private void WriteMarks()
     {
         if (_writes.Finish()) WasRead(ReadNotes);
+        bool marks = _marksNotShared || _marksWritten != Marks.NotesVersion;
         try
         {
-            Update(data => data with { DebugRooms = [.. Marks.DebugRooms.Order()], Notes = new(Marks.Notes) });
-            _marksNotShared = Shared == null && _sharedMarks != null;
+            Update(data => data with { Ranges = RangesToShare(data.Ranges), DebugRooms = [.. Marks.DebugRooms.Order()], Notes = Marks.NotesToShare() });
+            (_marksNotShared, _rangesNotShared, NotShared) = (Shared == null && _sharedMarks != null, null, "");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _marksNotShared = true;
-            Logger.Current.LogWarning($"Could not save the shared notes: {ex.Message}");
+            _marksNotShared = marks;
+            string problem = CouldNotShare + (_rangesNotShared == null ? SharedMarks : marks ? $"{SharedRanges}, {SharedMarks}" : SharedRanges) + $": {ex.Message}";
+            if (problem != NotShared) Logger.Current.LogWarning(problem);
+            NotShared = problem;
         }
-        finally { PutNotes(); }
+        finally
+        {
+            if (marks || _marksWritten != Marks.NotesVersion) PutNotes();
+        }
     }
 
     private void PutNotes()
     {
+        string was = _notesKept;
         (_marksWritten, _marksSeen, _notesKept) = (Marks.NotesVersion, Marks.NotesVersion, Marks.NotesText() + (Shared != null && !_marksNotShared ? SharedLine : ""));
-        _writes.Put(NotesFile, _notesKept);
+        if (_notesKept != was) _writes.Put(NotesFile, _notesKept);
     }
 }

@@ -168,6 +168,7 @@ internal sealed partial class MainWindow
         FillUnsaved(static _ => true);
         ImGui.BeginTooltip();
         UI.NameLines(_unsavedFiles);
+        UI.ProblemLines(_whyUnsaved);
         ImGui.EndTooltip();
     }
 

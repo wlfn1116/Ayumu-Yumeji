@@ -7,10 +7,18 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class CollaborationTab(Workspace work) : ITab
 {
-    public const string Experiment = "collaboration";
+    public const string Experiment = "collaboration", Name = "Collaboration";
 
-    public string Title => "Collaboration";
+    public string Title => Name;
     public bool Available => work.Settings.Experiment(Experiment);
+
+    private string NotListed => _ownChanges?.NotSaved ?? "";
+
+    public int Unsaved => NotListed.Length > 0 || work.Data.NotShared.Length > 0 ? 1 : 0;
+
+    public IEnumerable<string> UnsavedFiles => Unsaved > 0 && work.Game is { } game ? [Path.GetFileName(ProjectFile.Target(game))] : [];
+
+    public IEnumerable<string> WhyUnsaved => ((string[])[NotListed, work.Data.NotShared]).Where(why => why.Length > 0);
 
     private const int LastListMs = 30_000;
 
@@ -40,6 +48,18 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
         if (work.Game is not { } game || game.Folder == _otherOf) return;
         Show(game, null, _otherFolder);
         _files = null;
+    }
+
+    public void SaveAll()
+    {
+        work.Data.ShareAgain();
+        _ownChanges?.SaveAgain();
+    }
+
+    public void Discard()
+    {
+        work.Data.LeaveNotShared();
+        _ownChanges?.LeaveUnsaved();
     }
 
     public void Draw()

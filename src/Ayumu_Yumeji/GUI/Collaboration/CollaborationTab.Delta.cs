@@ -15,6 +15,7 @@ internal sealed partial class CollaborationTab
     private (DeltaMetadata? Of, string? Text) _outside;
     private (DeltaMetadata? Of, float Widest) _ownNames;
     private readonly List<int> _own = [];
+    private bool _wasUnsaved;
 
     private CollaborationMode Mode => work.Data.Mode ?? new(false, "");
 
@@ -83,6 +84,7 @@ internal sealed partial class CollaborationTab
     private void DrawOwn(OwnChanges own)
     {
         if (own.Problem.Length > 0) WrappedText(Yellow, own.Problem);
+        if (own.NotSaved.Length > 0) WrappedText(Yellow, own.NotSaved);
         if (own.Listed is not { Changes.Count: > 0 } meta) return;
         ImGui.Spacing();
         if (!ReferenceEquals(_outside.Of, meta)) _outside = (meta, work.Data.OwnRange()?.Outside(meta.Changes));
@@ -187,6 +189,13 @@ internal sealed partial class CollaborationTab
         PutBackCutOff();
         Follow(work.Game is { Delta: not null } game ? game : null);
         if (!_merging.Running) _ownChanges?.Frame();
+        bool unsaved = Unsaved > 0;
+        if (_wasUnsaved && !unsaved)
+        {
+            work.Solved(OwnChanges.CouldNotSave);
+            work.Solved(GameData.CouldNotShare);
+        }
+        _wasUnsaved = unsaved;
     }
 
     private void Follow(Game? game)

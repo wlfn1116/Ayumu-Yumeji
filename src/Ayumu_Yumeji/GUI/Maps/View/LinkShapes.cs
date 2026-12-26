@@ -6,7 +6,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed class LinkShapes
 {
-    private const float LineWidth = 1.5f, LineCore = LineWidth * 0.5f - 0.5f, LineEdge = LineWidth * 0.5f + 0.5f, WallShare = 0.4f;
+    private const float LineWidth = 1.5f, LineCore = LineWidth * 0.5f - 0.5f, LineEdge = LineWidth * 0.5f + 0.5f;
+    private const float MostWall = 2.5f, WallShare = 0.4f;
     private const int MostCorners = ushort.MaxValue, MostJoined = 8000;
 
     private readonly record struct Rim(Vector2 Solid, Vector2 Faded, int Opens = 0)
@@ -33,7 +34,7 @@ internal sealed class LinkShapes
         var circle = new Vector2[dl.Path.Size - 1];
         for (int i = 0; i < circle.Length; i++) circle[i] = dl.Path[i];
         dl.PathClear();
-        float slant = 1f / MathF.Cos(MathF.PI / circle.Length), wall = MathF.Min(LineWidth, radius * WallShare), solid = radius - slant * 0.5f;
+        float slant = 1f / MathF.Cos(MathF.PI / circle.Length), wall = MathF.Min(MostWall, radius * WallShare), solid = radius - slant * 0.5f;
         _solid = Array.ConvertAll(circle, corner => corner * (solid / radius));
         _faded = Array.ConvertAll(circle, corner => corner * ((radius + slant * 0.5f) / radius));
         (_hole, _fadedHole) = ((radius - slant * (wall - 0.5f)) / solid, (radius - slant * (wall + 0.5f)) / solid);

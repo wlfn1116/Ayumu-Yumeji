@@ -57,7 +57,7 @@ public static class ProjectFile
 
     public static string? Found(Game game)
     {
-        if (game.Delta is { } delta && DeltaFolder.Project(delta) != null) return Path.Combine(delta, DeltaFolder.MetadataFile);
+        if (game.Delta is { } delta && DeltaFolder.HasProject(delta)) return Path.Combine(delta, DeltaFolder.MetadataFile);
         string file = InGame(game);
         return File.Exists(file) ? file : null;
     }
@@ -89,7 +89,7 @@ public static class ProjectFile
         if (game.ReadOnly) throw new ReadOnlyGameException();
         ProjectData? was;
         try { was = Stored(game); }
-        catch (JsonException) { throw new IOException($"{Name} is damaged or from a newer version, so it was left as it is."); }
+        catch (JsonException) { throw new IOException($"{Path.GetFileName(Target(game))} is damaged or from a newer version, so it was left as it is."); }
         var next = change(was);
         if (game.Delta is { } delta) DeltaFolder.WriteProject(delta, next, game.Title);
         else SafeWrite.Update(Target(game), JsonSerializer.SerializeToUtf8Bytes(next, ProjectJson.Default.ProjectData));
@@ -101,7 +101,7 @@ public static class ProjectFile
         if (game.ReadOnly) throw new ReadOnlyGameException();
         if (game.Delta is { } delta)
         {
-            if (DeltaFolder.Project(delta) != null) DeltaFolder.WriteProject(delta, null, game.Title);
+            if (DeltaFolder.HasProject(delta)) DeltaFolder.WriteProject(delta, null, game.Title);
         }
         else if (File.Exists(Target(game))) game.Discard(Target(game), keepDeleted);
     }

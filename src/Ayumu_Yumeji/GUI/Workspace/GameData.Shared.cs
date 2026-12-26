@@ -8,7 +8,11 @@ internal sealed partial class GameData
 {
     public ProjectData? Shared { get; private set; }
     public string? SharedAt { get; private set; }
+    public string NotShared { get; private set; } = "";
     private ExplorerMarks? _sharedMarks;
+    private (List<NumberRange> Typed, List<NumberRange> Known)? _rangesNotShared;
+
+    private bool IsShared => _sharedMarks != null && SharedAt != null;
 
     public bool SharedLocked => Shared != null && _game is { ReadOnly: true };
 
@@ -30,7 +34,7 @@ internal sealed partial class GameData
     {
         var now = new ExplorerMarks();
         now.Replace(data.Notes, data.DebugRooms);
-        if (_sharedMarks is { } was) Marks.TakeIn(was, now);
+        if (_sharedMarks is { } was) Marks.TakeShared(was, now);
         else UseInstead(now);
         _sharedMarks = now;
     }
@@ -38,7 +42,7 @@ internal sealed partial class GameData
     private void UseInstead(ExplorerMarks shared)
     {
         bool own = _notesKept.Length > 0 && !_notesKept.EndsWith(SharedLine, StringComparison.Ordinal);
-        if (own && (Marks.Notes.Any(note => shared.Note(note.Key) != note.Value) || Marks.DebugRooms.Any(map => !shared.IsDebugRoom(map))))
+        if (own && (Marks.Notes.Any(note => !Marks.Theirs.ContainsKey(note.Key) && shared.Note(note.Key) != note.Value) || Marks.DebugRooms.Any(map => !shared.IsDebugRoom(map))))
         {
             string copy = Enumerable.Range(1, int.MaxValue).Select(n => Path.Combine(Explorer, n == 1 ? "notes.own.txt" : $"notes.own.{n}.txt")).First(name => !File.Exists(name));
             own = OwnFile.TryCopy(NotesFile, copy);
@@ -50,7 +54,8 @@ internal sealed partial class GameData
 
     private void Update(Func<ProjectData, ProjectData> change)
     {
-        if (Shared is not { } data || _game is not { ReadOnly: false } game) return;
+        if (!IsShared || _game is not { ReadOnly: false } game) return;
+        var data = Shared ?? Own();
         Shared = ProjectFile.Change(game, was =>
         {
             TakeIn(was ?? data);
@@ -60,10 +65,37 @@ internal sealed partial class GameData
         TakeIn(Shared);
     }
 
+    private ProjectData Own() => new(_ranges, [.. Marks.DebugRooms.Order()], Marks.NotesToShare(), _runsOn);
+
+    private List<NumberRange> RangesToShare(List<NumberRange> there) => _rangesNotShared is var (typed, known)
+        ? [.. typed.Where(range => !known.Contains(range) || there.Contains(range)), .. there.Except(known).Except(typed)]
+        : there;
+
+    public void ShareAgain()
+    {
+        if (NotShared.Length > 0) WriteMarks();
+    }
+
+    public void LeaveNotShared()
+    {
+        if (NotShared.Length == 0) return;
+        bool marks = _marksNotShared || _marksWritten != Marks.NotesVersion;
+        if (_writes.Finish()) WasRead(ReadNotes);
+        if (marks)
+        {
+            _marksNotShared = true;
+            PutNotes();
+            _writes.Finish();
+        }
+        (_marksNotShared, _rangesNotShared, NotShared) = (false, null, "");
+        if (marks && _sharedMarks is { } shared) UseInstead(shared);
+        _marksWritten = _marksSeen = Marks.NotesVersion;
+    }
+
     public void Share()
     {
         if (_game is not { } game) return;
-        ProjectFile.Change(game, was => was ?? new ProjectData(_ranges, [.. Marks.DebugRooms.Order()], new(Marks.Notes), _runsOn));
+        ProjectFile.Change(game, was => was ?? Own());
         Reread(game);
     }
 
@@ -73,12 +105,13 @@ internal sealed partial class GameData
         if (Shared is { } data)
         {
             if (data.Players is { } players) KeepRunsOn(players);
-            KeepRanges([.. data.Ranges, .. _ranges.Where(own => !data.Ranges.Exists(range => range.Name == own.Name))]);
+            var ranges = Ranges;
+            KeepRanges([.. ranges, .. _ranges.Where(own => !ranges.Exists(range => range.Name == own.Name))]);
             _writes.Put(NotesFile, _notesKept = Marks.NotesText());
             if (!_writes.Finish()) throw new IOException("They couldn't be saved on this computer.");
         }
         ProjectFile.Remove(game, keepDeleted || Shared == null);
-        (_sharedMarks, _marksNotShared) = (null, false);
+        (_sharedMarks, _marksNotShared, _rangesNotShared, NotShared) = (null, false, null, "");
         Reread(game);
     }
 }

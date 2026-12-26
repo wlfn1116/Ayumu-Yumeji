@@ -8,14 +8,16 @@ public sealed class ExplorerMarks
     private const string NotesHead = "Ayumu Yumeji Explorer notes 1", ArrangementHead = "Ayumu Yumeji Explorer arrangement 1";
     private const float FarthestPlace = 100_000f;
 
-    private readonly Dictionary<int, string> _notes = [];
+    private readonly Dictionary<int, string> _notes = [], _theirs = [];
     private readonly HashSet<int> _bookmarks = [], _debugRooms = [];
 
     public IReadOnlyDictionary<int, string> Notes => _notes;
+    public IReadOnlyDictionary<int, string> Theirs => _theirs;
     public IReadOnlyCollection<int> Bookmarks => _bookmarks;
     public IReadOnlyCollection<int> DebugRooms => _debugRooms;
     public int NotesVersion { get; private set; }
     public int DebugRoomsVersion { get; private set; }
+    public int TheirsVersion { get; private set; }
 
     public string Note(int map) => _notes.GetValueOrDefault(map, "");
 
@@ -27,7 +29,37 @@ public sealed class ExplorerMarks
     {
         if (text.Length == 0 ? !_notes.Remove(map) : _notes.TryGetValue(map, out string? was) && was == text) return;
         if (text.Length > 0) _notes[map] = text;
+        if (_theirs.GetValueOrDefault(map) == text) _theirs.Remove(map);
         NotesVersion++;
+    }
+
+    private void SetTheirs(int map, string? text)
+    {
+        if (text == Note(map)) text = null;
+        if (_theirs.GetValueOrDefault(map) == text) return;
+        NotesVersion++;
+        if (text == null)
+        {
+            _theirs.Remove(map);
+            return;
+        }
+        _theirs[map] = text;
+        TheirsVersion++;
+    }
+
+    public void Settle(int map, string note)
+    {
+        SetTheirs(map, null);
+        SetNote(map, note);
+    }
+
+    public Dictionary<int, string> NotesToShare()
+    {
+        var notes = new Dictionary<int, string>(_notes);
+        foreach (var (map, theirs) in _theirs)
+            if (theirs.Length > 0) notes[map] = theirs;
+            else notes.Remove(map);
+        return notes;
     }
 
     public void SetBookmark(int map, bool on)
@@ -51,9 +83,17 @@ public sealed class ExplorerMarks
 
     public void Replace(IReadOnlyDictionary<int, string> notes, IEnumerable<int> debugRooms)
     {
+        var asked = _theirs.Keys.Select(map => (Map: map, Note: Note(map))).ToList();
         _notes.Clear();
+        _theirs.Clear();
         foreach (var (map, note) in notes)
             if (map > 0 && note.Length > 0) _notes[map] = note;
+        foreach (var (map, yours) in asked)
+        {
+            string theirs = Note(map);
+            SetNote(map, yours);
+            SetTheirs(map, theirs);
+        }
         NotesVersion++;
         var rooms = debugRooms.Where(map => map > 0).ToHashSet();
         if (_debugRooms.SetEquals(rooms)) return;
@@ -62,10 +102,26 @@ public sealed class ExplorerMarks
         DebugRoomsVersion++;
     }
 
-    public void TakeIn(ExplorerMarks was, ExplorerMarks now)
+    public void TakeShared(ExplorerMarks was, ExplorerMarks now) => TakeIn(was, now, SetTheirs);
+
+    public void TakeOwn(ExplorerMarks was, ExplorerMarks now, ExplorerMarks? shared, bool notShared) => TakeIn(was, now, (map, after) =>
+    {
+        string mine = Note(map);
+        if (mine != shared?.Note(map) || !notShared && !now._theirs.ContainsKey(map)) return;
+        SetNote(map, after);
+        SetTheirs(map, mine);
+    });
+
+    private void TakeIn(ExplorerMarks was, ExplorerMarks now, Action<int, string> bothChanged)
     {
         foreach (int map in was._notes.Keys.Union(now._notes.Keys))
-            if (Note(map) == was.Note(map)) SetNote(map, now.Note(map));
+        {
+            string before = was.Note(map), after = now.Note(map);
+            if (Note(map) == before) SetNote(map, after);
+            else if (after != before) bothChanged(map, after);
+        }
+        foreach (int map in was._theirs.Keys.Union(now._theirs.Keys))
+            if (_theirs.GetValueOrDefault(map) == was._theirs.GetValueOrDefault(map)) SetTheirs(map, now._theirs.GetValueOrDefault(map));
         foreach (int map in was._bookmarks.Union(now._bookmarks))
             if (IsBookmarked(map) == was.IsBookmarked(map)) SetBookmark(map, now.IsBookmarked(map));
         foreach (int map in was._debugRooms.Union(now._debugRooms))
@@ -77,10 +133,12 @@ public sealed class ExplorerMarks
         var text = new StringBuilder(NotesHead).Append('\n');
         foreach (int map in _bookmarks.Order()) text.Append(CultureInfo.InvariantCulture, $"B {map}\n");
         foreach (int map in _debugRooms.Order()) text.Append(CultureInfo.InvariantCulture, $"D {map}\n");
-        foreach (var (map, note) in _notes.OrderBy(entry => entry.Key))
-            text.Append(CultureInfo.InvariantCulture, $"N {map} ").Append(note.Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n")).Append('\n');
+        foreach (var (map, note) in _notes.OrderBy(entry => entry.Key)) text.Append(CultureInfo.InvariantCulture, $"N {map} {Escape(note)}\n");
+        foreach (var (map, theirs) in _theirs.OrderBy(entry => entry.Key)) text.Append(CultureInfo.InvariantCulture, $"T {map} {Escape(theirs)}\n");
         return text.ToString();
     }
+
+    private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n");
 
     private static string Unescape(string text)
     {
@@ -141,6 +199,7 @@ public sealed class ExplorerMarks
             else if (part.Length >= 2 && part[0] == "D" && int.TryParse(part[1], out int debugRoom) && debugRoom > 0) _debugRooms.Add(debugRoom);
             else if (part.Length == 3 && part[0] == "N" && int.TryParse(part[1], out int map) && map > 0 && Unescape(part[2]) is { Length: > 0 } note)
                 _notes[map] = note;
+            else if (part.Length == 3 && part[0] == "T" && int.TryParse(part[1], out int asked) && asked > 0) SetTheirs(asked, Unescape(part[2]));
         }
     }
 }

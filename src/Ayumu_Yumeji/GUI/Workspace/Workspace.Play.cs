@@ -24,7 +24,7 @@ internal sealed partial class Workspace
             Log.LogWarning(PlayProblem = problem);
             return;
         }
-        if (UnsavedMaps() > 0) Log.LogWarning("The game runs from its saved files, so unsaved changes aren't included.");
+        if (UnsavedMaps() > UnsavedIn(CollaborationTab.Name)) Log.LogWarning("The game runs from its saved files, so unsaved changes aren't included.");
         Launch(player, own, root, folder, arguments, command => $"Started {command}");
     }
 

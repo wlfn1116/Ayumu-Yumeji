@@ -143,6 +143,17 @@ public static partial class SafeWrite
         return game == null || Directory.Exists(folder) ? null : folder;
     }
 
+    public static bool CanWrite(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return Directory.Exists(Path.GetDirectoryName(path));
+            File.OpenHandle(path, access: FileAccess.ReadWrite, share: FileShare.None).Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     public static void CheckThere(string? folder)
     {
         if (folder != null && !Directory.Exists(folder)) throw new DirectoryNotFoundException($"The folder {folder} is missing.");

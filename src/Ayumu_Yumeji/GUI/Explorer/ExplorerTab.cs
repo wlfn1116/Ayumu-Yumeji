@@ -51,7 +51,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
         (_historyAt, _stepped, _previewRoute, _pictureTo) = (-1, 0, null, null);
         (_menuSearch, _menuSearchOf, _solvedOf, _namesOf, _labelsOf, _hiddenOf, _blocks, _paneOf) = (null, default, default, default, default, default, default, default);
         (_overviewOf, _unsureOf, _linkKeyOf, _conditionsOf, _bookmarksOf, _markedOf) = (default, default, default, default, default, default);
-        (_fit, _follow, _move, _glide) = (true, false, null, null);
+        (_fit, _follow, _move, _glide, _askNotes, _askedNotes) = (true, false, null, null, false, 0);
         (_styled, _open, _openOf, _links, _linksOf, _connectedOf, _nearFor, _tickedOf) = (null, null, default, null!, default, default, default, default);
         ForgetRoutes();
         (_wasAlone, _viewBefore) = (false, null);
@@ -120,6 +120,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
             _floatingPane.End();
         }
         else if (floating) _previewRoute = null;
+        DrawChangedNotes(graph);
         Keys(graph);
         Remember();
         FollowMarks(graph);

@@ -104,16 +104,9 @@ internal sealed partial class CollaborationTab
 
     private void SaveRanges(string? mine, bool changed)
     {
-        try
-        {
-            if (mine != null) work.Data.Collaborator = _mine = mine;
-            if (changed) work.Data.SetRanges([.. _ranges]);
-            _outside = default;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            work.Log.LogWarning("Could not save the number ranges: " + ex.Message);
-        }
+        if (mine != null) work.Data.Collaborator = _mine = mine;
+        if (changed) work.Data.SetRanges([.. _ranges]);
+        _outside = default;
     }
 
     private void DrawShared(Game game, float width)
@@ -130,8 +123,8 @@ internal sealed partial class CollaborationTab
         if (data.SharedAt != null)
         {
             ImGui.PushTextWrapPos(0f);
-            ColoredText(data.Shared == null ? Yellow : Gray,
-                data.Shared == null ? $"Can't read {data.SharedAt}, so the ones on this computer are used." : $"Saved in {data.SharedAt}.");
+            ColoredText(data.Shared == null || data.NotShared.Length > 0 ? Yellow : Gray,
+                data.NotShared.Length > 0 ? data.NotShared : data.Shared == null ? $"Can't read {data.SharedAt}, so the ones on this computer are used." : $"Saved in {data.SharedAt}.");
             ImGui.PopTextWrapPos();
         }
         EndCard();

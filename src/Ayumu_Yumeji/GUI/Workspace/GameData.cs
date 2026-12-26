@@ -133,15 +133,17 @@ internal sealed partial class GameData(string configDir, string key)
         }
     }
 
-    public List<NumberRange> Ranges => Shared?.Ranges ?? _ranges;
+    public List<NumberRange> Ranges => _rangesNotShared?.Typed ?? Shared?.Ranges ?? _ranges;
 
     public NumberRange? OwnRange() => _collaborator.Length > 0 ? Ranges.Find(range => range.Name == _collaborator) : null;
 
     public void SetRanges(List<NumberRange> ranges)
     {
         var known = Ranges;
-        KeepRanges(Shared == null ? ranges : [.. _ranges.Except(known.Except(ranges)).Union(ranges.Except(known))]);
-        Update(data => data with { Ranges = [.. ranges, .. data.Ranges.Except(known).Except(ranges)] });
+        KeepRanges(ReferenceEquals(known, _ranges) ? ranges : [.. _ranges.Except(known.Except(ranges)).Union(ranges.Except(known))]);
+        if (!IsShared) return;
+        _rangesNotShared = (ranges, _rangesNotShared?.Known ?? known);
+        WriteMarks();
     }
 
     private void KeepRanges(List<NumberRange> ranges)

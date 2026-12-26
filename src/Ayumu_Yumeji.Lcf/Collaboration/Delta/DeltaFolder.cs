@@ -348,10 +348,12 @@ public static partial class DeltaFolder
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
 
-    internal static ProjectData? Project(string delta)
+    internal static ProjectData? Project(string delta) => Stored(delta)?.Project;
+
+    internal static bool HasProject(string delta)
     {
-        try { return Stored(delta)?.Project; }
-        catch (JsonException) { return null; }
+        try { return Project(delta) != null; }
+        catch (JsonException) { return true; }
     }
 
     private static DeltaMetadata? Stored(string delta)

@@ -9,7 +9,7 @@ internal sealed partial class MainWindow
 
     internal bool Unsaved => !Closing && (UI.Editing || _work.UnsavedMaps() > 0);
 
-    private readonly List<string> _unsavedFiles = [];
+    private readonly List<string> _unsavedFiles = [], _whyUnsaved = [];
     private List<string> _saveProblems = [];
     private readonly List<string> _changedFiles = [];
 
@@ -47,6 +47,7 @@ internal sealed partial class MainWindow
         }
         ImGui.TextUnformatted(count == 1 ? "1 file has unsaved changes:" : $"{count} files have unsaved changes:");
         UI.DialogList(_unsavedFiles);
+        UI.ProblemLines(_whyUnsaved);
         UI.ProblemLines(_saveProblems);
         ImGui.Spacing();
         void Go()
@@ -80,8 +81,13 @@ internal sealed partial class MainWindow
     private void FillUnsaved(Func<ITab, bool> asked)
     {
         _unsavedFiles.Clear();
+        _whyUnsaved.Clear();
         foreach (var tab in _tabs)
-            if (asked(tab)) _unsavedFiles.AddRange(tab.UnsavedFiles);
+            if (asked(tab))
+            {
+                _unsavedFiles.AddRange(tab.UnsavedFiles);
+                _whyUnsaved.AddRange(tab.WhyUnsaved);
+            }
     }
 
     private const string ChangedPopup = "File changed";
