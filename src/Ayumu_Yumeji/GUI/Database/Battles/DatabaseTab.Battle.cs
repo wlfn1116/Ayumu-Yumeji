@@ -118,7 +118,7 @@ internal sealed partial class DatabaseTab
         if (BeginDialog("Maximum number###battle_commands_count"))
         {
             CountBox("Battle commands", ref _battleCount);
-            _battleCount = Math.Clamp(_battleCount, 1, DbSections.Most(DbSections.Battle));
+            _battleCount = Math.Clamp(_battleCount, 1, Math.Max(count, DbSections.Most(DbSections.Battle)));
             if (_battleCount < count)
                 ColoredText(Yellow, count == _battleCount + 1 ? $"Command {count} is deleted." : $"Commands {_battleCount + 1} to {count} are deleted.");
             if (DialogButtons(ready: _battleCount != count))

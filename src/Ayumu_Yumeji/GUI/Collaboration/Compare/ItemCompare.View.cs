@@ -194,9 +194,13 @@ internal sealed partial class ItemCompare
         DrawMarks(dl, layer, view);
         if (_spot is (int sx, int sy) && !MapCanvas.Flash(dl, view.At(sx, sy), view.At(sx + 1, sy + 1), _lookedAt)) _spot = null;
         var under = hovered && !keys ? view.Under(ImGui.GetIO().MousePos, map) : null;
-        if (under is (int hx, int hy)) dl.AddOutline(view.At(hx, hy), view.At(hx + 1, hy + 1), Rgba(255, 255, 255, 110));
+        if (under is (int hx, int hy))
+        {
+            _cursor.Place(hx, hy);
+            dl.AddOutline(view.At(hx, hy), view.At(hx + 1, hy + 1), Rgba(255, 255, 255, 110));
+        }
         if (keys) GridCursor.Draw(dl, view.At(_cursor.X, _cursor.Y), view.At(_cursor.X + 1, _cursor.Y + 1), inside: true);
-        DrawKey(dl, origin, size, covers);
+        DrawKey(dl, clear, room);
         if (layer.Scene.Problem != null) MapCanvas.ViewNote(dl, origin, layer.Scene.Problem, covers);
         dl.PopClipRect();
 
@@ -330,25 +334,31 @@ internal sealed partial class ItemCompare
     private static readonly (string Name, ThemeColor Color)[] KeyNames =
         [("Added", Theme.Added), ("Removed", Theme.Removed), ("Changed", Theme.Changed), ("Moved", Theme.Moved), ("Conflict", Theme.Conflict)];
 
-    private void DrawKey(ImDrawListPtr dl, Vector2 origin, Vector2 size, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers)
+    private void DrawKey(ImDrawListPtr dl, Vector2 clear, Vector2 room)
     {
         var used = _marks.Where(mark => Shows(mark.Change) && (mark.Spots.Length > 0 || mark.Squares.Count > 0)).Select(mark => ColorOf(mark.Change)).ToHashSet();
         var names = KeyNames.Where(key => used.Contains(key.Color)).ToList();
         if (names.Count == 0) return;
         Vector2 pad = new(MathF.Round(Em(0.4f)), MathF.Round(Em(0.25f)));
         float line = ImGui.GetTextLineHeight(), side = SwatchSide, gap = MathF.Round(Em(0.3f)), apart = MathF.Round(Em(0.8f));
-        float wide = names.Sum(key => side + gap + TextWidth(key.Name)) + apart * (names.Count - 1);
-        Vector2 box = new(MathF.Round(wide) + pad.X * 2f, line + pad.Y * 2f);
-        float top = origin.Y + size.Y - pad.X - box.Y;
-        Vector2 at = Snap(new Vector2(PanePlace.Uncovered(origin.X, pad.X, top, top + box.Y, covers), top));
-        dl.AddRectFilled(at, at + box, Rgba(10, 11, 14, 225), pad.Y);
-        float x = at.X + pad.X;
-        foreach (var (name, color) in names)
+        float limit = room.X - pad.X * 4f, last = MathF.Max(0f, room.Y * 0.5f - line - pad.Y * 2f), wide = 0f;
+        Vector2 next = default;
+        var places = new Vector2[names.Count];
+        for (int i = 0; i < places.Length; i++)
         {
-            Vector2 min = Snap(new Vector2(x, at.Y + (box.Y - side) * 0.5f));
+            float own = side + gap + TextWidth(names[i].Name);
+            if (next.X > 0f && next.X + own > limit && next.Y + line <= last) next = new Vector2(0f, next.Y + line);
+            places[i] = next;
+            wide = MathF.Max(wide, next.X + own);
+            next.X += own + apart;
+        }
+        Vector2 box = new(MathF.Round(wide) + pad.X * 2f, next.Y + line + pad.Y * 2f), at = Snap(new Vector2(clear.X + pad.X, clear.Y + room.Y - pad.X - box.Y));
+        dl.AddRectFilled(at, at + box, Rgba(10, 11, 14, 225), pad.Y);
+        foreach (var ((name, color), place) in names.Zip(places))
+        {
+            Vector2 text = at + pad + place, min = Snap(new Vector2(text.X, text.Y + (line - side) * 0.5f));
             dl.AddRectFilled(min, min + new Vector2(side), ImGui.GetColorU32(color.OnCanvas));
-            dl.AddText(new Vector2(MathF.Round(x + side + gap), at.Y + pad.Y), MapCanvas.LabelText, name);
-            x += side + gap + TextWidth(name) + apart;
+            dl.AddText(new Vector2(MathF.Round(text.X + side + gap), text.Y), MapCanvas.LabelText, name);
         }
     }
 }

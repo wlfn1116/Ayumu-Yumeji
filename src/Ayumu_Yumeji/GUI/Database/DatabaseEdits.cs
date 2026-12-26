@@ -107,8 +107,8 @@ internal sealed class DatabaseEdits(Workspace work)
         if (Glyphs.Button(SaveName(terms), Glyph.Save, filled: unsaved)) Save(terms);
         ImGui.EndDisabled();
         Tip(work.ReadOnly ? ReadOnly
-            : terms == null ? $"Saves {db.File.Name} and keeps a backup of the old file. Ctrl+S"
-            : $"Saves {db.File.Name} and its {work.Translation!.Code} translation, and keeps backups of the old files. Ctrl+S", disabled: true);
+            : terms == null ? $"Saves {db.File.Name}{(work.KeepsBackups(db.File.Path) ? " and keeps a backup of the old file" : "")}. Ctrl+S"
+            : $"Saves {db.File.Name} and its {work.Translation!.Code} translation{(work.KeepsBackups(db.File.Path) ? ", and keeps backups of the old files" : "")}. Ctrl+S", disabled: true);
         ImGui.SameLine(0, InnerGap);
         ImGui.BeginDisabled(!unsaved || work.ReadOnly);
         if (Glyphs.Button("Revert", Glyph.Revert)) ImGui.OpenPopup(RevertTitle);

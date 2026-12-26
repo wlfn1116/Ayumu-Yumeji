@@ -10,7 +10,7 @@ public readonly record struct ThumbnailKey(long Length, long Time, int X, int Y,
 public sealed class ThumbnailFile : IDisposable
 {
     private const uint Magic = 0x48545941, Mark = 0x424D4854;
-    private const ushort Version = 5;
+    private const ushort Version = 6;
     private const int HeaderBytes = 12, EntryBytes = 64;
 
     private readonly record struct Entry(ThumbnailKey Key, long At, int Bytes, int Width, int Height);

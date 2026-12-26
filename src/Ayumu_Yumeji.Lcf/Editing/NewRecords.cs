@@ -21,19 +21,20 @@ public sealed class NewRecords
 
     private readonly Known _known;
     private readonly NumberRange? _range;
+    private readonly List<NumberRange> _others;
     private readonly Func<int, Map?> _open;
     private readonly Dictionary<int, MapChange?> _maps = [];
     private readonly HashSet<(bool Switch, int Id)> _named = [];
 
-    public NewRecords(Database db, GameIndex index, IEnumerable<Map> unsaved, NumberRange? range, Func<int, Map?> maps) : this(db, new Known(db, index, unsaved), range, maps) { }
+    public NewRecords(Database db, GameIndex index, IEnumerable<Map> unsaved, NumberRange? range, Func<int, Map?> maps, List<NumberRange>? others = null) : this(db, new Known(db, index, unsaved), range, others ?? [], maps) { }
 
-    private NewRecords(Database db, Known known, NumberRange? range, Func<int, Map?> open) => (Database, _known, _range, _open) = (db, known, range, open);
+    private NewRecords(Database db, Known known, NumberRange? range, List<NumberRange> others, Func<int, Map?> open) => (Database, _known, _range, _others, _open) = (db, known, range, others, open);
 
     public Database Database { get; }
 
     public bool Outside { get; private set; }
 
-    public NewRecords Draft() => new(Database.Copy(), _known, _range, id => (_maps.GetValueOrDefault(id)?.Map ?? _open(id))?.Copy());
+    public NewRecords Draft() => new(Database.Copy(), _known, _range, _others, id => (_maps.GetValueOrDefault(id)?.Map ?? _open(id))?.Copy());
 
     internal MapChange? On(int id) => _maps.TryGetValue(id, out var known) ? known : _maps[id] = _open(id) is { } map ? new MapChange(map) : null;
 
@@ -56,8 +57,8 @@ public sealed class NewRecords
         if (_range?.Of(switches) is var (from, to))
             for (int own = Math.Max(1, from); own <= to; own++)
                 if (Open(switches, own, from, to)) return own;
-        int free = 1, end = _known.Count(switches);
-        while (!Open(switches, free, free <= end ? 0 : end + 1)) free++;
+        int free = NumberRange.Past(_others, switches, 1), end = _known.Count(switches);
+        while (!Open(switches, free, free <= end ? 0 : end + 1)) free = NumberRange.Past(_others, switches, free + 1);
         return free;
     }
 

@@ -372,6 +372,7 @@ internal sealed partial class MapsTab
         }
         OpenAsked(TabMenu, ref _openTabMenu);
         DrawTabMenu(game);
+        _takeKeys |= ClickTookKeys();
         ImGui.EndChild();
     }
 

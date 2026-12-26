@@ -186,7 +186,7 @@ internal sealed partial class ItemCompare
                     if (pick == MergePick.Parts) _commands.GoToOpen();
                 }
         if (mixed) row.Radio(MixedAs, active: true);
-        if (change == null && item.Options.Contains(DeltaAction.Renumber))
+        if (change == null && item.Options.Contains(DeltaAction.Renumber) && item.Theirs != DeltaAction.Renumber)
         {
             string label = CollaborationTab.Label(_merge!.Theirs, item, DeltaAction.Renumber);
             if (row.Radio(label, item.Action == DeltaAction.Renumber && !waits)) Decide(label, null, () => item.Pick(DeltaAction.Renumber));

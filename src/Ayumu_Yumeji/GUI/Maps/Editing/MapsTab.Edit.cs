@@ -310,11 +310,10 @@ internal sealed partial class MapsTab
 
     private void Resize(Map map, int width, int height)
     {
-        (width, height) = (FileLimits.Side(width), FileLimits.Side(height));
         if (Locked || width == map.Width && height == map.Height) return;
         Deselect();
         var (oldWidth, oldHeight, lower, upper) = (map.Width, map.Height, map.Lower, map.Upper);
-        map.Resize(width, height, Autotile.Plain(TileId.LowerKind(_lowerBrush.Tiles[0])));
+        map.Resize(width, height, Ground());
         Push(new SizeEdit(oldWidth, oldHeight, lower, upper, map.Width, map.Height, [.. map.Lower], [.. map.Upper]));
         _reshaped = true;
     }
@@ -393,7 +392,7 @@ internal sealed partial class MapsTab
 
     public void SaveAll()
     {
-        if (work.TreeUnsaved) work.WriteTree(work.Game!, again: true);
+        if (work.Game is { } game) work.WriteTree(game, again: true);
         Shelve();
         Save([.. _unsaved.Values.Select(doc => doc.Map)]);
     }

@@ -48,7 +48,7 @@ internal sealed partial class MapsTab
         }
         DrawFrameChoice(map, ev, page);
         if (scene.CharSet(page.CharSet) is { } sheet) DrawSheetGraphic(sheet.Texture, sheet.Key, map, ev, page, room);
-        else ColoredText(Gray, $"CharSet\\{page.CharSet} is missing or can't be read.");
+        else if (!scene.ReadsCharSet(page.CharSet)) ColoredText(Gray, $"CharSet\\{page.CharSet} is missing or can't be read.");
     }
 
     private void DrawTileGraphic(Texture palette, Map map, MapEvent ev, EventPage page, Vector2 room)

@@ -36,7 +36,7 @@ internal sealed partial class TranslationTab
         ImGui.BeginDisabled(!po.Dirty || work.ReadOnly);
         if (Glyphs.Button("Save file", Glyph.Save, filled: true) || SavePressed() && po.Dirty) work.TranslationEdits.Save(po);
         ImGui.EndDisabled();
-        Tip(work.ReadOnly ? "The game is open read-only." : "Saves this file's changed entries and keeps the original file as a backup.", disabled: true);
+        Tip(work.ReadOnly ? "The game is open read-only." : $"Saves this file's changed entries{(po.File.Under == null ? " and keeps the original file as a backup" : "")}.", disabled: true);
         if (_stateFor != (po, po.Dirty, po.Done))
         {
             _stateFor = (po, po.Dirty, po.Done);

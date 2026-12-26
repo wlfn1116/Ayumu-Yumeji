@@ -79,7 +79,8 @@ internal sealed partial class Playtest
             problem = $"The game folder has no Save{s.PlaySave:00}.lsd to start from.";
             return null;
         }
-        string? badOn = Numbers(s.PlaySwitchesOn, out var on), badOff = Numbers(s.PlaySwitchesOff, out var off);
+        int most = work.Records(DbSections.Switches).Most;
+        string? badOn = Numbers(s.PlaySwitchesOn, most, out var on), badOff = Numbers(s.PlaySwitchesOff, most, out var off);
         if ((badOn ?? badOff) is { } bad)
         {
             problem = $"Can't read \"{bad}\" in the switches. Use numbers or ranges like 40-45.";
@@ -89,7 +90,7 @@ internal sealed partial class Playtest
         foreach (string part in s.PlayVariables.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] sides = part.Split('=', StringSplitOptions.TrimEntries);
-            if (sides.Length != 2 || !int.TryParse(sides[0], out int id) || id < 1 || id > FileLimits.Names || !int.TryParse(sides[1], out int value))
+            if (sides.Length != 2 || !int.TryParse(sides[0], out int id) || id < 1 || id > work.Records(DbSections.Variables).Most || !int.TryParse(sides[1], out int value))
             {
                 problem = $"Can't read \"{part}\" in the variables. Use pairs like 3=10.";
                 return null;
@@ -143,14 +144,14 @@ internal sealed partial class Playtest
         }
     }
 
-    private static string? Numbers(string text, out List<int> numbers)
+    private static string? Numbers(string text, int most, out List<int> numbers)
     {
         numbers = [];
         foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] ends = part.Split('-', StringSplitOptions.TrimEntries);
-            if (ends.Length == 1 && int.TryParse(ends[0], out int one) && one >= 1 && one <= FileLimits.Names) numbers.Add(one);
-            else if (ends.Length == 2 && int.TryParse(ends[0], out int from) && int.TryParse(ends[1], out int to) && from >= 1 && to >= from && to <= FileLimits.Names)
+            if (ends.Length == 1 && int.TryParse(ends[0], out int one) && one >= 1 && one <= most) numbers.Add(one);
+            else if (ends.Length == 2 && int.TryParse(ends[0], out int from) && int.TryParse(ends[1], out int to) && from >= 1 && to >= from && to <= most)
                 for (int id = from; id <= to; id++) numbers.Add(id);
             else return part;
         }

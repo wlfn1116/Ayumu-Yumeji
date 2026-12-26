@@ -11,6 +11,19 @@ public sealed record NumberRange(string Name, int SwitchFrom, int SwitchTo, int 
 
     public static List<NumberRange> Sound(List<NumberRange>? read) => [.. (read ?? []).Where(range => range is { Name: not null })];
 
+    public static List<NumberRange> Others(IEnumerable<NumberRange>? ranges, string? name) => [.. (ranges ?? []).Where(range => range.Name.Length > 0 && range.Name != name)];
+
+    public static int Past(List<NumberRange> others, bool switches, int id)
+    {
+        int most = DbSections.Most(switches ? DbSections.Switches : DbSections.Variables);
+        for (int free = id; free <= most;)
+        {
+            if (others.Find(range => range.Of(switches) is var (from, to) && from <= free && free <= to) is not { } held) return free;
+            free = Math.Min(held.Of(switches).To, most) + 1;
+        }
+        return id;
+    }
+
     internal static bool Crosses(int first, int last, int from, int to) => Math.Min(first, last) is var start && (start < from || start == from && Math.Max(first, last) >= to);
 
     public string? Outside(IEnumerable<DeltaChange> changes)
@@ -59,7 +72,9 @@ public static class ProjectFile
     {
         if (game.Delta is { } delta && DeltaFolder.Project(delta) is { } shared) return Whole(shared);
         string file = InGame(game);
-        return File.Exists(file) ? Whole(JsonSerializer.Deserialize(File.ReadAllBytes(file), ProjectJson.Default.ProjectData) ?? throw new JsonException()) : null;
+        if (!File.Exists(file)) return null;
+        using var stored = File.OpenRead(file);
+        return Whole(JsonSerializer.Deserialize(stored, ProjectJson.Default.ProjectData) ?? throw new JsonException());
     }
 
     private static ProjectData Whole(ProjectData data) => data with

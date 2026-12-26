@@ -75,7 +75,7 @@ internal sealed partial class CollaborationTab
         if (ImGui.Checkbox("On", ref on)) Switch(game, new CollaborationMode(on, _modeText = folder));
         ImGui.EndDisabled();
         if (HelpHovered(disabled: true)) WrappedTooltip($"Saves your changes to the {Words.Delta} folder and leaves the game folder as it is.");
-        if (_modeProblem.Length > 0) ColoredText(Yellow, _modeProblem);
+        if (_modeProblem.Length > 0) WrappedText(Yellow, _modeProblem);
         if (_ownChanges is { } own) DrawOwn(own);
         EndCard();
     }
@@ -169,7 +169,7 @@ internal sealed partial class CollaborationTab
     };
 
     private static string Described(DeltaItem item) =>
-        item.LeftOut > 0 ? $"{Words.Counted(item.LeftOut, "change")} left out before" : Described(item.Change with { Detail = item.Detail });
+        item.LeftOut > 0 ? $"{Words.Counted(item.LeftOut, "change")} left out before" : Described(item.Change with { Kind = item.Kind, Detail = item.Detail });
 
     private static string Described(DeltaChange change) => change switch
     {
@@ -184,6 +184,7 @@ internal sealed partial class CollaborationTab
     public void Frame()
     {
         TakeMerged();
+        PutBackCutOff();
         Follow(work.Game is { Delta: not null } game ? game : null);
         if (!_merging.Running) _ownChanges?.Frame();
     }

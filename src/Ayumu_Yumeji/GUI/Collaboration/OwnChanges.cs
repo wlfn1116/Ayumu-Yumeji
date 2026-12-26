@@ -75,9 +75,10 @@ internal sealed class OwnChanges(Game game, GameData data, Logger log)
             var now = (files.ToHashCode(), collaborator);
             if (now != _seen)
             {
+                bool decided = collaborator.Length > 0 || _seen is { Collaborator.Length: > 0 };
                 (_seen, _unwritten) = (now, null);
                 var (under, over) = Halves();
-                listed = _unwritten = DeltaFolder.Describe(under, over, collaborator.Length > 0 ? collaborator : null, cancel);
+                listed = _unwritten = DeltaFolder.Describe(under, over, decided ? collaborator : null, cancel);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

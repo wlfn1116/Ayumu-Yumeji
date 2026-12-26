@@ -170,7 +170,11 @@ public sealed partial class Game
             map.Reencode(Encoding, lost);
             lock (_lost) _lost.UnionWith(lost);
         }
-        if (Delta != null && path != null) map.File = InWriteFolder(map.File);
+        if (Delta != null && path != null)
+        {
+            SafeWrite.CheckThere(Delta);
+            map.File = InWriteFolder(map.File);
+        }
         return map;
     }
 

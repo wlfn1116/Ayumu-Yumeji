@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -5,7 +6,7 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed partial class DeltaMerge
 {
     public IReadOnlyList<DeltaItem> Items => _items;
-    public IReadOnlyList<string> Notes => _items.Count > 0 && _standing.Length > 0 ? [.. _notes, _standing] : _notes;
+    public IReadOnlyList<string> Notes => [.. _notes, .. _rangeNotes ??= [.. RangeNotes()], .. _items.Count > 0 && _standing.Length > 0 ? new[] { _standing } : []];
     public int Same { get; private set; }
     public string Identity { get; }
     public string MadeFrom { get; }
@@ -30,8 +31,11 @@ public sealed partial class DeltaMerge
     private readonly GameIndex? _index;
     private readonly Lazy<IReadOnlySet<int>> _reserved;
     private readonly Lazy<ILookup<int, RecordUse>> _turned;
+    private readonly Lazy<(bool Same, bool Alike, Renumbering.Unsure? Uses)[]> _merging;
+    private readonly ConcurrentDictionary<(Game Game, string Part, int Id), Renumbering.Unsure?> _scanned = [];
     private readonly Dictionary<DeltaItem, Renumbering.Unsure> _scans = [];
     private readonly Dictionary<(string Part, int Id), DeltaItem?> _unnamed = [];
+    private readonly ConcurrentDictionary<int, List<(int Event, EventCommand[] Clones)>> _cloning = [];
     private readonly Dictionary<DeltaItem, (IReadOnlyList<DeltaAction> Options, string Why)> _translations = [];
     private Renumbering.Unsure? _uses;
     private List<(DeltaItem Item, DeltaAction Sure)> _sure = [];
@@ -39,7 +43,12 @@ public sealed partial class DeltaMerge
     private string _numbered = "", _standing = "";
 
     private const string Switches = "switches", Variables = "variables", Strings = "strings", ItemsGroup = "items", ActorsGroup = "actors", Commons = "common", Maps = "map";
+    private readonly string _author;
+    private readonly List<DeltaChange> _writes = [];
+    private IReadOnlyList<NumberRange> _ranges = [];
     private NumberRange? _range;
+    private List<NumberRange> _others = [];
+    private List<string>? _rangeNotes;
     private readonly HashSet<(string Group, int Id)> _given = [];
 
     private DeltaMerge(Game game, Game? under, Game over, string delta, string identity, DeltaMetadata? meta, GameIndex? index, IReadOnlyDictionary<string, Placed>? before,
@@ -47,10 +56,12 @@ public sealed partial class DeltaMerge
     {
         (_game, _base, _over, _delta, Identity, MadeFrom, _before, _index) = (game, under, over, delta, identity, meta?.Game ?? "", new(before ?? new Dictionary<string, Placed>()), index);
         (_merged, _renames) = (merged == null ? null : new MergedVersions(Path.Combine(merged, DeltaFolder.Hash(Encoding.UTF8.GetBytes(identity)))), renames);
+        _author = meta?.Collaborator ?? "";
         _reserved = new(() => new[] { game, over }.SelectMany(of => of.Database.CommonEvents.Values)
                                                   .SelectMany(common => EventNumbers.Of(common.Commands, 0, game.Database.Is2003)).ToHashSet());
         _turned = new(() => RecordUses.Switches(game.Database).ToLookup(use => use.Switch, use => use.By));
         _originals = new Originals(game, under, over, meta?.Originals);
+        _merging = new(MergedBefore);
         if (index == null) return;
         _used[Switches] = UsedNumbers.Of(index, game.Database, switches: true);
         _used[Variables] = UsedNumbers.Of(index, game.Database, switches: false);
@@ -99,6 +110,8 @@ public sealed partial class DeltaMerge
         foreach (var change in found.Where(Exact))
             if (merge._before.GetValueOrDefault(Key(change))?.SameBase(change) == false) rebased = merge._before.Remove(Key(change));
         merge._originals.Find(found.Where(change => Exact(change) && change.Section != null && change.Kind != DeltaKind.Added && change.Mergeable && merge.IsChanged(change)));
+        merge.FindLost(found, Exact);
+        merge.HoldNumbers(found);
         merge._freed.UnionWith(found.Where(change => Exact(change) && change is { Part: DeltaChange.TreePart, Kind: DeltaKind.Changed } && merge.OtherKind(change.Id, change.Id) &&
                                                      game.Tree.Maps[change.Id].IsArea && HashOf(game, change, change.Id) == change.Base).Select(change => change.Id));
         merge.DropBareEntries(found, Exact);
@@ -113,23 +126,22 @@ public sealed partial class DeltaMerge
         }
         if (meta != null) merge._items.AddRange(merge.TakenBack([.. found.Select(Key)], rebased));
         foreach (var item in merge._items.Where(i => i.Change.Part == DeltaChange.MapPart))
-            if (item.Action is DeltaAction.Renumber or DeltaAction.Update || item.Match > 0 && item.Match != item.Change.Id || merge.OtherKind(item.Change.Id, item.Change.Id))
+            if (item.Action is DeltaAction.Renumber or DeltaAction.Update || item.Options is [DeltaAction.Keep, DeltaAction.Renumber, ..] || item.Match > 0 && item.Match != item.Change.Id ||
+                merge.OtherKind(item.Change.Id, item.Change.Id))
                 merge._moved.Add(item.Change.Id);
         merge._items.RemoveAll(i => i.Change.Part == DeltaChange.TreePart && merge._moved.Contains(i.Change.Id));
         foreach (var item in merge._items.Where(i => DeltaFolder.TranslatedMap(i.Change) > 0)) merge._translations[item] = (item.Options, item.Why);
-        merge._range = meta?.Collaborator is { Length: > 0 } author ? ranges?.FirstOrDefault(range => range.Name == author) : null;
-        if (merge._range is { } own && own.Outside(found) is { } outside) merge._notes.Add($"{own.Name} writes outside their range: {outside}.");
+        merge._writes.AddRange(found.Where(change => change.Part is Switches or Variables));
+        merge.Read(ranges ?? []);
         merge.Scan(guessing: found.Exists(change => !Exact(change)));
         merge.Question();
         merge.KeepAgain();
         merge.Assign();
-        if (merge._range is { } theirs && merge._items.Exists(i => i.Action == DeltaAction.Renumber && merge.Group(i.Change) is Switches or Variables &&
-                                                                  !theirs.Holds(merge.Group(i.Change) == Switches, i.To)))
-            merge._notes.Add($"{theirs.Name}'s range is full, so some of their numbers go after the highest one.");
         merge.Reopen();
         merge.Settle();
         merge.FindEntries();
         merge.KeepAgain();
+        merge.FindRemovals(found.Find(change => change.Part == DeltaChange.StartPart));
         merge.Number();
         merge.Refresh(merge._items);
         merge.Judge();
@@ -159,12 +171,7 @@ public sealed partial class DeltaMerge
         foreach (var item in _items.Where(i => i.Merge is { Known: true, Whole: null, News: false }).ToList())
         {
             item.Clash = null;
-            if (Missing(item) is { } missing)
-            {
-                (item.Action, item.Options, item.Merge, item.Afresh) = (DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Merge], missing, true);
-                item.Why = Gone;
-            }
-            else if (item.Merge!.LeftBefore > 0)
+            if (item.Merge!.LeftBefore > 0)
                 (item.Action, item.Options, item.Why) = (DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Merge], "You left these changes out when you merged it before.");
             else
             {
@@ -199,14 +206,16 @@ public sealed partial class DeltaMerge
         var (items, missing) = (new List<DeltaItem>(), new List<string>());
         foreach (var (key, was) in _before)
         {
-            if (was.Base == null || was.Hash.Length == 0 || listed.Contains(key) || key.Split(':') is not [not DeltaChange.FilePart and var part, var number] || !int.TryParse(number, out int id)) continue;
+            if (was.Base == null || was.Hash.Length == 0 || listed.Contains(key) || Numbered(key) is not { Part: var part, Id: var id } merged) continue;
             bool added = was.Base.Length == 0;
-            var change = new DeltaChange("", added && part == DeltaChange.MapPart ? DeltaChange.TreePart : part, id, added ? DeltaKind.Removed : DeltaKind.Changed, "", "", added ? null : was.Base);
+            var change = added ? merged with { Part = part == DeltaChange.MapPart ? DeltaChange.TreePart : part, Kind = DeltaKind.Removed } : merged with { Base = was.Base };
             string original = was.BasePlain ?? was.Base;
             if (Now(_game, was.To) is not { } here || here == original || part == DeltaChange.MapPart && _game.Tree.Maps.TryGetValue(was.To, out var now) && now.IsArea) continue;
+            var trace = Traces([new(merged with { Kind = added ? DeltaKind.Added : DeltaKind.Changed, Base = was.Base }, was with { Before = null }, Exact: true)])[0];
+            if (trace is Trace.Undone or Trace.Gone || added && trace != Trace.Here && !was.Untouched(HashOf(_game, merged, was.To))) continue;
             string file = change.Section != null ? _over.Database.File.Path : change.Part == DeltaChange.MapPart ? _over.FileNameOf(id) : _over.Tree.File.Path;
             if (_base == null && !Holds(file)) missing.Add((change with { Part = part, Id = was.To, Name = Name(_game, change, was.To) }).What);
-            else if ((Now(_over, id) ?? "") == original && (added ? Withdrawn(change, was) : Restored(change, was)) is { } item) items.Add(item);
+            else if ((Now(_over, id) ?? "") == original && (added ? Withdrawn(change, was) : Restored(change)) is { } item) items.Add(item);
 
             string? Now(Game game, int at) => was.BasePlain != null ? Plain(game, change, at) : HashOf(game, change, at);
         }
@@ -219,9 +228,9 @@ public sealed partial class DeltaMerge
         return items;
     }
 
-    private DeltaItem? Restored(DeltaChange change, Placed was)
+    private DeltaItem? Restored(DeltaChange change)
     {
-        if (!Earlier(change with { Name = Name(_over, change, change.Id), Detail = Since(change, was) }, exact: true, out var item) || item == null) return null;
+        if (!Earlier(change with { Name = Name(_over, change, change.Id) }, exact: true, out var item) || item == null) return null;
         (item.Action, item.Options, item.Exact, item.Clash) = (DeltaAction.Keep, [DeltaAction.Keep, .. item.Options.Where(option => option != DeltaAction.Keep)], true, null);
         item.Why = $"{Words.Capital(Theirs)} changed it before and has changed it back since.";
         return item;
@@ -244,20 +253,17 @@ public sealed partial class DeltaMerge
         return change.Part == DeltaChange.MapPart ? LcfIO.Readable(() => Load(_over, change.Id) is { } made ? _originals.Map(change, made)?.Plain : null) : null;
     }
 
-    private string Since(DeltaChange change, Placed was)
+    private string? Since(DeltaItem item) => item.Change switch
     {
-        if (change.Section is { } section)
-            return _merged?.Record(section, change.Id, was.Hash) is { } record && DeltaFolder.Record(_over, section, change.Id) is { } now ? RecordMerge.Told(section, record, Renumbered(section, now), Context) : "";
-        return LcfIO.Readable(() => _merged?.Map(change.Id, was.Hash) is { } lcf && Load(_over, change.Id) is { } there
-            ? string.Join(", ", GameCompare.MapChanges(Map.FromBytes(lcf, "", change.Id, _game.Encoding, _game.Database.Is2003), there, _over.Database.ChipsetName, _over.Database.ChipsetName)) : null) ?? "";
-    }
-
-    private ItemMerge? Missing(DeltaItem item)
-    {
-        if (!item.Merge!.Again || _before.GetValueOrDefault(Key(item.Change)) is not { } was || HashOf(_game, item.Change, was.To) is not { } now || was.Untouched(now)) return null;
-        return Combine(item.Change, was.To, was, item.Exact, afresh: true) is { Whole: null } merge && merge.News && (now == was.Before || item.Merge.LeftBefore == 0 && merge.Untaken())
-            ? merge : null;
-    }
+        { Section: { } section, Id: var id } => Own(section, item) is { } here && DeltaFolder.Record(_over, section, id) is { } there
+            ? RecordMerge.Told(section, here, Renumbered(section, there, here), Context) : null,
+        { Part: DeltaChange.MapPart } => LcfIO.Readable(() => Load(_game, item.To) is { } here && Incoming(item, Renumbering()) is { } there
+            ? string.Join(", ", GameCompare.MapChanges(here, Map.FromBytes(there, "", item.To, _game.Encoding, _game.Database.Is2003), Context.Tileset, Context.Tileset)) : null),
+        { Part: DeltaChange.TreePart, Id: var id } => NodeAfter(id, Renumbering(), maybe: true) is { } node ? DeltaFolder.NodeFields(_game, _over, id, item.To, node.Int(2)) : null,
+        { Part: DeltaChange.StartPart } change => DeltaFolder.StartFields(_game.Tree, _over.Tree,
+            who => MovedStarts(change).Contains(who) ? StartAfter(who, Renumbering(), maybe: true) : _game.Tree.StartOf(who)),
+        _ => null,
+    };
 
     private bool Holds(string file) => File.Exists(OnDisk.Place(_delta, Path.GetFileName(file)));
 
@@ -303,7 +309,12 @@ public sealed partial class DeltaMerge
 
     private static string Key(DeltaChange change) => $"{change.Part}:{(change.Part == DeltaChange.FilePart ? change.File : change.Id)}";
 
+    private static DeltaChange? Numbered(string key) =>
+        key.Split(':') is [not DeltaChange.FilePart and var part, var number] && int.TryParse(number, out int id) ? new("", part, id, DeltaKind.Changed, "", "", null) : null;
+
     private static string KeptKey(DeltaChange change) => "kept:" + Key(change);
+
+    private static string GoneKey(DeltaChange change) => "gone:" + Key(change);
 
     private Placed? Refusal(DeltaItem item) => LcfIO.Readable(() => new Placed(item.Change.Id, HashOf(_over, item.Change, item.Change.Id) ?? ""));
 }

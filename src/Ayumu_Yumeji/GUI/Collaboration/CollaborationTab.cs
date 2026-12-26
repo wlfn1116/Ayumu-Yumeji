@@ -51,11 +51,7 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
         }
         Reword(game);
         if (_compare.IsOpen && _comparedOwn != null && _ownChanges is { Listed: { } now } own && !ReferenceEquals(_comparedOwn, now)) CompareOwn(own, now, null);
-        if (_compare.IsOpen)
-        {
-            _compare.Draw();
-            return;
-        }
+        if (_compare.IsOpen && _compare.Draw()) return;
         ImGui.BeginChild("##collaboration_scroll");
         float width = ImGui.GetContentRegionAvail().X;
         DrawMode(game, width);
@@ -96,5 +92,11 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
 
     private static string Parent(Game game) => Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(game.Folder)) ?? game.Folder;
 
-    private static Game Saved(Game game) => Game.Open(game.Folder, game.CodePage, readOnly: true, game.Deltas);
+    private static Game Saved(Game game, bool readOnly = true)
+    {
+        SafeWrite.CheckThere(game.Folder);
+        var saved = Game.Open(game.Folder, game.CodePage, readOnly, game.Deltas);
+        saved.Players = game.Players;
+        return saved;
+    }
 }

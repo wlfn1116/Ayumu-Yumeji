@@ -74,7 +74,9 @@ public sealed partial class PoFile
         byte[] bytes = ToBytes();
         if (File.Under == null)
         {
-            SafeWrite.KeepOriginal(File.Path, game: Path.Combine(File.Path, "..", "..", ".."));
+            string game = Translation.GameFolder(File);
+            SafeWrite.CheckThere(game);
+            SafeWrite.KeepOriginal(File.Path, game);
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(File.Path))!);
         }
         File.Write(bytes, keep: 0, force);

@@ -110,21 +110,23 @@ internal sealed partial class MapScene : IDisposable
         _animatedCells[index] = [.. _scanAnimated];
     }
 
-    // The game's 20x15 screen keeps the party on the 10th square across and the 8th down, and stops at the map's edges.
+    // The game's 20x15 screen keeps the party on the 10th square across and the 8th down, and stops at the edges of a map that doesn't loop.
     // A square below 0 means unknown, and the middle of the map is used.
     public static (int Left, int Top, int Wide, int High) Screen(Map map, int x, int y)
     {
         bool known = x >= 0 && y >= 0;
-        int centerX = known ? x : map.Width / 2, centerY = known ? y : map.Height / 2;
+        int left = (known ? x : map.Width / 2) - 9, top = (known ? y : map.Height / 2) - 7;
         int wide = Math.Min(20, map.Width), high = Math.Min(15, map.Height);
-        return (Math.Clamp(centerX - 9, 0, map.Width - wide), Math.Clamp(centerY - 7, 0, map.Height - high), wide, high);
+        return (known && map.LoopsHorizontally ? left : Math.Clamp(left, 0, map.Width - wide), known && map.LoopsVertically ? top : Math.Clamp(top, 0, map.Height - high), wide, high);
     }
 
     public void Prepare(int left, int top, int wide, int high, CancellationToken cancel)
     {
+        static IEnumerable<int> Along(int from, int count, int side) => Enumerable.Range(from, count).Select(at => Map.Wrapped(at, side) / ChunkTiles).Distinct();
+
         if (Tiles == null) return;
-        for (int cy = top / ChunkTiles; cy <= Math.Min(_chunksY - 1, (top + high - 1) / ChunkTiles); cy++)
-            for (int cx = left / ChunkTiles; cx <= Math.Min(_chunksX - 1, (left + wide - 1) / ChunkTiles); cx++)
+        foreach (int cy in Along(top, high, Map.Height))
+            foreach (int cx in Along(left, wide, Map.Width))
             {
                 cancel.ThrowIfCancellationRequested();
                 foreach (var (_, square) in SquaresIn(cx, cy)) Square(Map.Lower[square], Map.Upper[square], 0, 0);
@@ -320,7 +322,7 @@ internal sealed partial class MapScene : IDisposable
             Array.Clear(_upperSquare);
             Tiles.Draw(_upperSquare, TileSet.Size, 0, 0, upper, waterFrame, animatedFrame);
             for (int i = 0; i < SquarePixels; i++)
-                if (_upperSquare[i] >> 24 != 0) upperPart[i] = Picture.Over(_upperSquare[i], upperPart[i], SeeThroughAlpha);
+                if (_upperSquare[i] >> 24 is not 0 and var alpha) upperPart[i] = Picture.Over(_upperSquare[i], upperPart[i], alpha * SeeThroughAlpha / 255);
         }
         else Tiles.Draw(upperPart, TileSet.Size, 0, 0, upper, waterFrame, animatedFrame);
         _belowSquare.CopyTo(_squarePixels, slot * 2 * SquarePixels);

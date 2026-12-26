@@ -160,7 +160,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         }
     }
 
-    public NewRecords NewRecords(GameIndex index) => new(Game!.Database, index, ChangedMaps(), Data.OwnRange(), OtherMaps());
+    public NewRecords NewRecords(GameIndex index) => new(Game!.Database, index, ChangedMaps(), Data.OwnRange(), OtherMaps(), NumberRange.Others(Data.Ranges, Data.Collaborator));
 
     public void WarnOutside(bool outside, string what)
     {
@@ -222,7 +222,9 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
                 {
                     if (!Directory.Exists(delta)) Log.LogWarning($"The {Words.Delta} folder {delta} is missing, so the game opened without collaboration mode.");
                     else if (DeltaFiles.OtherKind(game, delta) is { } other) Log.LogWarning($"The game opened without collaboration mode because of the {Words.Delta} folder {delta}. {other}");
-                    else game = Lcf.Game.Open(folder, Settings.CodePage, readOnly, [delta]);
+                    else
+                        try { game = Lcf.Game.Open(folder, Settings.CodePage, readOnly, [delta]); }
+                        catch (Exception ex) when (LcfIO.Failed(ex)) { Log.LogWarning($"The game opened without collaboration mode because the {Words.Delta} folder {delta} can't be read: {ex.Message}"); }
                 }
             }
             data.Use(game);

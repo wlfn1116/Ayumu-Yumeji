@@ -164,11 +164,13 @@ public sealed class RecordText(Func<string, int, string> nameOf, Encoding encodi
     {
         var (plain, beside) = (RecordFields.Plain(row, def, is2003), other == null ? null : RecordFields.Plain(other, def, is2003));
         var said = new List<string>();
+        string before = "";
         foreach (var field in def.Fields)
         {
             bool named = field.Key == "name";
             if (named && field.Of.Length > 0 ? Of(field, row, other) == None : beside == null ? plain.Get(field.Id) == null : RecordFields.Same(plain.Get(field.Id), beside.Get(field.Id))) continue;
             string label = field.LabelFor(is2003), unit = field.Kind == FieldKind.Number && label.EndsWith(" %", StringComparison.Ordinal) ? "%" : "";
+            (before, label) = ($"{label}, ", before.Length > 0 && label.StartsWith(before, StringComparison.Ordinal) ? label[before.Length..] : label);
             if (said.Count > 0) label = Words.Small(label);
             said.Add(named || field.Kind == FieldKind.Records ? Of(field, row, other) : $"{label[..^(unit.Length * 2)]} {Of(field, row, other)}{unit}");
         }

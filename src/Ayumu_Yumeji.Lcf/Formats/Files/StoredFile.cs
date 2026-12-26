@@ -7,7 +7,14 @@ public sealed class StoredFile(string path, string? under, FileStamp stamp)
     public FileStamp Stamp { get; private set; } = stamp;
 
     public string Name => System.IO.Path.GetFileName(Path);
-    public FileStamp Now => FileStamp.Of(Path, Under);
+    public FileStamp Now
+    {
+        get
+        {
+            var now = FileStamp.Of(Path, Under);
+            return now == Stamp || Under == null || SafeWrite.MissingLayer(Path, Under) == null ? now : Stamp;
+        }
+    }
     internal string ReadPath => FileStamp.ReadFrom(Path, Under);
 
     internal void CheckUnchanged() => FileChangedException.ThrowIfChanged(Path, Stamp, Now);

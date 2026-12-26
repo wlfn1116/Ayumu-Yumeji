@@ -134,8 +134,7 @@ internal sealed partial class ItemCompare
         _scrollTo = null;
         if (!ImGui.BeginTable(Id("##map_changes", By(false)), ticks ? 5 : 3, Grid | ImGuiTableFlags.ScrollY, size)) return false;
         ImGui.TableSetupScrollFreeze(0, 1);
-        string side = (FileLimits.MapSide - 1).ToString();
-        float at = TextWidth(Id(side, ", ", side)), by = MathF.Max(TextWidth(By(true)), TextWidth(By(false)));
+        float at = MapsTab.SquareWidth(_map!.Here, _map.There), by = MathF.Max(TextWidth(By(true)), TextWidth(By(false)));
         if (ticks) ControlColumn("##ticks", ImGui.GetFrameHeight());
         ControlColumn("Name", Em(7f), stretch: true);
         TextColumn("Change", TextWidth("Moved and changed") * (ticks && ImGui.GetContentRegionAvail().X < Em(30f) ? 0.7f : 1f), least: HeaderWidth("Change"));
@@ -216,9 +215,8 @@ internal sealed partial class ItemCompare
         return Words.Capital(MapEventChange.Did((row.Here ? ev.ByHere : ev.ByDelta) ?? EventDeed.Changed));
     }
 
-    private static string PlaceOf(Row row)
-    {
-        var at = row.Change is MapEventChange ev && (row.Here ? ev.Here ?? ev.There : ev.There ?? ev.Here) is { } found ? (found.X, found.Y) : row.Change.Square;
-        return at is (int x, int y) ? $"{x}, {y}" : "";
-    }
+    private static (int X, int Y)? SquareOf(Row row) =>
+        row.Change is MapEventChange ev && (row.Here ? ev.Here ?? ev.There : ev.There ?? ev.Here) is { } found ? (found.X, found.Y) : row.Change.Square;
+
+    private static string PlaceOf(Row row) => SquareOf(row) is (int x, int y) ? $"{x}, {y}" : "";
 }

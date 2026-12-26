@@ -207,7 +207,7 @@ internal sealed partial class MapsTab
             _factsOf = page;
             _showsWhen = text.PageCondition(page.Condition);
             _startsBy = $"{page.TriggerName}, {page.LayerName}";
-            _graphic = page.GraphicText() + (!page.UsesTile && page.Translucent ? ", Transparent" : "");
+            _graphic = page.GraphicText() + (page.Translucent && (!page.UsesTile || page.CharIndex > 0) ? ", Transparent" : "");
         }
         if (BeginFacts("##page_facts"))
         {

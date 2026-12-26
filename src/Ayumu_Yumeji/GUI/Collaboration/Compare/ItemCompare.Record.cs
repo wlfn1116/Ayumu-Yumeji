@@ -59,7 +59,11 @@ internal sealed partial class ItemCompare
         PaneSize? below = _listed != null && listed ? Below(room.Y, table + under) : null;
         float top = below is { } sides ? room.Y - sides.Shown - SplitHeight : room.Y;
         _listUsed = table > 0f && DrawValues(new Vector2(0f, MathF.Min(table, MathF.Max(Em(5f), top - under))));
-        if (problems > 0f) DrawProblems(problems);
+        if (problems > 0f)
+        {
+            if (table == 0f) ImGui.SetCursorPosX(ImGui.GetCursorPosX() - ProblemPad.X);
+            DrawProblems(problems);
+        }
         if (_listed == null) return;
         if (below is { } shown) DrawBelow(_of!, shown);
         else if (!listed) DrawSides(_of!, _listed);
@@ -142,11 +146,12 @@ internal sealed partial class ItemCompare
         float name = MathF.Min(names.Whole, Em(22f));
         float bothWide = both ? OptionRow.ControlWidth(_widestBoth, null) : 0f, byWide = by ? new[] { "Both", By(true), By(false) }.Max(TextWidth) : 0f;
         float rest = avail - name - bothWide - byWide - (style.CellPadding.X * 2f + 1f) * 5f - style.ScrollbarSize;
-        float value = MathF.Min(radio + MathF.Max(ours.Whole, theirs.Whole), MathF.Max(Em(10f), rest * 0.5f)), least = radio + Em(3f) + MathF.Min(Em(6f), MathF.Max(ours.Beside[1], theirs.Beside[1]));
+        float least = MathF.Max(Em(8f), radio + Em(3f) + MathF.Min(Em(6f), MathF.Max(ours.Beside[1], theirs.Beside[1])));
+        float value = MathF.Min(radio + MathF.Max(ours.Whole, theirs.Whole), Math.Clamp(least, rest * 0.5f, (rest + MathF.Max(0f, name - Em(8f))) * 0.5f));
         TextColumn("Name", name, least: Em(8f));
-        TextColumn(Ours, value, least: MathF.Max(Em(8f), least));
-        if (by || both) TextColumn(Theirs, value, least: MathF.Max(Em(8f), least));
-        else ControlColumn(Theirs, MathF.Max(Em(8f), least), stretch: true);
+        TextColumn(Ours, value, least: least);
+        if (by || both) TextColumn(Theirs, value, least: least);
+        else ControlColumn(Theirs, least, stretch: true);
         if (both && by) TextColumn(BothColumn, bothWide, least: Em(8f));
         else if (both) ControlColumn(BothColumn, Em(8f), stretch: true);
         if (by) ControlColumn("By", Em(4f), stretch: true);

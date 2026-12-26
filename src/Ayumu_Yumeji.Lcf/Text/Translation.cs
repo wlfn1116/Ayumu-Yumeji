@@ -59,10 +59,16 @@ public sealed class Translation
         foreach (var (key, old, value) in (ReadOnlySpan<(string, string, string)>)
                  [("Name", was.Name, meta.Name), ("Description", was.Description, meta.Description), ("Code", was.Code, meta.Code)])
             if (value != old) ini.Set("Language", key, Encoding.UTF8.GetBytes(value));
-        if (file.Under == null) Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
+        if (file.Under == null)
+        {
+            SafeWrite.CheckThere(GameFolder(file));
+            Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
+        }
         file.Write(ini.ToBytes(), keep: 0, force: false);
         return MetaIn(ini);
     }
+
+    internal static string GameFolder(StoredFile file) => Path.GetFullPath(Path.Combine(file.Path, "..", "..", ".."));
 
     public void SaveMeta(LanguageMeta meta)
     {
@@ -211,6 +217,7 @@ public sealed class Translation
 
     public Dictionary<string, FileStamp> Stamps()
     {
+        if (_sources.Length > 1) SafeWrite.CheckThere(GameFolder(Stored(MetaFile)));
         var stamps = new Dictionary<string, FileStamp>(StringComparer.OrdinalIgnoreCase);
         foreach (string source in Present)
             foreach (var file in new DirectoryInfo(source).EnumerateFiles("*.po", OnDisk.AnyCase))

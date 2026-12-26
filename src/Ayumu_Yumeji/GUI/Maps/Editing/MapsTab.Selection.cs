@@ -117,11 +117,7 @@ internal sealed partial class MapsTab
         SelectArea(map, (0, 0, map.Width, map.Height));
     }
 
-    private ushort LeftBehind()
-    {
-        ushort tile = _lowerBrush.Tiles[0];
-        return tile < TileId.Lower ? (ushort)(tile - tile % 50) : tile;
-    }
+    private ushort Ground() => Autotile.Plain(TileId.LowerKind(_lowerBrush.Tiles[0]));
 
     private void Put(Map map, Selection area, bool under)
     {
@@ -147,7 +143,7 @@ internal sealed partial class MapsTab
         if (area.UnderLower == null || area.UnderUpper == null)
         {
             (area.UnderLower, area.UnderUpper) = ([.. map.Lower], [.. map.Upper]);
-            ushort behind = LeftBehind();
+            ushort behind = Ground();
             foreach (var (i, j, _) in Squares(map, area)) (area.UnderLower[i + j * map.Width], area.UnderUpper[i + j * map.Width]) = (behind, (ushort)TileId.Upper);
         }
         if (area.Edit == null || doc.Undo.Count == 0 || !ReferenceEquals(doc.Undo[^1], area.Edit) || ReferenceEquals(area.Edit, doc.SavedAt))

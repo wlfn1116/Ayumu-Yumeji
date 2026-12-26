@@ -31,8 +31,8 @@ internal sealed partial class CollaborationTab
             for (int b = a + 1; b < _ranges.Count; b++)
             {
                 var (x, y) = (_ranges[a], _ranges[b]);
-                DrawClash(x, y, "switches", (x.SwitchFrom, x.SwitchTo), (y.SwitchFrom, y.SwitchTo));
-                DrawClash(x, y, "variables", (x.VariableFrom, x.VariableTo), (y.VariableFrom, y.VariableTo));
+                DrawClash(x, y, "switch", (x.SwitchFrom, x.SwitchTo), (y.SwitchFrom, y.SwitchTo));
+                DrawClash(x, y, "variable", (x.VariableFrom, x.VariableTo), (y.VariableFrom, y.VariableTo));
             }
         EndCard();
         if (changed || mine != null) SaveRanges(mine, changed);
@@ -41,9 +41,10 @@ internal sealed partial class CollaborationTab
     private bool DrawRangeRows(ref string? mine)
     {
         if (_ranges.Count == 0 || !ImGui.BeginTable("##ranges", 5, Grid)) return false;
+        float numbers = Math.Clamp(ImGui.GetContentRegionAvail().X * 0.25f, Em(8f), Em(11f));
         ControlColumn("Name", NumberWidth, stretch: true);
-        ControlColumn("Switches", Em(11f));
-        ControlColumn("Variables", Em(11f));
+        ControlColumn("Switches", numbers);
+        ControlColumn("Variables", numbers);
         ControlColumn("Yours", MathF.Max(ImGui.GetFrameHeight(), ImGui.CalcTextSize("Yours").X));
         ControlColumn("##remove", ImGui.GetFrameHeight());
         HeadersRow();
@@ -91,13 +92,14 @@ internal sealed partial class CollaborationTab
     {
         ImGui.TableNextColumn();
         ImGui.SetNextItemWidth(-1f);
-        return TwoNumbers(id, ref from, ref to, 0, DbSections.Most(section)) ? (from, to) : null;
+        return TwoNumbers(id, ref from, ref to, 0, Math.Max(DbSections.Most(section), Math.Max(from, to))) ? (from, to) : null;
     }
 
     private static void DrawClash(NumberRange x, NumberRange y, string what, (int From, int To) here, (int From, int To) there)
     {
-        if (x.Name.Length > 0 && y.Name.Length > 0 && here.From <= there.To && there.From <= here.To && here.To > 0 && there.To > 0)
-            ColoredText(Yellow, $"{x.Name} and {y.Name} both use {what} {Math.Max(here.From, there.From)} to {Math.Min(here.To, there.To)}.");
+        if (x.Name.Length == 0 || y.Name.Length == 0 || here.From > there.To || there.From > here.To || here.To <= 0 || there.To <= 0) return;
+        var (from, to) = (Math.Max(here.From, there.From), Math.Min(here.To, there.To));
+        WrappedText(Yellow, $"{x.Name} and {y.Name} both use {(from == to ? $"{what} {from}" : $"{Words.Plural(what)} {from} to {to}")}.");
     }
 
     private void SaveRanges(string? mine, bool changed)

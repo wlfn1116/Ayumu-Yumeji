@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Ayumu_Yumeji.Lcf;
 
 public sealed class Picture(int width, int height, uint[] pixels)
@@ -5,16 +7,23 @@ public sealed class Picture(int width, int height, uint[] pixels)
     public int Width { get; } = width;
     public int Height { get; } = height;
     public uint[] Pixels { get; } = pixels;
+    public bool Blends { get; init; }
 
     public static uint Rgba(byte r, byte g, byte b, byte a = 255) => (uint)(r | g << 8 | b << 16 | a << 24);
 
     public static uint Over(uint top, uint under, uint alpha)
     {
-        if (under >> 24 == 0) return top & 0xFFFFFFu | alpha << 24;
-        uint rest = 255 - alpha;
-        return ((top & 0xFF) * alpha + (under & 0xFF) * rest) / 255 | ((top >> 8 & 0xFF) * alpha + (under >> 8 & 0xFF) * rest) / 255 << 8 |
-               ((top >> 16 & 0xFF) * alpha + (under >> 16 & 0xFF) * rest) / 255 << 16 | 0xFF000000u;
+        uint below = under >> 24, rest = 255 - alpha;
+        if (below == 0) return top & 0xFFFFFFu | alpha << 24;
+        if (below == 255) return Mixed(top, under, alpha, rest, 255) | 0xFF000000u;
+        uint seen = alpha * 255, whole = seen + below * rest;
+        return Mixed(top, under, seen, below * rest, whole) | whole / 255 << 24;
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint Mixed(uint top, uint under, uint seen, uint rest, uint whole) =>
+        ((top & 0xFF) * seen + (under & 0xFF) * rest) / whole | ((top >> 8 & 0xFF) * seen + (under >> 8 & 0xFF) * rest) / whole << 8 |
+        ((top >> 16 & 0xFF) * seen + (under >> 16 & 0xFF) * rest) / whole << 16;
 
     public static uint Unmultiplied(uint pixel)
     {
@@ -52,6 +61,34 @@ public sealed class Picture(int width, int height, uint[] pixels)
         }
         return new Picture(Width, Height, shifted);
     }
+
+    public bool Empty(int x, int y, int width, int height)
+    {
+        for (int row = y; row < y + height; row++)
+            if (Pixels.AsSpan(row * Width + x, width).ContainsAnyExceptInRange(0u, 0xFFFFFFu)) return false;
+        return true;
+    }
+
+    public Picture InCells(int width, int height)
+    {
+        int across = Whole(Width, width), down = Whole(Height, height);
+        if ((across, down) == (Width, Height)) return this;
+        var whole = new uint[across * down];
+        for (int y = 0; y < Height; y++) Pixels.AsSpan(y * Width, Width).CopyTo(whole.AsSpan(y * across));
+        return new Picture(across, down, whole) { Blends = Blends };
+    }
+
+    public Picture Repeated(int least)
+    {
+        int width = Whole(least, Width), height = Whole(least, Height);
+        if ((width, height) == (Width, Height)) return this;
+        var repeated = new uint[width * height];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++) repeated[y * width + x] = Pixels[y % Height * Width + x % Width];
+        return new Picture(width, height, repeated);
+    }
+
+    private static int Whole(int length, int step) => (length + step - 1) / step * step;
 
     public Picture Within(int side)
     {

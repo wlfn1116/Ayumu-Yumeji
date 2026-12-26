@@ -5,7 +5,7 @@ public static class MapPicture
     public static Picture Render(Game game, Map map, IPageState pages)
     {
         int width = map.Width * TileSet.Size, height = map.Height * TileSet.Size;
-        if ((long)width * height > FileLimits.MapPicturePixels) throw new InvalidOperationException("The map is too large to save as one picture.");
+        PictureFile.CheckPixels(width, height, FileLimits.MapPicturePixels);
         var read = new Dictionary<string, Picture?>(StringComparer.OrdinalIgnoreCase);
         Picture? Load(string folder, string name, bool keyed)
         {
@@ -18,13 +18,25 @@ public static class MapPicture
         return new Picture(width, height, canvas);
     }
 
-    private static void Sprite(uint[] canvas, int wide, int tall, int footX, int footY, Picture sheet, EventPage page)
+    public static (int Layer, int Y, int X) Depth(EventPage? page, int x, int y) => (page?.Layer ?? 0, y, x);
+
+    private readonly record struct Graphic(Picture Sheet, int X, int Y, int Width, int Height);
+
+    private static Graphic? GraphicOf(EventPage page, TileSet? tiles, Func<string, string, bool, Picture?> load)
     {
+        if (page.UsesTile) return tiles?.EventTile(page) is { } tile ? new(tiles.Picture, tile.X, tile.Y, TileSet.Size, TileSet.Size) : null;
+        if (load("CharSet", page.CharSet, true) is not { } sheet) return null;
         var grid = CharSetGrid.Of(page.CharSet, sheet.Width, sheet.Height);
-        int width = grid.Width, height = grid.Height, dx = footX - width / 2, dy = footY - height;
-        if (dx >= wide || dy >= tall || dx + width <= 0 || footY <= 0) return;
         var (pattern, direction) = page.Shown(0);
-        var (sx, sy) = grid.Frame(page.CharIndex, pattern, direction);
+        var (x, y) = grid.Frame(page.CharIndex, pattern, direction);
+        return new(sheet, x, y, grid.Width, grid.Height);
+    }
+
+    private static void Sprite(uint[] canvas, int wide, int tall, int footX, int footY, Graphic graphic, bool translucent)
+    {
+        var (sheet, sx, sy, width, height) = graphic;
+        int dx = footX - width / 2, dy = footY - height;
+        if (dx >= wide || dy >= tall || dx + width <= 0 || footY <= 0) return;
         for (int y = 0; y < height; y++)
         {
             int ty = dy + y, fy = sy + y;
@@ -33,9 +45,10 @@ public static class MapPicture
             {
                 int tx = dx + x, fx = sx + x;
                 if (tx < 0 || tx >= wide || fx < 0 || fx >= sheet.Width) continue;
-                uint pixel = sheet.Pixels[fy * sheet.Width + fx];
-                if (pixel >> 24 == 0) continue;
-                canvas[ty * wide + tx] = page.Translucent ? Picture.Over(pixel, canvas[ty * wide + tx], EventPage.TranslucentAlpha) : pixel | 0xFF000000;
+                uint pixel = sheet.Pixels[fy * sheet.Width + fx], alpha = pixel >> 24;
+                if (alpha == 0) continue;
+                if (translucent) alpha = alpha * EventPage.TranslucentAlpha / 255;
+                canvas[ty * wide + tx] = alpha == 255 ? pixel : Picture.Over(pixel, canvas[ty * wide + tx], alpha);
             }
         }
     }
@@ -45,7 +58,7 @@ public static class MapPicture
         private readonly Map _map;
         private readonly TileSet? _tiles;
         private readonly Picture? _back;
-        private readonly (MapEvent Event, EventPage Page, Picture? Sheet)[] _events;
+        private readonly (int X, int Y, EventPage Page, Graphic Graphic)[] _sprites;
 
         public Scene(Game game, Map map, IPageState pages, Func<string, string, bool, Picture?> load)
         {
@@ -53,23 +66,20 @@ public static class MapPicture
             if (game.Database.Chipsets.TryGetValue(map.ChipsetId, out var chipset) && load("ChipSet", chipset.File, true) is { } chips)
                 _tiles = new TileSet(chips, chipset);
             _back = map.HasParallax ? load("Panorama", map.ParallaxName, false) : null;
-            var events = new List<(MapEvent, EventPage, Picture?)>();
-            foreach (var ev in map.Events.Values.OrderBy(e => e.Y).ThenBy(e => e.Id))
+            int across = map.LoopsHorizontally ? 1 : 0, down = map.LoopsVertically ? 1 : 0;
+            var sprites = new List<(int X, int Y, EventPage Page, Graphic Graphic)>();
+            foreach (var ev in map.Events.Values)
             {
-                if (PageRules.Active(ev, pages, game.Database.Is2003) is not { } page) continue;
-                if (page.UsesTile)
-                {
-                    if (page.CharIndex > 0) events.Add((ev, page, null));
-                }
-                else if (load("CharSet", page.CharSet, true) is { } sheet) events.Add((ev, page, sheet));
+                if (PageRules.Active(ev, pages, game.Database.Is2003) is not { } page || GraphicOf(page, _tiles, load) is not { } graphic) continue;
+                for (int turnY = -down; turnY <= down; turnY++)
+                    for (int turnX = -across; turnX <= across; turnX++) sprites.Add((ev.X + turnX * map.Width, ev.Y + turnY * map.Height, page, graphic));
             }
-            _events = [.. events];
+            _sprites = [.. sprites.OrderBy(sprite => Depth(sprite.Page, sprite.X, sprite.Y))];
         }
 
         public void Region(uint[] canvas, int left, int top, int wide, int tall)
         {
             const int size = TileSet.Size;
-            int mapWidth = _map.Width * size, mapHeight = _map.Height * size;
             if (_back is { } back)
                 for (int y = 0; y < tall; y++)
                 {
@@ -105,21 +115,8 @@ public static class MapPicture
 
             void Events(bool above)
             {
-                foreach (var (ev, page, sheet) in _events)
-                {
-                    if (page.Layer >= 2 != above) continue;
-                    for (int turnY = _map.LoopsVertically ? -1 : 0; turnY <= (_map.LoopsVertically ? 1 : 0); turnY++)
-                        for (int turnX = _map.LoopsHorizontally ? -1 : 0; turnX <= (_map.LoopsHorizontally ? 1 : 0); turnX++)
-                        {
-                            int x = ev.X * size + turnX * mapWidth - left, y = ev.Y * size + turnY * mapHeight - top;
-                            if (sheet == null)
-                            {
-                                if (tiles != null && x >= 0 && y >= 0 && x + size <= wide && y + size <= tall) tiles.Draw(canvas, wide, x, y, TileId.Upper + page.CharIndex, 0, 0);
-                                continue;
-                            }
-                            Sprite(canvas, wide, tall, x + size / 2, y + size, sheet, page);
-                        }
-                }
+                foreach (var (x, y, page, graphic) in _sprites)
+                    if (page.Layer >= 2 == above) Sprite(canvas, wide, tall, x * size + size / 2 - left, (y + 1) * size - top, graphic, page.Translucent);
             }
 
             Layer(above: false);

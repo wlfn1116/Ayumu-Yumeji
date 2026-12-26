@@ -37,7 +37,7 @@ public sealed record MapFingerprint(int Map, int Width, int Height, string Setti
 
     internal ushort[]? Unpacked()
     {
-        if (Width < 1 || Height < 1 || (long)Width * Height > FileLimits.MapSquares) return null;
+        if (Width < 1 || Height < 1 || (long)Width * Height > FileLimits.MostSquares) return null;
         var bytes = new byte[Width * Height * 2 * sizeof(ushort)];
         if (Tiles.Length > 0)
         {

@@ -152,8 +152,8 @@ internal sealed partial class DatabaseTab
     private void TakeAnimationCount(Database db, Bound animation, int typed, bool left) => work.Edits.WhenLeft(db, left, gone =>
     {
         if (work.ReadOnly) return;
-        int count = Math.Clamp(typed, 1, FileLimits.Names);
         var frames = animation.Records("frames");
+        int count = Math.Clamp(typed, 1, Math.Max(FileLimits.Names, frames.Count));
         foreach (int key in frames.Keys.Where(key => key > count).ToList()) frames.Remove(key);
         for (int key = 1; key <= count; key++) frames.TryAdd(key, []);
         animation.Store("frames", frames);

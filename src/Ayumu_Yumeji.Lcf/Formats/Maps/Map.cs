@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -120,7 +121,6 @@ public sealed partial class Map
 
     public static byte[] NewFile(int chipset, int width, int height, int ground = 0)
     {
-        (width, height) = (FileLimits.Side(width), FileLimits.Side(height));
         var top = new ChunkList();
         if (chipset != 1) top.SetInt(1, chipset);
         if (width != 20) top.SetInt(2, width);
@@ -150,8 +150,10 @@ public sealed partial class Map
         ChipsetId = Raw.Int(1, 1);
         Width = Raw.Int(2, 20);
         Height = Raw.Int(3, 15);
-        if (Width < 1 || Height < 1 || (long)Width * Height > FileLimits.MapSquares)
-            throw new InvalidDataException($"The map's size, {Width} x {Height}, is not one a map can have.");
+        if (Width < 1 || Height < 1) throw new InvalidDataException($"The map's size, {Width} x {Height}, is not one a map can have.");
+        if ((long)Width * Height > FileLimits.MapSquares)
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"The map has {Width} x {Height} squares, more than the {FileLimits.MapSquares:N0} allowed in Settings under Performance."));
         foreach (int layer in (ReadOnlySpan<int>)[0x47, 0x48])
             if (Raw.Get(layer) is { Length: > 0 } tiles && tiles.Length != Width * Height * sizeof(ushort))
                 throw new InvalidDataException($"The map's tiles don't fit its size, {Width} x {Height}.");
@@ -236,9 +238,17 @@ public sealed partial class Map
         Dirty = _settingsChanged = true;
     }
 
+    public static (int Width, int Height) Allowed(int width, int height, int ownWidth = 0, int ownHeight = 0)
+    {
+        static int Side(int size, int own) => Math.Max(FileLimits.Side(size), Math.Min(size, own));
+        long squares = Math.Max(FileLimits.MapSquares, (long)ownWidth * ownHeight);
+        width = (int)Math.Min(Side(width, ownWidth), squares);
+        return (width, (int)Math.Min(Side(height, ownHeight), squares / width));
+    }
+
     public void Resize(int width, int height, ushort lowerFill)
     {
-        (width, height) = (FileLimits.Side(width), FileLimits.Side(height));
+        (width, height) = Allowed(width, height, Width, Height);
         if (width == Width && height == Height) return;
         ushort[] lower = new ushort[width * height], upper = new ushort[width * height];
         Array.Fill(lower, lowerFill);
@@ -317,14 +327,18 @@ public sealed partial class Map
         return changed;
     }
 
-    private static void Put(ChunkList raw, int id, int value, int fallback)
+    private static void Put(ChunkList raw, int id, int value, int fallback, bool always = false)
     {
-        if (raw.Has(id) || value != fallback) raw.SetInt(id, value);
+        if (raw.Int(id, fallback) == value) return;
+        if (value == fallback && !always) raw.Drop(id);
+        else raw.SetInt(id, value);
     }
 
     private void Put(ChunkList raw, int id, string value)
     {
-        if (raw.Has(id) || value.Length > 0) raw.Set(id, _encoding.GetBytes(value));
+        if (raw.Str(id, _encoding) == value) return;
+        if (value.Length == 0) raw.Drop(id);
+        else raw.Set(id, _encoding.GetBytes(value));
     }
 
     private ChunkList PageFields(EventPage page)
@@ -332,28 +346,28 @@ public sealed partial class Map
         var raw = page.Raw;
         var cond = LcfIO.ReadStruct(raw.Get(2));
         var c = page.Condition;
-        Put(cond, 1, c.Flags, 0);
+        Put(cond, 1, c.Flags, 0, always: true);
         Put(cond, 2, c.SwitchA, 1);
         Put(cond, 3, c.SwitchB, 1);
         Put(cond, 4, c.Variable, 1);
         Put(cond, 5, c.Value, 0);
         Put(cond, 6, c.Item, 1);
-        Put(cond, 7, c.Actor, 1);
+        Put(cond, 7, c.Actor, 1, always: true);
         Put(cond, 8, c.Timer, 0);
         Put(cond, 9, c.Timer2, 0);
         Put(cond, 10, c.Operator, 1);
         raw.Set(2, LcfIO.StructBytes(cond));
         Put(raw, 0x15, page.CharSet);
         Put(raw, 0x16, page.CharIndex, 0);
-        Put(raw, 0x17, page.Direction, 2);
+        Put(raw, 0x17, page.Direction, 2, always: true);
         Put(raw, 0x18, page.Pattern, 1);
-        Put(raw, 0x19, page.Translucent ? 1 : 0, 0);
+        Put(raw, 0x19, page.Translucent ? 1 : 0, 0, always: true);
         raw.SetInt(0x1F, page.MoveType);
         Put(raw, 0x20, page.MoveFrequency, 3);
-        Put(raw, 0x21, page.Trigger, 0);
-        Put(raw, 0x22, page.Layer, 0);
-        Put(raw, 0x23, page.NoOverlap ? 1 : 0, 0);
-        Put(raw, 0x24, page.AnimationType, 0);
+        Put(raw, 0x21, page.Trigger, 0, always: true);
+        Put(raw, 0x22, page.Layer, 0, always: true);
+        Put(raw, 0x23, page.NoOverlap ? 1 : 0, 0, always: true);
+        Put(raw, 0x24, page.AnimationType, 0, always: true);
         Put(raw, 0x25, page.MoveSpeed, 3);
         if (!raw.Has(EventPage.RouteField)) raw.Set(EventPage.RouteField, [0x0C, 0x00, 0x00]);
         page.Commands = EventCommand.Ended(page.Commands);
@@ -365,7 +379,7 @@ public sealed partial class Map
 
     private void Commit(MapEvent ev)
     {
-        ev.Raw.Set(1, _encoding.GetBytes(ev.Name));
+        Put(ev.Raw, 1, ev.Name);
         Put(ev.Raw, 2, ev.X, 0);
         Put(ev.Raw, 3, ev.Y, 0);
         var pages = new SortedDictionary<int, ChunkList>();
@@ -387,7 +401,7 @@ public sealed partial class Map
                 Put(Raw, 1, ChipsetId, 1);
                 Put(Raw, 2, Width, 20);
                 Put(Raw, 3, Height, 15);
-                Put(Raw, 0x0B, ScrollType, 0);
+                Put(Raw, 0x0B, ScrollType, 0, always: true);
                 Put(Raw, 0x1F, HasParallax ? 1 : 0, 0);
                 Put(Raw, 0x20, ParallaxName);
                 Put(Raw, 0x21, ParallaxLoopX ? 1 : 0, 0);

@@ -116,7 +116,7 @@ public static partial class CommandForms
         11210;;{{ShowAnimation()}}
         11310;;0:Transparency:O(ON;OFF)
         11320;;{{Added("7.0", "0", "Event", "T", "", "Event")}};{{Added("7.1", "1", "Red", "P(0,31)", "", "Red")}};{{Added("7.2", "2", "Green", "P(0,31)", "", "Green")}};{{Added("7.3", "3", "Blue", "P(0,31)", "", "Blue")}};{{Added("7.4", "4", "Value", "P(0,31)", "", "Value")}};1:Sample:F@7=0;5:Time:N(0,{{Tenths}},x0.1 sec);6:Option|Wait for completion:B
-        11330;;0:Event:T;1:Frequency:O(=1;1;2;3;4;5;6;7;8)
+        11330;;{{Added("2.2", "0", "Event", "T", "", "Event")}};1:Frequency:O(=1;1;2;3;4;5;6;7;8)
         11410;;1.0:Type:O(Time;Wait for key input)!;{{Added("2", "0", "Time", $"N(0,{Tenths},x0.1 sec)", "@1=0,1", "Time")}};{{Added("2", "0", "Time", $"N(0,{MostInt},frames)", "@1=256", "Time")}};1:Option|Count in frames:B(256)?
         11510;BGM@Music;{{Sound("4", "5", 0, true)}}
         11520;;0:Time:P(0,20+,sec,1000)

@@ -124,12 +124,14 @@ internal sealed partial class ItemCompare(Workspace work)
         {
             if (change != _selected && !Matches(change, View)) continue;
             _shown[change] = at;
-            bool both = _map != null && Chooses && change.Conflict;
+            bool both = HasTwoRows(change);
             if (both) _rows.Add(new Row(change, true));
             _rows.Add(new Row(change, !both && change.Side == MergeSide.Here));
         }
         (_rowsStale, _untidy) = (true, false);
     }
+
+    private bool HasTwoRows(MergeChange change) => _map != null && Chooses && change.Conflict;
 
     private void Tidy()
     {
@@ -230,7 +232,7 @@ internal sealed partial class ItemCompare(Workspace work)
 
     private Comparison? Beside(int by) => Array.IndexOf(_all, _of) + by is var at && at >= 0 && at < _all.Length ? _all[at] : null;
 
-    public void Draw()
+    public bool Draw()
     {
         if (_next is { } next)
         {
@@ -247,19 +249,20 @@ internal sealed partial class ItemCompare(Workspace work)
         if (_gameVersion != work.GameVersion || _translationVersion != work.TranslationVersion)
         {
             Renew(_all);
-            if (!IsOpen) return;
+            if (!IsOpen) return false;
         }
         if (_mergeVersion != _merge!.Version) Changed();
         if (!DrawToolbar(of))
         {
             Close();
-            return;
+            return true;
         }
         Keys();
         if (_untidy && (!_listUsed || _selected != null && !_shown.ContainsKey(_selected))) Tidy();
         if (_map != null) DrawMap(of);
         else DrawRecord();
         DrawPictures();
+        return true;
     }
 
     private void DrawBelow(Comparison of, PaneSize sides)
@@ -362,8 +365,9 @@ internal sealed partial class ItemCompare(Workspace work)
         if (pressed && !space) Select(row.Change);
         if (_reveal && selected)
         {
-            _reveal = false;
-            GridCursor.ScrollTo(ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            _reveal = _untidy && !_listUsed;
+            float below = row.Here && HasTwoRows(row.Change) ? RowHeight(row) : 0f;
+            GridCursor.ScrollTo(ImGui.GetItemRectMin(), ImGui.GetItemRectMax() + new Vector2(0f, below));
         }
         ImGui.SameLine(0, 0);
         return space;
@@ -381,7 +385,7 @@ internal sealed partial class ItemCompare(Workspace work)
     {
         "Name" => (a, b) => Natural.Compare(NameOf(a), NameOf(b)),
         "Change" => (a, b) => Natural.Compare(WhatOf(a), WhatOf(b)),
-        "At" => (a, b) => (a.Change.Square ?? (-1, -1)).CompareTo(b.Change.Square ?? (-1, -1)),
+        "At" => (a, b) => (SquareOf(a) ?? (-1, -1)).CompareTo(SquareOf(b) ?? (-1, -1)),
         "By" when _map != null => (a, b) => b.Here.CompareTo(a.Here),
         _ when _record != null => RecordOrder(column),
         _ => null,

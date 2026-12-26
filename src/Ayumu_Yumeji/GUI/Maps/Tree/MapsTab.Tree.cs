@@ -42,7 +42,7 @@ internal sealed partial class MapsTab
         ImGui.BeginDisabled(Locked);
         if (Glyphs.Button("New map...", Glyph.Add)) AskNewMap(game, Map?.Id ?? 0);
         ImGui.EndDisabled();
-        Tip("Adds a map under the open one. Right-click a map in the list, or select it and press Shift+F10, to add, rename, move, copy, delete, or shift it.");
+        Tip("Adds a map under the open one. Right-click a map in the list, or select it and press Shift+F10, to add, rename, move, copy, delete, or shift it.", disabled: true);
         row.Place(Glyphs.Width("New area...", Glyph.Area));
         ImGui.BeginDisabled(Locked || Map is not { } open || !game.Tree.Maps.TryGetValue(open.Id, out var on) || !on.IsMap);
         if (Glyphs.Button("New area...", Glyph.Area)) AskNewArea(game, Map?.Id ?? 0);

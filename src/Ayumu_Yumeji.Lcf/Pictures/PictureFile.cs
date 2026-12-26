@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -20,8 +21,15 @@ public static class PictureFile
 
     internal static void CheckSize(int width, int height)
     {
-        if (width <= 0 || height <= 0 || (long)width * height > FileLimits.PicturePixels)
-            throw new InvalidDataException("The picture's size is out of range.");
+        if (width <= 0 || height <= 0) throw new InvalidDataException("The picture's size is out of range.");
+        CheckPixels(width, height, FileLimits.PicturePixels);
+    }
+
+    internal static void CheckPixels(int width, int height, long most)
+    {
+        if ((long)width * height > most)
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"The picture has {width} x {height} pixels, more than the {most:N0} allowed in Settings under Performance."));
     }
 
     internal static void CheckDeflated(long packed, long raw)

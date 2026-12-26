@@ -90,7 +90,7 @@ internal sealed class PngReader
         }
         if (!_keyed && !_ownAlpha && _kind is not (Indexed or Colour))
             for (int i = 0; i < pixels.Length; i++) pixels[i] = Picture.Over(pixels[i], Black, pixels[i] >> 24);
-        return new Picture(_width, _height, pixels);
+        return new Picture(_width, _height, pixels) { Blends = _kind is GreyAlpha or ColourAlpha && pixels.AsSpan().ContainsAnyInRange(0x01000000u, 0xFEFFFFFFu) };
     }
 
     private static void Unfilter(int filter, Span<byte> row, ReadOnlySpan<byte> above, int step)

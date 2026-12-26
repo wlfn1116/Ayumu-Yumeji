@@ -99,7 +99,7 @@ internal sealed partial class MapsTab
         Vector2 origin = ImGui.GetCursorScreenPos();
         Canvas("##map_canvas", size);
         bool active = ImGui.IsItemActive(), pointer = MouseOver(), jumped = _focusView;
-        if (_focusView)
+        if (_focusView || _takeKeys)
         {
             _focusView = false;
             ImGui.SetWindowFocus();
@@ -120,7 +120,7 @@ internal sealed partial class MapsTab
         var reach = Reach(map);
         bool keys = CursorKeys(map, reach, jumped);
         var view = MoveView(map, origin, size, pointer, active, keys);
-        FindCopies(map, view);
+        FindCopies(scene, view);
 
         dl.PushClipRect(origin, view.End, true);
         DrawPicture(dl, game, scene, view);

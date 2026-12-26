@@ -93,7 +93,7 @@ internal sealed partial class MainWindow
         if (!ImGui.IsPopupOpen(ChangedPopup)) ImGui.OpenPopup(ChangedPopup);
         if (!UI.BeginDialog(ChangedPopup)) return;
         int over = 0;
-        bool backed = _settings.SaveBackups > 0;
+        bool backed = true;
         _changedFiles.Clear();
         foreach (var (change, _, kept) in changes)
         {

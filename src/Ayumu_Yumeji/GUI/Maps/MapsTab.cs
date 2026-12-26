@@ -23,16 +23,19 @@ internal sealed partial class MapsTab(Workspace work) : ITab
     private int _place = -1;
     private Game? _sceneGame;
     private bool _triedInitial;
-    private bool _focusView;
+    private bool _focusView, _takeKeys;
     private (int X, int Y, double At)? _flash;
     private readonly FloatingPane _treePane = new("Map Tree###map_tree_float", "##map_tree", work.Settings.MapTree),
                                   _inspectorPane = new("Properties###map_inspector_float", "##map_inspector", work.Settings.Inspector);
 
-    public void ForgetGame() => Dispose();
+    public void ForgetGame()
+    {
+        Dispose();
+        (_sceneGame, work.MapInMemory) = (work.Game, InMemory);
+    }
 
     public void Dispose()
     {
-        _sceneGame = null;
         _scene?.Dispose();
         _scene = null;
         foreach (var preview in _toPreviews) preview.Dispose();
@@ -41,6 +44,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         _unsaved.Clear();
         _kept.Clear();
         (_making, _asMade, _commandsOn, _shownFor, _mapConditionsOf) = (null, null, null, default, default);
+        (_encounterPicked, _cursorMap) = ((0, -1), -1);
         _commands.ForgetGame();
         _commandPlaces.Clear();
         _commandsAt = default;
@@ -74,8 +78,10 @@ internal sealed partial class MapsTab(Workspace work) : ITab
     private void AddPlace()
     {
         if (Map is not { } map) return;
+        var place = new Place(map.Id, _center, _selected);
+        if (_place >= 0 && _places[_place] == place) return;
         if (_place + 1 < _places.Count) _places.RemoveRange(_place + 1, _places.Count - _place - 1);
-        _places.Add(new Place(map.Id, _center, _selected));
+        _places.Add(place);
         if (_places.Count > MostPlaces) _places.RemoveAt(0);
         _place = _places.Count - 1;
     }
@@ -118,8 +124,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
             ColoredText(Gray, "Open a game on the Game tab first.");
             return;
         }
-        work.MapInMemory ??= InMemory;
-        FollowVersions(game);
+        FollowVersions();
         if (!_triedInitial)
         {
             _triedInitial = true;
@@ -131,11 +136,10 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         if (Map is { } open && work.Asks.Take(out EffectAsk effect)) AskEffect(open, effect);
     }
 
-    private void FollowVersions(Game game)
+    private void FollowVersions()
     {
         if ((_gameVersion, _translationVersion) == (work.GameVersion, work.TranslationVersion)) return;
         (_gameVersion, _translationVersion) = (work.GameVersion, work.TranslationVersion);
-        _sceneGame = game;
         TreeChanged();
         _factsOf = null;
         _waits.Clear();
@@ -160,13 +164,21 @@ internal sealed partial class MapsTab(Workspace work) : ITab
             work.Settings.MapZoom = asked.Zoom;
             (_fitOnDraw, _fitFrames) = (false, 0);
         }
-        if (Map is not { } open) return;
+        if (Map is not { } open)
+        {
+            if (SavePressed() && io.KeyShift) SaveAll();
+            return;
+        }
         if (work.Asks.Take(out PaneAsk pane)) ShowPane(pane.Pane);
         EndTyping();
         if (SavePressed())
         {
             if (io.KeyShift) SaveAll();
-            else Save(open);
+            else
+            {
+                work.WriteTree(game);
+                Save(open);
+            }
         }
         else if (!io.WantTextInput && !AnyPopup) Keys();
         Refit(game);
@@ -188,6 +200,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         if (tree.Width <= 0f) tree.Width = Math.Clamp(avail * 0.2f, Em(13f), Em(20f));
         if (inspector.Width <= 0f) inspector.Width = Math.Clamp(avail * 0.3f, Em(19f), Em(29.5f));
         DrawToolbar(game);
+        _takeKeys = ClickTookKeys();
         DrawTabs(game);
         if (settings.SidePanes == "floating")
         {
@@ -218,6 +231,13 @@ internal sealed partial class MapsTab(Workspace work) : ITab
             using (_treePane.Column(last: !inspector.OnRight)) DrawTree(game);
         if (inspector.OnRight)
             using (_inspectorPane.Column(last: true)) DrawInspector(game);
+    }
+
+    private static bool ClickTookKeys()
+    {
+        var context = ImGui.GetCurrentContext();
+        return !context.NavWindow.IsNull && context.NavWindow.RootWindowForNav == ImGuiP.GetCurrentWindow() &&
+               !context.NavCursorVisible && !ImGui.IsAnyItemActive() && !AnyPopup;
     }
 
     private const float Least = 8f, LeastInspector = 17f;

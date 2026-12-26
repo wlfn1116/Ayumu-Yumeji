@@ -5,7 +5,7 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed partial class MapMerge : ItemMerge
 {
     private readonly byte[] _here, _there;
-    private readonly bool _renames;
+    private readonly bool _renames, _met;
     private readonly MapOriginal? _original;
     private readonly IReadOnlySet<int> _reserved;
     private readonly HashSet<(int X, int Y)> _leftSquares = [];
@@ -22,31 +22,48 @@ public sealed partial class MapMerge : ItemMerge
     public override string? Whole { get; }
     public Encoding Encoding => Context.Encoding;
 
-    internal override bool Untaken()
+    private protected override IEnumerable<bool?> Standings()
     {
-        if (_original is not { } original) return false;
-        foreach (int id in There.Events.Keys)
-            if (original.Print(OriginalId(id)) is var was && Deed(OriginalId(id), was, Made.Events[DeltaId(id)]) != null && !Back(was, id)) return false;
-        foreach (int id in original.Ids.Distinct().ToList())
-            if (original.Print(id) is { } was && !Made.Events.ContainsKey(id) && !Back(was, id)) return false;
-        foreach (var field in Enum.GetValues<MapField>())
-            if (Value(original.Shape, field) is var was && !was.Equals(Value(There, field)) && !was.Equals(Value(Here, field))) return false;
-        for (int y = 0; y < Math.Min(Here.Height, There.Height); y++)
-            for (int x = 0; x < Math.Min(Here.Width, There.Width); x++)
-                if (original.Shape.Holds(x, y) && Tiles(original.Shape, x, y) is var was && was != Tiles(There, x, y) && was != Tiles(Here, x, y)) return false;
-        return true;
+        if (_original is not { } original) yield break;
+        foreach (int id in original.Ids.Union(Made.Events.Keys).ToList())
+        {
+            var (print, made, at) = (original.Print(id), Made.Events.GetValueOrDefault(id), _numbers.GetValueOrDefault(id, id));
+            if (Deed(id, print, made) == null) continue;
+            if (Here.Events.GetValueOrDefault(at) is { } here && Stayed(print, here, There.Events.GetValueOrDefault(at)) is var stayed && (stayed || print == null))
+                yield return stayed ? true : null;
+            else
+                yield return Stands(Changes.OfType<MapEventChange>().Where(change => change.DeltaId == id), change => Original != null &&
+                    Kept(Lines(((MapEventChange)change).Here), Lines(((MapEventChange)change).There), Lines(made), Lines(Original.Events.GetValueOrDefault(id))) > 0);
+        }
+        foreach (var field in Differing(original.Shape, Made)) yield return Stands(Changes.OfType<MapSettingChange>().Where(change => change.Field == field), _ => false);
+        var (taken, back) = (0, 0);
+        for (int y = 0; y < Math.Min(Here.Height, Made.Height); y++)
+            for (int x = 0; x < Math.Min(Here.Width, Made.Width); x++)
+                if (original.Shape.Holds(x, y) && !_leftSquares.Contains((x, y)) && Tiles(original.Shape, x, y) is var was && Tiles(Made, x, y) is var tiles && was != tiles)
+                    if (Tiles(Here, x, y) is var now && now == tiles) taken++;
+                    else if (now == was) back++;
+        if (taken + back > 0) yield return taken > back;
 
-        bool Back(EventPrint? was, int id) => Here.Events.GetValueOrDefault(id) is { } here ? was != null && Deed(was.Id, was, here) == null : was == null;
+        static bool Stayed(EventPrint? was, MapEvent here, MapEvent? there) =>
+            was == null ? IsSame(here, there!)
+            : there == null ? here.Name != was.Name && (here.X, here.Y) != (was.X, was.Y)
+            : here.Name == there.Name && here.Name != was.Name || (here.X, here.Y) == (there.X, there.Y) && (here.X, here.Y) != (was.X, was.Y);
     }
 
-    private protected override string Said()
+    internal static bool IsSame(MapEvent here, MapEvent there) => new[]
     {
-        Func<int, string> tileset = id => Context.NameOf(DbSections.Tilesets.Struct, id);
-        return string.Join(", ", GameCompare.Counted(
-            Changes.OfType<MapTileChange>().Where(New).Sum(area => area.Squares.Count),
-            Changes.OfType<MapSettingChange>().Where(New).Select(change => MapText.Changed(change.Field, _original!.Shape, There, tileset, tileset)),
-            [.. Changes.OfType<MapEventChange>().Where(New).Select(ev => ev.ByDelta).OfType<EventDeed>()]));
-    }
+        (here.X, here.Y) == (there.X, there.Y), here.Name == there.Name && here.Name != MapEvent.DefaultName(here.Id),
+        Picture(here) is var picture && picture != ("", 0) && picture == Picture(there), Kept(Lines(here), Lines(there), Lines(there), []) > 0,
+    }.Count(same => same) > 1;
+
+    private static EventCommand[] Lines(MapEvent? ev) => [.. ev?.Pages.SelectMany(page => EventCommand.Body(page.Commands)) ?? []];
+
+    private static (string CharSet, int Index) Picture(MapEvent ev) => ev.Pages is [var first, ..] ? (first.CharSet, first.CharIndex) : ("", 0);
+
+    private protected override string Said() => string.Join(", ", GameCompare.Counted(
+        Changes.OfType<MapTileChange>().Where(New).Sum(area => area.Squares.Count),
+        Changes.OfType<MapSettingChange>().Where(New).Select(change => MapText.Changed(change.Field, _original!.Shape, There, Context.Tileset, Context.Tileset)),
+        [.. Changes.OfType<MapEventChange>().Where(New).Select(ev => ev.ByDelta).OfType<EventDeed>()]));
 
     public static MapMerge Between(Game here, Game there, int id) => Between(here, there, id, encoding => new MergeContext(DeltaMerge.OtherCopy, encoding, here.Database.Is2003));
 
@@ -67,7 +84,7 @@ public sealed partial class MapMerge : ItemMerge
     internal MapMerge(int id, byte[] here, byte[] made, Func<byte[], byte[]> renumbered, MapOriginal? original, Placed? before, bool again, bool renames,
                       IReadOnlySet<int> reserved, MergeContext context) : base(context, again)
     {
-        (_original, _renames, _reserved) = (original, renames, reserved);
+        (_original, _renames, _reserved, _met) = (original, renames, reserved, before != null && !again);
         (_here, _there) = (here, renumbered(made));
         (Here, Made, There) = (Read(id, _here), Read(id, made), Read(id, _there));
         if (before?.LeftOut is { } left) Recall(left);
@@ -217,7 +234,7 @@ public sealed partial class MapMerge : ItemMerge
             var was = left ? null : _original.Print(key);
             var (byHere, byDelta) = (Deed(key, was, here), Deed(key, was, theirs));
             if (byHere == null && byDelta == null) continue;
-            if (was == null && here != null && there != null && (here.X, here.Y) != (there.X, there.Y) && Free() is > 0 and int free)
+            if (was == null && here != null && there != null && (here.X, here.Y) != (there.X, there.Y) && !(_met && IsSame(here, there)) && Free() is > 0 and int free)
             {
                 AddEvent(id, here, null, MergeSide.Here, byHere, null, null);
                 AddEvent(id, null, there, MergeSide.Delta, null, byDelta, null, free, left);
@@ -236,7 +253,7 @@ public sealed partial class MapMerge : ItemMerge
     {
         bool again = side == MergeSide.Both && Left.Contains($"event {id}");
         string why = side != MergeSide.Both ? ""
-            : Why(was == null ? "Both sides added an event here."
+            : Why(was == null ? (here!.X, here.Y) == (there!.X, there.Y) ? "Both sides added an event here." : "Both sides have this event, each at another place."
                   : byHere == byDelta ? $"It was {MapEventChange.Did(byHere!.Value)} both here and in {Theirs}."
                   : $"It was {MapEventChange.Did(byHere!.Value)} here and {MapEventChange.Did(byDelta!.Value)} in {Theirs}.", again);
         var named = Made.Events.GetValueOrDefault(DeltaId(id));

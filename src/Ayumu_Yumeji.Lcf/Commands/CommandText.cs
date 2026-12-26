@@ -169,7 +169,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
     }
 
     private static bool WordsManiac(int code) =>
-        code is Cmd.Variable or Cmd.Branch or Cmd.Loop or Cmd.EraseEvent or Cmd.CallEvent or Cmd.ShowPicture or Cmd.MovePicture or Cmd.ErasePicture;
+        code is Cmd.Variable or Cmd.Branch or Cmd.Loop or Cmd.EraseEvent or Cmd.CallEvent or Cmd.ShowPicture or Cmd.MovePicture or Cmd.ErasePicture or Cmd.MoveEvent;
 
     private string Describe(EventCommand c, string s)
     {
@@ -298,7 +298,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
             case Cmd.BattleAnimation: return Line($"{Record(DbSections.Animations, A(0))}, {EventName(A(1))}{Wait(A(2))}");
             case Cmd.HeroTransparency: return Line(A(0) == 0 ? "Transparency ON" : "Transparency OFF");
             case Cmd.FlashSprite: return Line($"{EventName(A(0))}, (R{A(1)},G{A(2)},B{A(3)},V{A(4)}), {Seconds(A(5))}{Wait(A(6))}");
-            case Cmd.MoveEvent: return Line($"{EventName(A(0))}, {RouteText(MoveRoute.StepsFromArgs(p, encoding))}");
+            case Cmd.MoveEvent: return Line($"{Picked(A(2) >> 8 & 15, A(0), EventName)}, {RouteText(MoveRoute.StepsFromArgs(p, encoding))}");
             case Cmd.ProceedWithMovement or Cmd.HaltAllMovement: return name;
             case Cmd.Wait: return p.Length > 1 && A(1) != 0 ? Line("Key input") : Line(Seconds(A(0)));
 

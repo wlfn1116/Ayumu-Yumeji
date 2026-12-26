@@ -59,7 +59,6 @@ internal static class MapCanvas
     public static void Parallax(ImDrawListPtr dl, Texture parallax, Map map, in MapOnScreen view, Vector2 shift, Vector2? tiledFrom = null)
     {
         Vector2 step = new Vector2(parallax.Width, parallax.Height) * view.Zoom;
-        if (step.X < 4f || step.Y < 4f) return;
         Vector2 clipMin = Vector2.Max(view.Origin, view.TopLeft), clipMax = Vector2.Min(view.End, view.MapEnd(map));
         if (clipMax.X <= clipMin.X || clipMax.Y <= clipMin.Y) return;
         dl.PushClipRect(clipMin, clipMax, true);
@@ -181,7 +180,8 @@ internal static class MapCanvas
     }
 
     public static (MapEvent Event, EventPage? Page)[] Shown(Map map, IPageState pages, bool editor, bool is2003) =>
-        [.. map.Events.Values.OrderBy(ev => ev.Y).ThenBy(ev => ev.Id).Select(ev => (ev, editor ? ev.Pages.FirstOrDefault() : PageRules.Active(ev, pages, is2003)))];
+        [.. map.Events.Values.Select(ev => (Event: ev, Page: editor ? ev.Pages.FirstOrDefault() : PageRules.Active(ev, pages, is2003)))
+               .OrderBy(shown => MapPicture.Depth(shown.Page, shown.Event.X, shown.Event.Y))];
 
     public static void EventBoxes(ImDrawListPtr dl, MapScene scene, ReadOnlySpan<(MapEvent Event, EventPage? Page)> shown, in MapOnScreen view, in SquareRange squares, bool editor, bool marks, int alpha)
     {

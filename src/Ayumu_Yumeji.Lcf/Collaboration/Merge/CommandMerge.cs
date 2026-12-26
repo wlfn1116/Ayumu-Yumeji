@@ -11,7 +11,7 @@ public sealed class CommandMerge : LineMerge<EventCommand>
 
     public EventCommand[] Here => _of.Here;
     public EventCommand[] There => _of.There;
-    public EventCommand[] Made => _of.Made;
+    public EventCommand[] Made => _of.Named;
 
     internal EventCommand[] Result() => Result(Here, There);
 
@@ -20,7 +20,7 @@ public sealed class CommandMerge : LineMerge<EventCommand>
         var (added, removed) = (new List<EventCommand>(), new List<EventCommand>());
         foreach (var place in Places.Where(place => place.Part.Brings(by)))
         {
-            var (own, made, from, to) = by == MergePick.Here ? (Here, Here, place.Here, place.HereEnd) : (There, Made, place.There, place.ThereEnd);
+            var (own, made, from, to) = by == MergePick.Here ? (Here, Here, place.Here, place.HereEnd) : (There, _of.Made, place.There, place.ThereEnd);
             EventCommand[] was = _of.Was![place.Was..place.WasEnd], now = made[from..to];
             added.AddRange(own[from..to].Zip(LineDiff.Holds(now, was)).Where(line => !line.Second).Select(line => line.First));
             removed.AddRange(was.Zip(LineDiff.Holds(was, now)).Where(line => !line.Second).Select(line => line.First));

@@ -107,7 +107,7 @@ internal sealed partial class MapsTab
         FactName("Map size", framed: true);
         var size = new OptionRow(inner);
         size.Place(ShortNumberWidth * 2f + inner * 2f + TextWidth("x"));
-        SizeInputs(ref _sizeWidth, ref _sizeHeight);
+        SizeInputs(ref _sizeWidth, ref _sizeHeight, own: map);
         size.Place(ButtonWidth("Resize"));
         ImGui.BeginDisabled(Locked || _sizeWidth == map.Width && _sizeHeight == map.Height);
         if (ImGui.Button("Resize")) Resize(map, _sizeWidth, _sizeHeight);
@@ -273,7 +273,7 @@ internal sealed partial class MapsTab
         return clicked;
     }
 
-    internal static void SizeInputs(ref int width, ref int height, int leastWidth = 1, int leastHeight = 1)
+    internal static void SizeInputs(ref int width, ref int height, int leastWidth = 1, int leastHeight = 1, Map? own = null)
     {
         float inner = InnerGap;
         ImGui.SetNextItemWidth(ShortNumberWidth);
@@ -283,7 +283,7 @@ internal sealed partial class MapsTab
         ImGui.SameLine(0, inner);
         ImGui.SetNextItemWidth(ShortNumberWidth);
         WholeNumber("##height", ref height);
-        (width, height) = (FileLimits.Side(Math.Max(leastWidth, width)), FileLimits.Side(Math.Max(leastHeight, height)));
+        (width, height) = Map.Allowed(Math.Max(leastWidth, width), Math.Max(leastHeight, height), own?.Width ?? 0, own?.Height ?? 0);
     }
 
     private static void Drift(string loop, float first, ref bool loops, ref bool scrolls, ref int speed)

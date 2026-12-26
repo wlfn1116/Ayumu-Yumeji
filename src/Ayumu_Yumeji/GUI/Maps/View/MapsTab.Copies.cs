@@ -53,12 +53,13 @@ internal sealed partial class MapsTab
         return Reach(map).Holds(at.X, at.Y) ? at : square;
     }
 
-    private void FindCopies(Map map, in MapOnScreen view)
+    private void FindCopies(MapScene scene, in MapOnScreen view)
     {
         static (int First, int Last) Along(int rings, int first, int last) => rings > 0 ? (Math.Max(-rings - 1, first - 1), last) : (0, 0);
 
+        var map = scene.Map;
         var (across, down) = LoopCopies(map);
-        var seen = view.InSight(new Vector2(map.Width, map.Height) * view.Tile, (-across - 1, across + 1), (-down - 1, down + 1));
+        var seen = view.Wider(scene.LargestSprite * view.Zoom).InSight(new Vector2(map.Width, map.Height) * view.Tile, (-across - 1, across + 1), (-down - 1, down + 1));
         var (left, right) = Along(across, seen.X0, seen.X1);
         var (top, bottom) = Along(down, seen.Y0, seen.Y1);
         _copies.Clear();

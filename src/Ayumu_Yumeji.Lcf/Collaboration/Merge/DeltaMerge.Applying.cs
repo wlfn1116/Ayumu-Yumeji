@@ -11,9 +11,10 @@ public sealed partial class DeltaMerge
     {
         var renumber = Renumbering();
         var done = _items.Where(item => item.Change.Detail == DeltaFolder.UsedWithoutName
-            ? item.Known && Doing(item)
+            ? item is { Known: true, Choice: false } && Doing(item)
             : item.Action is not (DeltaAction.Remove or DeltaAction.Renumber or DeltaAction.Merge) && Incoming(item, renumber) is { } now &&
-              DeltaFolder.Bytes(_game, item.Change, item.To) is { } here && SameContents(item.Change, here, now)).ToList();
+              DeltaFolder.Bytes(_game, item.Change, item.To) is { } here && SameContents(item.Change, here, now) &&
+              (!item.Exact || item.Known && !_lost.ContainsKey(Key(item.Change)) || !AnotherBlank(item.Change, item.To))).ToList();
         done.ForEach(Leave);
     }
 
@@ -21,10 +22,12 @@ public sealed partial class DeltaMerge
     {
         var change = item.Change;
         if (change.Section is { IsTable: true } section)
-            return DeltaFolder.Record(_over, section, change.Id) is { } record ? DeltaFolder.Record(section, Renumbered(section, record), _game.Database.Is2003) : null;
+            return DeltaFolder.Record(_over, section, change.Id) is { } record ? DeltaFolder.Record(section, Renumbered(section, record, Own(section, item)), _game.Database.Is2003) : null;
         if (change.Part == DeltaChange.MapPart && DeltaFolder.MapBytes(_over, change.Id) is { } lcf) return renumber.MapBytes(lcf, item.To);
         return change.Part is DeltaChange.StartPart or DeltaChange.TreePart ? EntryAfter(change, renumber, maybe: true) : DeltaFolder.Bytes(_over, change, change.Id);
     });
+
+    private ChunkList? Own(DbSection section, DeltaItem item) => DeltaFolder.Record(_game, section, item.To);
 
     private int[] MovedStarts(DeltaChange change)
     {
@@ -101,7 +104,8 @@ public sealed partial class DeltaMerge
     }
 
     private bool Matters(DeltaItem entry) =>
-        !(entry.Change.Part == DeltaChange.TreePart && _items.Exists(item => item.Action == DeltaAction.Renumber && item.Change.Part == DeltaChange.MapPart && item.Change.Id == entry.Change.Id)) &&
+        !(entry.Change.Part == DeltaChange.TreePart && _items.Exists(item => item.Change.Part == DeltaChange.MapPart && item.Change.Id == entry.Change.Id &&
+                                                                             (item.Action == DeltaAction.Renumber || item is { Known: true, Action: DeltaAction.Keep } && item.Options.Contains(DeltaAction.Renumber)))) &&
         EntryAfter(entry.Change, Renumbering(), maybe: false) is { } after &&
         !after.AsSpan().SequenceEqual(DeltaFolder.Bytes(_game, entry.Change, entry.Known ? entry.Match : entry.Change.Id));
 
@@ -116,37 +120,53 @@ public sealed partial class DeltaMerge
     }
 
     private sealed record Writing(Renumbering Renumber, Dictionary<int, byte[]> Maps, List<(DbSection Section, int To, ChunkList? Record)> Records,
-                                  List<DeltaItem> Nodes, List<DeltaItem> Removed, int[] Starts, List<(string From, string To)> Files);
+                                  List<DeltaItem> Nodes, List<DeltaItem> Removed, int[] Starts, List<(string From, string To)> Files, List<string> Replaced);
 
-    public void Apply(int keep, bool keepDeleted = false)
+    public void Apply(int keep, bool keepDeleted = false, string? history = null, Action? remember = null)
     {
         if (_game.ReadOnly) throw new ReadOnlyGameException();
         Number();
         CheckReady();
-        var writing = Gather();
-        var undo = new Rollback([_game.Tree.File.Path, _game.Database.File.Path, .. writing.Maps.Keys.Concat(writing.Removed.Select(i => i.To)).Select(_game.MapTarget),
-                                 .. writing.Files.Select(file => _game.FileTarget(file.To))], _game.WriteFolder);
         var used = ScanOf(_items.Where(Doing));
+        var writing = Gather(used);
+        string[] changed = [_game.Tree.File.Path, _game.Database.File.Path, .. writing.Maps.Keys.Concat(writing.Removed.Select(i => i.To)).Select(_game.MapTarget),
+                            .. writing.Files.Select(file => _game.FileTarget(file.To)), .. writing.Replaced];
         var same = _settled.Concat(_agreed).Where(i => i.Change.Detail != DeltaFolder.UsedWithoutName || used.Uses(i.Change.Part, i.Change.Id));
         List<(DeltaItem Item, Placed Placed)> placing = _copy ? [] : [.. _items.Where(Doing).Select(i => (i, PlacedBy(i, writing, writes: true))),
                                                                       .. same.Select(i => (i, PlacedBy(i, writing, writes: false)))];
         var refused = _copy ? [] : _items.Where(i => i.Refused).ToDictionary(i => KeptKey(i.Change), Refusal);
-        try { Write(writing, keep, keepDeleted); }
+        var rollback = new MergeRollback(_game.WriteFolder, history, changed);
+        try
+        {
+            Write(writing, keep, keepDeleted, rollback);
+            _game.RefreshFiles();
+            if (!_copy) MarkPlacements(placing, refused, writing.Renumber);
+            remember?.Invoke();
+        }
         catch (Exception ex)
         {
-            if (undo.Undo() is not { Count: > 0 } left) throw;
-            throw new IOException($"{ex.Message.TrimEnd('.')}. {Words.Listed(left, 3)} could not be put back and {(left.Count == 1 ? "stays" : "stay")} merged.", ex);
+            if (rollback.Undo((ex as FileChangedException)?.FilePath) is { Count: > 0 } left)
+            {
+                rollback.Dispose();
+                throw new HalfMergedException($"{FileNotSavedException.Reason(ex).TrimEnd('.')}. {Words.Listed(left, 3)} could not be put back and {(left.Count == 1 ? "stays" : "stay")} merged.", ex);
+            }
+            rollback.Done();
+            throw;
         }
-        _game.RefreshFiles();
-        if (_copy) return;
+        rollback.Done();
+    }
+
+    private void MarkPlacements(List<(DeltaItem Item, Placed Placed)> placing, Dictionary<string, Placed?> refused, Renumbering renumber)
+    {
         foreach (string taken in _items.Where(i => i.Action != DeltaAction.Keep).Select(i => KeptKey(i.Change)).Where(_before.ContainsKey)) Placements[taken] = null;
         foreach (var (key, kept) in refused) Placements[key] = kept;
         foreach (var (item, placed) in placing) Placements[Key(item.Change)] = PlacedNow(item, placed);
-        foreach (var (item, _) in placing.Where(placed => placed.Item.Change.Part == DeltaChange.MapPart)) PlaceEntry(item, writing.Renumber);
+        foreach (var (item, _) in placing.Where(placed => placed.Item.Change.Part == DeltaChange.MapPart)) PlaceEntry(item, renumber);
         foreach (var (item, _) in placing.Where(placed => InPlaceOfMap(placed.Item.Change, placed.Item.To))) Placements[Key(item.Change with { Part = DeltaChange.MapPart })] = null;
         foreach (var change in _items.Where(item => item.Action == DeltaAction.Remove).Select(item => item.Change))
         {
             Placements[Key(change)] = null;
+            if (change.Base != null) Placements[GoneKey(change)] = new Placed(change.Id, change.Base);
             if (change.Part == DeltaChange.TreePart) Placements[Key(change with { Part = DeltaChange.MapPart })] = null;
         }
     }
@@ -162,7 +182,7 @@ public sealed partial class DeltaMerge
             throw new IOException($"{string.Join(" and ", twice.Select(i => i.Change.What))} would both be merged as {twice[0].To:0000}. Choose something else for one of them.");
     }
 
-    private Writing Gather()
+    private Writing Gather(Renumbering.Unsure used)
     {
         var renumber = Renumbering();
         var maps = new Dictionary<int, byte[]>();
@@ -175,38 +195,56 @@ public sealed partial class DeltaMerge
             if (item.Change.Section is { } section)
                 records.Add((section, item.To, item.Action == DeltaAction.Remove ? null
                     : item is { Action: DeltaAction.Merge, Merge: RecordMerge merge } ? merge.Result()
-                    : Renumbered(section, DeltaFolder.Record(_over, section, item.Change.Id) ?? [])));
+                    : Renumbered(section, DeltaFolder.Record(_over, section, item.Change.Id) ?? [], Own(section, item))));
+        foreach (var item in _settled.Where(i => i.Change.Detail == DeltaFolder.UsedWithoutName && used.Uses(i.Change.Part, i.Change.Id)))
+            if (item.Change.Section is { } section && !_game.Database.Table(section).ContainsKey(item.To)) records.Add((section, item.To, []));
+        List<(string From, string To)> files = [.. _items.Where(i => Doing(i) && i.Change.Part == DeltaChange.FilePart).Select(i => (i.Change.File, DeltaFolder.FileFor(i.Change.File, i.To)))];
         return new Writing(renumber, maps, records, nodes,
             _items.FindAll(i => i.Action == DeltaAction.Remove && i.Change.Part == DeltaChange.TreePart && !nodes.Exists(node => node.To == i.To)),
             _items.Find(i => Doing(i) && i.Change.Part == DeltaChange.StartPart) is { } start ? MovedStarts(start.Change) : [],
-            [.. _items.Where(i => Doing(i) && i.Change.Part == DeltaChange.FilePart).Select(i => (i.Change.File, DeltaFolder.FileFor(i.Change.File, i.To)))]);
+            files, [.. _items.Where(Doing).Select(i => i.Replaces).OfType<string>().Except(files.Select(file => _game.FileTarget(file.To)), StringComparer.FromComparison(OnDisk.PathCase))]);
     }
 
-    private void Write(Writing writing, int keep, bool keepDeleted)
+    private void Write(Writing writing, int keep, bool keepDeleted, MergeRollback rollback)
     {
         if (writing.Nodes.Count > 0 || writing.Removed.Count > 0 || writing.Starts.Length > 0)
             _game.ChangeMaps(files =>
             {
                 RemoveNodes(writing.Nodes.FindAll(item => OtherKind(item.To, item.Change.Id)), files);
-                WriteNodes(writing, files);
+                WriteNodes(writing, files, rollback);
                 RemoveNodes(writing.Removed, files);
                 foreach (int who in writing.Starts)
                 {
                     var (map, x, y) = StartAfter(who, writing.Renumber);
                     _game.Tree.SetStartOf(who, map, x, y);
                 }
+                rollback.Step();
                 return 0;
             }, keep, keepDeleted: keepDeleted);
-        foreach (var (to, lcf) in writing.Maps) _game.WriteMap(to, lcf, keep);
+        foreach (var (to, lcf) in writing.Maps)
+        {
+            rollback.Step();
+            _game.WriteMap(to, lcf, keep);
+        }
         if (writing.Records.Count > 0)
         {
             foreach (var (section, to, record) in writing.Records) WriteRecord(section, to, record);
+            rollback.Step();
             _game.Database.Save(keep);
         }
-        foreach (var (from, to) in writing.Files) _game.Put(to, File.ReadAllBytes(OnDisk.Place(_delta, from)), keep);
+        foreach (var (from, to) in writing.Files)
+        {
+            rollback.Step();
+            _game.Put(to, File.ReadAllBytes(OnDisk.Place(_delta, from)), keep);
+        }
+        foreach (string path in writing.Replaced)
+        {
+            rollback.Step();
+            SafeWrite.Delete(path, _game.Delta == null ? keep : 0, _game.WriteFolder);
+        }
     }
 
-    private void WriteNodes(Writing writing, Game.MapFileChange files)
+    private void WriteNodes(Writing writing, Game.MapFileChange files, MergeRollback rollback)
     {
         var adding = writing.Nodes.Where(i => !_game.Tree.Maps.ContainsKey(i.To)).DistinctBy(i => i.Change.Id).ToDictionary(i => i.Change.Id);
         foreach (int id in _over.Tree.Order.Union(adding.Keys))
@@ -214,7 +252,9 @@ public sealed partial class DeltaMerge
             if (!adding.TryGetValue(id, out var item)) continue;
             var raw = NodeAfter(id, writing.Renumber) ?? MapTree.Empty("", _game.Encoding, "").Add(0, item.Change.Name.Length > 0 ? item.Change.Name : $"MAP{item.To:0000}").Raw;
             _game.Tree.Put(item.To, _game.Tree.Maps.ContainsKey(raw.Int(2)) ? raw.Int(2) : 0, raw);
-            if (_game.FileOf(_game.FileNameOf(item.To)) == null && writing.Maps.Remove(item.To, out byte[]? lcf)) files.Create(item.To, lcf);
+            if (_game.FileOf(_game.FileNameOf(item.To)) != null || !writing.Maps.Remove(item.To, out byte[]? lcf)) continue;
+            rollback.Step();
+            files.Create(item.To, lcf);
         }
         foreach (var item in writing.Nodes.Where(i => !adding.ContainsKey(i.Change.Id) && NodeFollows(i)).OrderBy(i => _over.Tree.Maps.Depth(i.Change.Id)))
         {
@@ -246,7 +286,7 @@ public sealed partial class DeltaMerge
             var table = db.Table(section);
             if (record == null) table.Remove(to);
             else if (record.Count > 0) table[to] = record;
-            for (int id = 1; id <= to; id++)
+            for (int id = FileLimits.Highest([to], FileLimits.MostNames); id > 0; id--)
                 if (!table.ContainsKey(id)) table[id] = BlankRecord.Of(section, db.Is2003, id);
         }
         else
@@ -262,7 +302,7 @@ public sealed partial class DeltaMerge
     {
         var change = item.Change;
         var placed = new Placed(item.To, change.Part == DeltaChange.FilePart ? HashOf(_over, change, change.Id) ?? "" : "", Base: item.Exact ? change.Base ?? "" : null, BasePlain: BasePlain(item),
-                                Before: writes && (change.Mergeable || change.Part == DeltaChange.TreePart) ? HashOf(_game, change, item.To) : null);
+                                Before: writes ? HashOf(_game, change, item.To) ?? "" : null);
         if (change.Mergeable) placed = placed with { From = HashOf(_over, change, change.Id), Before = placed.Before ?? _before.GetValueOrDefault(Key(change))?.Before };
         return change.Part == DeltaChange.MapPart ? PlacedMap(item, placed, writing.Maps.GetValueOrDefault(item.To) ?? DeltaFolder.MapBytes(_game, item.To)) : placed;
     }
@@ -305,29 +345,6 @@ public sealed partial class DeltaMerge
         }
         if (DeltaFolder.Record(_game, section, item.To) is { } whole) _merged?.Keep(section, item.Change.Id, new ChunkList(whole));
         return placed;
-    }
-
-    private sealed class Rollback(IEnumerable<string> paths, string game)
-    {
-        private readonly List<(string Path, FileStamp Stamp, byte[]? Was)> _files =
-            [.. paths.Distinct(StringComparer.OrdinalIgnoreCase).Select(path => (path, FileStamp.Of(path), File.Exists(path) ? File.ReadAllBytes(path) : null))];
-        private readonly HashSet<string> _there = [.. paths.Select(path => Path.GetDirectoryName(Path.GetFullPath(path))!).Distinct().Where(Directory.Exists)
-                                                           .SelectMany(folder => Directory.EnumerateFiles(folder).Concat(SafeWrite.InBackupFolder(folder, game)))];
-
-        public List<string> Undo()
-        {
-            var left = new List<string>();
-            foreach (var (path, _, was) in _files.Where(file => FileStamp.Of(file.Path) != file.Stamp).OrderBy(file => file.Was != null))
-                try
-                {
-                    if (was == null) SafeWrite.Move(() => File.Delete(path));
-                    else if (SafeWrite.Backups(path, game).Concat(SafeWrite.Deleted(path)).FirstOrDefault(file => !_there.Contains(file) && SafeWrite.Same(file, was)) is { } kept)
-                        SafeWrite.Restore(kept, path);
-                    else SafeWrite.Update(path, was);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { left.Add(Path.GetFileName(path)); }
-            return left;
-        }
     }
 
     public void KeepMerged() => _merged?.Write();

@@ -89,6 +89,7 @@ public sealed partial class MapMerge
         foreach (var ev in result.Events.Values)
             if (!result.Holds(ev.X, ev.Y) && !Stays(Here, ev) && !Stays(There, ev))
                 problems.Add(new($"{MapEvent.DefaultName(ev.Id)} at ({ev.X}, {ev.Y}) is outside the map.", ev.Id));
+        problems.AddRange(CutOff(result));
         foreach (var square in result.Events.Values.GroupBy(ev => (ev.X, ev.Y)).Where(square => square.Count() > 1))
             if (!square.All(ev => At(Here, ev)) && !square.All(ev => At(There, ev)))
                 problems.Add(new($"{string.Join(" and ", square.Select(ev => MapEvent.DefaultName(ev.Id)))} share the square ({square.Key.X}, {square.Key.Y}).",
@@ -118,8 +119,8 @@ public sealed partial class MapMerge
             foreach (int used in OwnUses(ev).Distinct().Where(fresh.Contains))
                 problems.Add(new($"{MapEvent.DefaultName(ev.Id)} uses {MapEvent.DefaultName(used)}, which wasn't on this map before. It's {Theirs}'s event now.", ev.Id, used));
         foreach (var (from, to) in FinalNumbers())
-            foreach (var common in Context.Commons().Where(common => EventNumbers.Uses(common.Commands, Here.Id, from, Context.Is2003)))
-                problems.Add(new($"Common event {common.Id:0000} uses {MapEvent.DefaultName(from)}, but {Theirs}'s event is {MapEvent.DefaultName(to)} here.", to));
+            foreach (var (who, _) in Context.Outside().Where(outside => EventNumbers.Uses(outside.Commands, Here.Id, from, Context.Is2003)))
+                problems.Add(new($"{who} uses {MapEvent.DefaultName(from)}, but {Theirs}'s event is {MapEvent.DefaultName(to)} here.", to));
         foreach (var change in Changes.OfType<MapEventChange>().Where(change => change.Pick == MergePick.Parts)) problems.AddRange(Clashing(change, result.Events[change.Id]));
         return problems;
 
@@ -128,6 +129,19 @@ public sealed partial class MapMerge
         static bool At(Map map, MapEvent ev) => map.Events.TryGetValue(ev.Id, out var own) && (own.X, own.Y) == (ev.X, ev.Y);
         static bool Stays(Map map, MapEvent ev) => At(map, ev) && !map.Holds(ev.X, ev.Y);
         bool Lost(Map map, MapEvent ev, int id) => !map.Events.ContainsKey(id) && map.Events.TryGetValue(ev.Id, out var own) && Uses([own]).Contains(id);
+    }
+
+    private IEnumerable<MergeProblem> CutOff(Map result)
+    {
+        if (_original is not { Shape: var was } || Changes.OfType<MapSettingChange>().FirstOrDefault(change => change.Field == MapField.Size) is not { } sized) yield break;
+        foreach (var (map, whose) in new[] { (Here, Ours), (There, Theirs) })
+        {
+            int gone = 0;
+            for (int y = 0; y < Math.Min(was.Height, map.Height); y++)
+                for (int x = 0; x < Math.Min(was.Width, map.Width); x++)
+                    if (!result.Holds(x, y) && Tiles(map, x, y) != Tiles(was, x, y)) gone++;
+            if (gone > 0) yield return new($"{Words.Counted(gone, "square")} changed in {whose} {(gone == 1 ? "is" : "are")} outside the map.") { Change = sized };
+        }
     }
 
     private IEnumerable<MergeProblem> Clashing(MapEventChange change, MapEvent ev)

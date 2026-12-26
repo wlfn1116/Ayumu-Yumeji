@@ -178,7 +178,11 @@ public sealed partial class Game
     public void Put(string relative, byte[] bytes, int keep)
     {
         string target = FileTarget(relative);
-        if (Delta == null) Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (Delta == null)
+        {
+            SafeWrite.CheckThere(Folder);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        }
         SafeWrite.Over(target, Delta == null ? null : Under(relative), bytes, keep, null, game: WriteFolder);
     }
 

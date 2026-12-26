@@ -75,16 +75,19 @@ internal sealed class SceneLoader : IDisposable
         if (Scene() is not { } scene) return;
         var map = scene.Map;
         bool known = x >= 0 && y >= 0;
+        if (known) (x, y) = map.Square(x, y);
         var (left, top, _, _) = MapScene.Screen(map, x, y);
         float zoom = size.X / GameArt.Screen.X;
         var view = new MapOnScreen(at, size, at - new Vector2(left, top) * 16f * zoom, zoom);
+        var copies = Copies(map, view);
         dl.PushClipRect(at, view.End, true);
         scene.NextFrame();
         Sampling.Pixel(dl);
-        if (scene.Parallax is { } back) MapCanvas.Parallax(dl, back, map, view, Vector2.Zero);
+        if (scene.Parallax is { } back)
+            foreach (ref readonly var copy in copies.AsSpan()) MapCanvas.Parallax(dl, back, map, copy, Vector2.Zero, tiledFrom: view.TopLeft);
         if (_shown == null || !ReferenceEquals(_shownBy, pages)) (_shown, _shownBy) = (MapCanvas.Shown(map, pages, editor: false, _from.Game!.Database.Is2003), pages);
         int budget = MapScene.FrameBudget;
-        MapCanvas.Layers(dl, scene, _shown, [view], default, 255, ref budget);
+        MapCanvas.Layers(dl, scene, _shown, copies, default, 255, ref budget);
         Sampling.Smooth(dl);
         if (known)
         {
@@ -92,6 +95,16 @@ internal sealed class SceneLoader : IDisposable
             dl.AddPicked(min - new Vector2(2f), max + new Vector2(2f));
         }
         dl.PopClipRect();
+    }
+
+    private static MapOnScreen[] Copies(Map map, MapOnScreen view)
+    {
+        int across = map.LoopsHorizontally ? 1 : 0, down = map.LoopsVertically ? 1 : 0;
+        var copies = new MapOnScreen[(2 * across + 1) * (2 * down + 1)];
+        int count = 0;
+        for (int y = -down; y <= down; y++)
+            for (int x = -across; x <= across; x++) copies[count++] = view with { TopLeft = view.At(x * map.Width, y * map.Height) };
+        return copies;
     }
 
     private void Clear()

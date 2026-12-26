@@ -7,10 +7,14 @@ internal sealed record MergeContext(string Theirs, Encoding Encoding, bool Is200
     public string Ours { get; init; } = "this game";
     public bool ManiacLoops { get; init; }
     public Func<string, int, string> NameOf { get; init; } = (_, _) => "";
-    public Func<IEnumerable<CommonEvent>> Commons { get; init; } = () => [];
+    public Func<IEnumerable<(string Who, EventCommand[] Commands)>> Outside { get; init; } = () => [];
 
     public string Whose(MergePick by) => $"{(by == MergePick.Here ? Ours : Theirs)}'s";
+
+    public string Tileset(int id) => NameOf(DbSections.Tilesets.Struct, id);
 }
+
+internal sealed record Tally(int Taken, int Back, int Unclear);
 
 public abstract class ItemMerge
 {
@@ -52,7 +56,29 @@ public abstract class ItemMerge
 
     private protected abstract IReadOnlyList<MergeProblem> Found();
 
-    internal abstract bool Untaken();
+    internal Tally Held(bool added)
+    {
+        var found = Standings().Select(here => added ? here == true : here).ToList();
+        return new(found.Count(here => here == true), found.Count(here => here == false), found.Count(here => here == null));
+    }
+
+    private protected abstract IEnumerable<bool?> Standings();
+
+    private protected static bool? Stands(IEnumerable<MergeChange> changes, Predicate<MergeChange> mostly)
+    {
+        var missing = changes.Where(change => change.Side != MergeSide.Here).ToList();
+        if (missing.Count == 0) return true;
+        missing.RemoveAll(change => change.LeftBefore);
+        if (missing.Count == 0) return null;
+        return missing.Exists(mostly) ? true : missing.Exists(change => change.Side == MergeSide.Delta || change.Parts.Any(part => part.Side == MergeSide.Delta)) ? false : null;
+    }
+
+    private protected static int Kept(EventCommand[] here, EventCommand[] there, EventCommand[] made, EventCommand[] was)
+    {
+        var added = LineDiff.Holds(made, was).Zip(LineDiff.Holds(there, here)).Where(line => !line.First).ToList();
+        int kept = added.Count(line => line.Second);
+        return kept * 4 > added.Count * 3 ? kept : 0;
+    }
 
     public abstract byte[] ToBytes();
 

@@ -274,7 +274,7 @@ internal sealed partial class MapsTab
     {
         ImGui.BeginDisabled(!map.Dirty || work.ReadOnly);
         if (Glyphs.Button("Save map", Glyph.Save, filled: map.Dirty, name: name)) Save(map);
-        Tip(work.ReadOnly ? "The game is open read-only." : "Saves the map and keeps a backup of the old file. Ctrl+S. Ctrl+Shift+S saves every changed map.", disabled: true);
+        Tip(work.ReadOnly ? "The game is open read-only." : $"Saves the map{(work.KeepsBackups(map.File.Path) ? " and keeps a backup of the old file" : "")}. Ctrl+S. Ctrl+Shift+S saves every changed map.", disabled: true);
         ImGui.SameLine(0, InnerGap);
         if (Glyphs.Button("Revert", Glyph.Revert, name: name)) ImGui.OpenPopup("Revert map");
         Tip("Discards every change since the map was last saved.", disabled: true);

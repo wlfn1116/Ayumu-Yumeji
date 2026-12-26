@@ -230,7 +230,11 @@ public static partial class DeltaFolder
         return LcfIO.StructBytes(node);
     }
 
-    internal static string[] Starts(MapTree tree) => [.. Enumerable.Range(0, 4).Select(who => tree.StartOf(who).ToString())];
+    internal static IEnumerable<int> Starting => Enumerable.Range(0, MapTree.VehicleNames.Length + 1);
+
+    internal static string[] Starts(MapTree tree) => [.. Starting.Select(who => tree.StartOf(who).ToString())];
+
+    internal static string StartName(int who) => who == 0 ? "Player" : MapTree.VehicleNames[who - 1];
 
     internal static string[] Starts(byte[] stored) => Encoding.ASCII.GetString(stored).Split(';');
 
@@ -253,12 +257,13 @@ public static partial class DeltaFolder
             yield return new DeltaChange(file, DeltaChange.StartPart, 0, DeltaKind.Changed, "", StartFields(under, over), Hash(Bytes(Starts(under))));
     }
 
-    internal static string StartFields(MapTree under, MapTree over)
+    internal static string StartFields(MapTree under, MapTree over, Func<int, (int Map, int X, int Y)>? after = null)
     {
-        return string.Join(", ", Enumerable.Range(0, 4).Where(who => under.StartOf(who) != over.StartOf(who))
-            .Select(who => Words.Changed(who == 0 ? "Player" : MapTree.VehicleNames[who - 1], Spot(under, who), Spot(over, who))));
+        after ??= over.StartOf;
+        return string.Join(", ", Starting.Where(who => under.StartOf(who) != after(who))
+            .Select(who => Words.Changed(StartName(who), Spot(under, who, under.StartOf(who)), Spot(over, who, after(who)))));
 
-        static string Spot(MapTree tree, int who) => tree.StartOf(who) is (> 0 and var map, var x, var y) ? $"{Words.Numbered(map, tree.Name(map))} at {x}, {y}" : "";
+        static string Spot(MapTree tree, int who, (int Map, int X, int Y) at) => at.Map > 0 ? $"{Words.Numbered(at.Map, tree.Name(tree.StartOf(who).Map))} at {at.X}, {at.Y}" : "";
     }
 
     internal static string NodeFields(Game under, Game over, int id, int? here = null, int? parent = null, bool named = true)
@@ -315,7 +320,12 @@ public static partial class DeltaFolder
     }
 
     public static void Write(string delta, DeltaMetadata metadata, CancellationToken cancel = default) =>
-        Store(delta, was => metadata with { Id = was?.Id ?? metadata.Id, Project = was?.Project }, cancel);
+        Store(delta, was => metadata with
+        {
+            Id = was?.Id ?? metadata.Id,
+            Project = was?.Project,
+            Collaborator = (metadata.Collaborator ?? was?.Collaborator) is { Length: > 0 } name ? name : null
+        }, cancel);
 
     public static void WriteProject(string delta, ProjectData? project, string game) =>
         Store(delta, was => (was ?? new DeltaMetadata(1, Guid.NewGuid().ToString("N"), game, [], [])) with { Project = project });
@@ -348,7 +358,8 @@ public static partial class DeltaFolder
     {
         string path = Path.Combine(delta, MetadataFile);
         if (!File.Exists(path)) return null;
-        return Sound(JsonSerializer.Deserialize(File.ReadAllBytes(path), DeltaJson.Default.DeltaMetadata)) ?? throw new JsonException();
+        using var stored = File.OpenRead(path);
+        return Sound(JsonSerializer.Deserialize(stored, DeltaJson.Default.DeltaMetadata)) ?? throw new JsonException();
     }
 
     private static DeltaMetadata? Sound(DeltaMetadata? metadata)

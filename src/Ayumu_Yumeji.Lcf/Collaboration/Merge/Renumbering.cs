@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
 
-internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbers, Encoding encoding, bool is2003)
+internal sealed partial class Renumbering(Dictionary<string, Dictionary<int, int>> numbers, Encoding encoding, bool is2003)
 {
-    public int Get(string group, int id) => numbers.TryGetValue(group, out var map) && map.TryGetValue(id, out int to) ? to : id;
+    public int Get(string group, int id) => id > 0 && numbers.TryGetValue(group, out var map) && map.TryGetValue(id, out int to) ? to : id;
 
     private static string? Group(ParamKind kind) => kind switch
     {
@@ -33,27 +33,28 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
     private static string? Listed(FieldDef field) =>
         field.Kind == FieldKind.Equipment ? "items" : field.Kind == FieldKind.Numbers && field.Index == "Actor" ? "actors" : null;
 
-    private int[]? Allowed(ReadOnlyMemory<byte> data)
+    private int[]? Allowed(byte[] was, byte[] here)
     {
         var moves = numbers["actors"].Where(move => move.Key >= 1 && move.Value >= 1 && move.Key != move.Value).ToList();
-        int[] was = [.. data.ToArray().Select(allowed => (int)allowed)];
-        int Held(int actor) => actor <= was.Length ? was[actor - 1] : 1;
-        var now = new List<int>(was);
-        while (now.Count < moves.Select(move => move.Value).DefaultIfEmpty().Max()) now.Add(1);
-        foreach (var move in moves.Where(move => move.Key <= now.Count && !moves.Exists(other => other.Value == move.Key)))
-            now[move.Key - 1] = 1;
-        foreach (var move in moves) now[move.Value - 1] = Held(move.Key);
-        while (now.Count > was.Length && now[^1] == 1) now.RemoveAt(now.Count - 1);
-        return now.SequenceEqual(was) ? null : [.. now];
+        int count = moves.Select(move => Math.Max(move.Key <= here.Length ? move.Key : 0, move.Value)).Append(was.Length).Max();
+        int[] now = [.. Enumerable.Range(1, count).Select(actor => Held(was, actor))];
+        foreach (var move in moves.Where(move => move.Key <= count)) now[move.Key - 1] = Held(here, move.Key);
+        foreach (var move in moves) now[move.Value - 1] = Held(was, move.Key);
+        while (count > was.Length && now[count - 1] == 1) count--;
+        return now.Take(count).SequenceEqual(was.Select(allowed => (int)allowed)) ? null : now[..count];
+
+        static int Held(byte[] allowed, int actor) => actor <= allowed.Length ? allowed[actor - 1] : 1;
     }
 
-    private static bool Moved(SortedDictionary<int, ChunkList> rows, Dictionary<int, int> actors)
+    private static bool Moved(SortedDictionary<int, ChunkList> rows, SortedDictionary<int, ChunkList> here, Dictionary<int, int> actors)
     {
         var moves = actors.Where(move => move.Key != move.Value && rows.ContainsKey(move.Key)).Select(move => (move.Value, Row: rows[move.Key])).ToList();
         if (moves.Count == 0) return false;
-        foreach (int actor in actors.Keys) rows.Remove(actor);
+        foreach (int actor in actors.Keys)
+            if (here.TryGetValue(actor, out var own)) rows[actor] = own;
+            else rows.Remove(actor);
         foreach (var (to, row) in moves) rows[to] = row;
-        for (int gap = rows.Keys.Max(); gap > 0; gap--) rows.TryAdd(gap, []);
+        for (int gap = FileLimits.Highest(rows.Keys, PlayerLimits.MostShort); gap > 0; gap--) rows.TryAdd(gap, []);
         return true;
     }
 
@@ -62,6 +63,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
 
     public EventCommand Command(EventCommand c)
     {
+        if (c.Code == Cmd.CallCommand && Calling(c) is var now && !now.Same(c)) c = now;
         int[] args = c.Args;
         int[]? copy = null;
         void Set(int at, int value)
@@ -70,7 +72,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
             copy ??= [.. args];
             copy[at] = value;
         }
-        var def = CommandForms.Of(c.Code, c.Args, is2003);
+        var def = CommandForms.Of(c.Code == Cmd.EndLoop ? Cmd.Loop : c.Code, c.Args, is2003);
         if (def != null)
             foreach (var param in def.Params)
                 if (param is { Until: < 0, Ends: false } && param.Used(args) && Group(param.Kind) is { } group && param.At(args) is >= 0 and var at && at < args.Length)
@@ -173,13 +175,13 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         return result;
     }
 
-    public bool Record(ChunkList record, StructDef def)
+    public bool Record(ChunkList record, StructDef def, ChunkList? here = null)
     {
         bool any = false;
         for (int i = 0; i < record.Count; i++)
         {
             if (def.Field(record[i].Id) is not { } field) continue;
-            try { any |= Moved(record, i, field); }
+            try { any |= Moved(record, i, field, here?.Get(field.Id) ?? default); }
             catch (Exception ex) when (LcfIO.Failed(ex)) { }
         }
         foreach (var field in def.Fields.Where(field => field.Kind == FieldKind.Reference && (is2003 || !field.Only2003) && record.Get(field.Id) == null))
@@ -191,7 +193,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         return any;
     }
 
-    private bool Moved(ChunkList record, int i, FieldDef field)
+    private bool Moved(ChunkList record, int i, FieldDef field, ReadOnlyMemory<byte> here)
     {
         var (id, data) = record[i];
         switch (field.Kind)
@@ -209,7 +211,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
                 if (moved) record[i] = new Chunk(id, LcfIO.NumberBytes<short>(held));
                 return moved;
             case FieldKind.Bits when field.Index == "Actor" && numbers.ContainsKey("actors"):
-                if (Allowed(data) is not { } allowed) return false;
+                if (Allowed(data.ToArray(), here.ToArray()) is not { } allowed) return false;
                 LcfValue.SetNumbers(record, field, allowed);
                 return true;
             case FieldKind.Commands:
@@ -223,8 +225,9 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
                 return true;
             case FieldKind.Records:
                 var rows = LcfIO.ReadArray(data);
-                bool row = field.Index == "Actor" && numbers.TryGetValue("actors", out var actors) && Moved(rows, actors);
+                bool row = false;
                 foreach (var r in rows.Values) row |= Record(r, LcfSchema.Struct(field.Of));
+                if (field.Index == "Actor" && numbers.TryGetValue("actors", out var actors)) row |= Moved(rows, LcfIO.ReadArray(here), actors);
                 if (row) record[i] = new Chunk(id, LcfIO.ArrayBytes(rows));
                 return row;
             default: return false;
@@ -281,6 +284,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
     internal sealed class Unsure(Encoding encoding, bool is2003)
     {
         private const string MapNumbers = "stores map numbers in variables";
+        private static readonly string[] Groups = ["switches", "variables", "strings", "items", "actors", "common", "map"];
         private readonly Dictionary<string, string> _all = [];
         private readonly HashSet<(string Group, int From, int To, bool Sets)> _runs = [];
         public HashSet<int> Switches { get; } = [];
@@ -330,7 +334,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
 
         public void Scan(DbSection section, ChunkList record)
         {
-            var lists = Lists(record, LcfSchema.Struct(section.Struct)).ToList();
+            var lists = RecordFields.Lists(section, record).ToList();
             Take(GameIndex.UsesIn(encoding, is2003, [], lists));
             Switches.UnionWith(RecordUses.Switches(section, record, is2003).Select(use => use.Switch));
             foreach (var need in section == DbSections.Troops ? GameIndex.TroopNeeds(record, is2003) : [])
@@ -359,6 +363,9 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
                     if (Shown(nested.Value) is var (shown, name)) _all.TryAdd(shown, $"shows {name} picked by another variable in a {(TextCodes.Says(c.Code) ? "message" : "text")}");
                 switch (c.Code)
                 {
+                    case Cmd.CallCommand when !IsKnownCall(c):
+                        foreach (string group in Groups) _all.TryAdd(group, "runs commands put together from numbers held in variables");
+                        break;
                     case Cmd.Switch when c.Arg(0) == 2: _all.TryAdd("switches", "turns switches on and off by a number held in a variable"); break;
                     case Cmd.Variable when c.Arg(0) == 2 || c.Arg(4) == 2: Reaches("variables"); break;
                     case Cmd.Variable when c.Arg(4) == 6 && c.Arg(6) == 0: _all.TryAdd("map", MapNumbers); break;

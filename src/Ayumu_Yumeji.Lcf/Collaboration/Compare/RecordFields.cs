@@ -232,7 +232,9 @@ public static class RecordFields
     });
 
     internal static bool IsUnused(DbSection section, ChunkList record) =>
-        record.Get(1) is not { Length: > 0 } && Renumbering.Lists(record, LcfSchema.Struct(section.Struct)).All(list => list.All(command => command.Code == Cmd.EmptyLine));
+        record.Get(1) is not { Length: > 0 } && Lists(section, record).All(list => list.All(command => command.Code == Cmd.EmptyLine));
+
+    internal static IEnumerable<EventCommand[]> Lists(DbSection section, ChunkList record) => Renumbering.Lists(record, LcfSchema.Struct(section.Struct));
 
     internal static bool Same(DbSection section, ChunkList a, ChunkList b, bool is2003) => a.Same(b) || Plain(section, a, is2003).Same(Plain(section, b, is2003));
 

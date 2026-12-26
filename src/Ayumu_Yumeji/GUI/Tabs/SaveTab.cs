@@ -75,7 +75,7 @@ internal sealed class SaveTab(Workspace work) : ITab
         ImGui.BeginDisabled(!save.Dirty || work.ReadOnly);
         if (Glyphs.Button("Save", Glyph.Save, filled: true) || SavePressed() && save.Dirty && !work.ReadOnly) work.WriteSave();
         ImGui.EndDisabled();
-        Tip(work.ReadOnly ? "The game is open read-only." : "Saves the changes to the file and keeps a backup of the old one.", disabled: true);
+        Tip(work.ReadOnly ? "The game is open read-only." : $"Saves the changes to the file{(work.KeepsBackups(save.File.Path) ? " and keeps a backup of the old one" : "")}.", disabled: true);
         row.Place(Glyphs.Width("Save as...", Glyph.SaveAs));
         ImGui.BeginDisabled(work.ReadOnly);
         if (Glyphs.Button("Save as...", Glyph.SaveAs) && NativeDialogs.PickFile(work.SaveFolder(game), "RPG Maker save", "*.lsd", out string other))

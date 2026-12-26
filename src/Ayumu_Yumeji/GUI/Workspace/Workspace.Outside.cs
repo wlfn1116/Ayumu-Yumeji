@@ -16,9 +16,10 @@ internal sealed partial class Workspace
         Log.LogWarning($"{changed.Message} It wasn't saved.");
         foreach (var (waiting, _, _) in Changed)
             if (string.Equals(waiting.FilePath, changed.FilePath, StringComparison.OrdinalIgnoreCase)) return;
-        bool patched = Game?.Delta is { } patch && OnDisk.Within(changed.FilePath, patch);
-        Changed.Enqueue((changed, overwrite, backed && !patched));
+        Changed.Enqueue((changed, overwrite, backed && KeepsBackups(changed.FilePath)));
     }
+
+    public bool KeepsBackups(string path) => Settings.SaveBackups > 0 && !(Game?.Delta is { } patch && OnDisk.Within(path, patch));
 
     public string? MapProblem { get; set; }
 
@@ -40,7 +41,7 @@ internal sealed partial class Workspace
         }
         catch (Exception ex) when (LcfIO.Failed(ex))
         {
-            string problem = failed + ex.Message;
+            string problem = failed + FileNotSavedException.Reason(ex, failed);
             _saveProblems?.Add(problem);
             Log.LogError(problem);
         }

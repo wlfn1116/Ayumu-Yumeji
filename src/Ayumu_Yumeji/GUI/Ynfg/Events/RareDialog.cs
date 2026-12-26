@@ -134,7 +134,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         {
             Row(RareSettings.Variable, "Variable for the roll", () =>
             {
-                if (WholeNumber("##variable", ref _shown.Variable)) _shown.Variable = Math.Clamp(_shown.Variable, 1, FileLimits.Names);
+                if (WholeNumber("##variable", ref _shown.Variable)) _shown.Variable = Math.Clamp(_shown.Variable, 1, work.Records(DbSections.Variables).Most);
             }, width: NumberWidth);
             ImGui.SameLine();
             TextSlot(Gray, work.Records(DbSections.Variables).Name(_shown.Variable) is { Length: > 0 } named ? named : "(no name)", Em(16f));

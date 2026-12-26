@@ -14,7 +14,7 @@ public sealed record DeltaChange(string File, string Part, int Id, DeltaKind Kin
     {
         ["actors"] = "Actor", ["skills"] = "Skill", ["items"] = "Item", ["enemies"] = "Enemy", ["troops"] = "Troop", ["elements"] = "Element",
         ["states"] = "State", ["animations"] = "Animation", ["tilesets"] = "Tileset", ["common"] = "Common Event", ["switches"] = "Switch",
-        ["variables"] = "Variable", ["classes"] = "Class", ["battlers"] = "Battler Animation",
+        ["variables"] = "Variable", ["strings"] = "String Variable", ["classes"] = "Class", ["battlers"] = "Battler Animation",
     };
 
     public string Type => Part switch

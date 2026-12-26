@@ -40,26 +40,30 @@ public sealed class DeltaItem(DeltaChange change, DeltaAction action, DeltaActio
     public int To { get; internal set; } = change.Id;
     public IReadOnlyList<DeltaAction> Options { get; internal set; } = options;
     public string Why { get; internal set; } = why;
-    public DeltaAction Theirs => Options.FirstOrDefault(option => option is DeltaAction.Take or DeltaAction.Update or DeltaAction.Remove,
-        Options.Contains(DeltaAction.Merge) ? DeltaAction.Merge : Unnamed ? Options[0] : Options.FirstOrDefault(option => option == DeltaAction.Renumber, Options[0]));
+    public DeltaAction Theirs => Options.FirstOrDefault(option => option is DeltaAction.Take or DeltaAction.Update or DeltaAction.Remove, Unnamed && !Known ? Options[0]
+        : Options.FirstOrDefault(option => option == DeltaAction.Renumber, Options.Contains(DeltaAction.Merge) ? DeltaAction.Merge : Options[0]));
     public bool Choice => Options.Count > 1;
     public bool Asks => Choice && !(Options[0] == DeltaAction.Merge && Merge is { Conflicts: 0 }) && LeftOut == 0 && !KeptBefore;
     public bool Waits => Action == DeltaAction.Merge && Merge != null ? Open > 0 : Asks && !_picked;
     public IReadOnlyList<MergeProblem> Warnings => Action == DeltaAction.Merge && Merge is { Open: 0 } merge ? merge.Problems : [];
     public int LeftOut => Merge is { Again: true, News: false } merge ? merge.LeftBefore : 0;
-    public string Detail => Merge is { Again: true, Whole: null, News: true } merge ? merge.Detail : Change.Detail;
+    public DeltaKind Kind => Newer ? DeltaKind.Changed : Change.Kind;
+    public string Detail => Merge is { Again: true, Whole: null, News: true } merge ? merge.Detail : Since ?? Change.Detail;
     public int Open => Action == DeltaAction.Merge && Merge is { } merge ? merge.Open : 0;
     public ItemMerge? Merge { get; internal set; }
     public bool Compares { get; internal init; }
     public int Match { get; internal init; }
+    internal string? Replaces { get; init; }
     internal bool Known { get; init; }
+    internal bool Newer { get; init; }
+    internal string? Since { get; set; }
     internal bool Exact { get; set; }
     internal bool Unnamed { get; init; }
     internal int Place { get; set; } = int.MaxValue;
-    internal bool Afresh { get; set; }
     internal string? Clash { get; set; }
     internal bool Stale { get; set; }
     internal bool Refused => Action == DeltaAction.Keep && _picked;
+    internal bool Decided => _picked || KeptBefore;
     internal bool KeptBefore { get; private set; }
 
     private bool _picked;
@@ -104,7 +108,9 @@ public sealed class DeltaItem(DeltaChange change, DeltaAction action, DeltaActio
 
     internal bool Follow(DeltaItem shown)
     {
-        if (!Options.SequenceEqual(shown.Options) && !(shown._picked && Options.Contains(shown.Action)) || (Action, _picked) == (shown.Action, shown._picked)) return false;
+        bool offered = Options.SequenceEqual(shown.Options) || shown._picked && Options.Contains(shown.Action) ||
+                       shown.Refused && Change.Part == DeltaChange.TreePart && Options is [DeltaAction.Remove];
+        if (!offered || (Action, _picked) == (shown.Action, shown._picked)) return false;
         (Action, _picked) = (shown.Action, shown._picked);
         AlignPicks();
         return true;

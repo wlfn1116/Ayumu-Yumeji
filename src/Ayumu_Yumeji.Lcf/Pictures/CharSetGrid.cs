@@ -13,6 +13,8 @@ public readonly record struct CharSetGrid(int BlockWidth, int BlockHeight)
     public static CharSetGrid Of(string name, int width, int height) =>
         AnySize(name) ? new(Math.Max(Steps, width / Across), Math.Max(Directions, height / Down)) : Usual;
 
+    public static Picture Whole(string name, Picture sheet) => AnySize(name) ? sheet : sheet.InCells(Usual.Width, Usual.Height);
+
     public bool IsUsual => this == Usual;
 
     public int Width => BlockWidth / Steps;

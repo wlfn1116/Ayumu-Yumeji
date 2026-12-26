@@ -303,7 +303,7 @@ internal sealed class PlacePicker
         return _scene;
     }
 
-    private bool DrawMap(Game game, Workspace work, Vector2 size)
+    private unsafe bool DrawMap(Game game, Workspace work, Vector2 size)
     {
         Vector2 origin = ImGui.GetCursorScreenPos();
         Canvas("##place_map", size);
@@ -313,8 +313,9 @@ internal sealed class PlacePicker
         dl.AddRectFilled(origin, origin + size, GameArt.Back);
         if (Scene(game, work) is not { } scene)
         {
+            Vector2 pad = ImGui.GetStyle().WindowPadding;
             dl.PushClipRect(origin, origin + size, true);
-            dl.AddText(origin + ImGui.GetStyle().WindowPadding, ImGui.GetColorU32(Theme.Faint.OnCanvas), _problem ?? NoMap);
+            dl.AddText(ImGui.GetFont(), ImGui.GetFontSize(), origin + pad, ImGui.GetColorU32(Theme.Faint.OnCanvas), _problem ?? NoMap, MathF.Max(1f, size.X - pad.X * 2f));
             dl.PopClipRect();
             return false;
         }

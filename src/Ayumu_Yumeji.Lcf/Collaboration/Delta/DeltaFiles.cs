@@ -13,11 +13,16 @@ public sealed class DeltaFiles
 
     public static DeltaFiles Read(Game game, string delta, string? baseFolder = null, DeltaFiles? before = null, CancellationToken cancel = default)
     {
-        if (!Directory.Exists(delta)) throw new DirectoryNotFoundException($"{delta} doesn't exist.");
+        CheckFolder(delta);
         if (game.Layers.Append(baseFolder).Any(folder => folder != null && DeltaFolder.Overlaps(folder, delta)))
             throw new IOException($"Pick a {Words.Delta} folder that is outside the game folder and outside its own {Words.Delta} folder.");
         if (!DeltaFolder.Fits(delta)) throw new IOException($"That folder doesn't look like a {Words.Delta} folder.");
         if (OtherKind(game, delta) is { } other) throw new IOException(other);
+        if (baseFolder != null)
+        {
+            CheckFolder(baseFolder);
+            if (!Game.LooksLikeGame(baseFolder)) throw new IOException("The base game isn't a game folder.");
+        }
         var under = baseFolder == null ? null : Game.Open(baseFolder, game.CodePage, readOnly: true);
         if (under != null && under.IsEasyRpg != game.IsEasyRpg)
             throw new IOException(game.IsEasyRpg ? "The base game holds RPG Maker's files and this game is an EasyRPG Editor project, so they can't be compared."
@@ -25,6 +30,11 @@ public sealed class DeltaFiles
         var read = Read(game.Layers, delta, baseFolder == null ? null : [baseFolder], before, cancel);
         if (under != null && read.Changed.Count > 0) DeltaFolder.BaseIndex(under, cancel);
         return read;
+    }
+
+    public static void CheckFolder(string folder)
+    {
+        if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(File.Exists(folder) ? $"{folder} is a file, not a folder." : $"{folder} doesn't exist.");
     }
 
     public static string? OtherKind(Game game, string delta) =>

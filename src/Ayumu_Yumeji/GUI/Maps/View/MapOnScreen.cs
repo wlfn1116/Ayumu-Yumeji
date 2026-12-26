@@ -15,6 +15,8 @@ internal readonly record struct MapOnScreen(Vector2 Origin, Vector2 Size, Vector
         return new(origin, size, new Vector2(MathF.Round(topLeft.X), MathF.Round(topLeft.Y)), zoom);
     }
 
+    public MapOnScreen Wider(float by) => this with { Origin = Origin - new Vector2(by), Size = Size + new Vector2(by * 2f) };
+
     public Vector2 At(float x, float y) => TopLeft + new Vector2(x, y) * Tile;
 
     public (Vector2 Min, Vector2 Max) Box(int x, int y) => (At(x, y), At(x + 1, y + 1));

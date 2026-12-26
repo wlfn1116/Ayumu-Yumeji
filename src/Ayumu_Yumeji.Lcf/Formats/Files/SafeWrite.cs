@@ -12,6 +12,14 @@ public sealed class FileChangedException(string path, bool deleted)
     }
 }
 
+public sealed class FileNotSavedException(string path, Exception why) : IOException(why.Message, why)
+{
+    private readonly string _file = Path.GetFileName(path);
+
+    public static string Reason(Exception failed, string said = "") =>
+        failed is FileNotSavedException unsaved && !said.Contains(unsaved._file) ? $"{unsaved._file} could not be saved. {failed.Message}" : failed.Message;
+}
+
 public sealed class ReadOnlyGameException() : IOException("The game is open read-only.");
 
 public static partial class SafeWrite
@@ -20,6 +28,7 @@ public static partial class SafeWrite
 
     public static Written Write(string path, byte[] bytes, int keep, FileStamp? expected = null, string? game = null)
     {
+        CheckThere(Path.GetDirectoryName(Path.GetFullPath(path)));
         if (expected is { } was) FileChangedException.ThrowIfChanged(path, was, FileStamp.Of(path));
         var (backup, older) = keep > 0 && File.Exists(path) ? Backup(path, game) : (null, []);
         string tmp = TempName(path);
@@ -28,14 +37,27 @@ public static partial class SafeWrite
             WriteNew(tmp, bytes);
             Move(() => File.Move(tmp, path, overwrite: true));
         }
-        catch
+        catch (Exception ex)
         {
             TryDelete(tmp);
             if (backup != null) TryDelete(backup);
+            if (ex is IOException or UnauthorizedAccessException) throw new FileNotSavedException(path, ex);
             throw;
         }
         foreach (string stale in older.Skip(keep - 1)) TryDelete(stale);
         return new Written(backup, FileStamp.Of(path));
+    }
+
+    internal static void Delete(string path, int keep, string game)
+    {
+        var (backup, older) = keep > 0 ? Backup(path, game) : (null, []);
+        try { Move(() => File.Delete(path)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (backup != null) TryDelete(backup);
+            throw new IOException($"{Path.GetFileName(path)} could not be deleted. {ex.Message}", ex);
+        }
+        foreach (string stale in older.Skip(keep - 1)) TryDelete(stale);
     }
 
     private const int MoveTries = 5, MoveWaitMs = 30;
@@ -102,6 +124,7 @@ public static partial class SafeWrite
     public static Written Over(string path, string? under, byte[] bytes, int keep, FileStamp? expected, Func<string, bool>? same = null, string? game = null)
     {
         if (under == null) return Write(path, bytes, keep, expected, game);
+        CheckThere(MissingLayer(path, under));
         if (expected is { } was) FileChangedException.ThrowIfChanged(path, was, FileStamp.Of(path, under));
         if (same?.Invoke(under) ?? Holds(under, bytes))
         {
@@ -110,6 +133,19 @@ public static partial class SafeWrite
         }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         return Write(path, bytes, keep: 0);
+    }
+
+    internal static string? MissingLayer(string path, string under)
+    {
+        string? folder = Path.GetDirectoryName(path), game = Path.GetDirectoryName(under);
+        if (Directory.Exists(folder)) return null;
+        while (game != null && !Game.LooksLikeGame(game)) (folder, game) = (Path.GetDirectoryName(folder), Path.GetDirectoryName(game));
+        return game == null || Directory.Exists(folder) ? null : folder;
+    }
+
+    public static void CheckThere(string? folder)
+    {
+        if (folder != null && !Directory.Exists(folder)) throw new DirectoryNotFoundException($"The folder {folder} is missing.");
     }
 
     internal static bool Same(string path, byte[] bytes)
@@ -158,7 +194,20 @@ public static partial class SafeWrite
         (ext.Equals(".bak", StringComparison.OrdinalIgnoreCase) || ext.Equals(".deleted", StringComparison.OrdinalIgnoreCase) ||
          ext.Equals(".tmp", StringComparison.OrdinalIgnoreCase));
 
-    private static void TryDelete(string path)
+    internal static void DeleteTemps(IEnumerable<string> paths, string game)
+    {
+        foreach (var folder in paths.GroupBy(path => Path.GetDirectoryName(path)!, Path.GetFileName).Where(folder => Directory.Exists(folder.Key)))
+        {
+            var names = folder.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (string temp in Directory.GetFiles(folder.Key, "*.tmp").Concat(InBackupFolder(folder.Key, game, "*.tmp")))
+            {
+                string made = Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(temp));
+                if (names.Contains(BackedUp(made) ?? made)) TryDelete(temp);
+            }
+        }
+    }
+
+    internal static void TryDelete(string path)
     {
         try { File.Delete(path); }
         catch (IOException) { }

@@ -6,8 +6,10 @@ public sealed class TileSet(Picture picture, Chipset chipset)
 {
     public const int Size = 16;
     private const int Half = Size / 2;
+    private readonly bool _blends = picture.Blends;
+    private (int X, int Y)?[]? _eventTiles;
 
-    public Picture Picture { get; } = picture;
+    public Picture Picture { get; } = picture.InCells(Size, Size);
     public Chipset Chipset { get; } = chipset;
 
     public const int AnimatedFrames = 4;
@@ -37,6 +39,16 @@ public sealed class TileSet(Picture picture, Chipset chipset)
     public static (int Column, int Row) PlainCell(bool upper, int n) =>
         upper ? n < 48 ? (18 + n % 6, 8 + n / 6) : (24 + (n - 48) % 6, (n - 48) / 6)
               : n < 96 ? (12 + n % 6, n / 6) : (18 + (n - 96) % 6, (n - 96) / 6);
+
+    public (int X, int Y)? EventTile(EventPage page) =>
+        page.CharIndex is >= 0 and < TileId.UpperCount ? (_eventTiles ??= [.. Enumerable.Range(0, TileId.UpperCount).Select(Drawn)])[page.CharIndex] : null;
+
+    private (int X, int Y)? Drawn(int upper)
+    {
+        var (column, row) = PlainCell(true, upper);
+        var (x, y) = (column * Size, row * Size);
+        return x < Picture.Width && y < Picture.Height && !Picture.Empty(x, y, Size, Size) ? (x, y) : null;
+    }
 
     public void Draw(uint[] canvas, int width, int dx, int dy, int id, int waterFrame, int animatedFrame)
     {
@@ -133,7 +145,7 @@ public sealed class TileSet(Picture picture, Chipset chipset)
             int srcY = sy + y;
             if (srcY >= Picture.Height) break;
             int from = srcY * Picture.Width + sx, to = (dy + y) * width + dx;
-            if (n > 0 && sx >= 0 && from >= 0 && to >= 0 && to + n <= canvas.Length)
+            if (!_blends && n > 0 && sx >= 0 && from >= 0 && to >= 0 && to + n <= canvas.Length)
             {
                 CopyOpaque(src.AsSpan(from, n), canvas.AsSpan(to, n));
                 continue;
@@ -142,7 +154,7 @@ public sealed class TileSet(Picture picture, Chipset chipset)
             {
                 if (sx + x >= Picture.Width) break;
                 uint pixel = src[from + x];
-                if (pixel >> 24 != 0) canvas[to + x] = pixel;
+                if (pixel >> 24 != 0) canvas[to + x] = Picture.Over(pixel, canvas[to + x], pixel >> 24);
             }
         }
     }

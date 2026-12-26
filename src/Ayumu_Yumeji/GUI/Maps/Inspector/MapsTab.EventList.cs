@@ -40,14 +40,21 @@ internal sealed partial class MapsTab
         DrawEventTable(map, _chosenRows, fresh, NumberedTable("##chosen_table", _chosenMost), _chosenMost);
     }
 
+    internal static float SquareWidth(params ReadOnlySpan<Map> maps)
+    {
+        int side = FileLimits.MapSide;
+        foreach (var map in maps) side = Math.Max(side, Math.Max(map.Width, map.Height));
+        string most = (side - 1).ToString();
+        return TextWidth(Id(most, ", ", most));
+    }
+
     private void DrawEventTable(Map map, List<MapEvent> rows, bool fresh, string id, int most)
     {
         if (!ImGui.BeginTable(id, 4, Grid | ImGuiTableFlags.ScrollY)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
-        string side = (FileLimits.MapSide - 1).ToString();
         NumberColumn(most);
         ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
-        TextColumn("At", TextWidth(Id(side, ", ", side)));
+        TextColumn("At", SquareWidth(map));
         TextColumn("Pages", TextWidth("00"));
         HeadersRow("map_events", rows, fresh, EventOrder);
         MapEvent? deleted = null;

@@ -46,9 +46,9 @@ internal sealed partial class MainWindow
         ("Files",
         [
             new(Perf.Files, "Map side (squares)", "The largest width or height a map can be made or resized to. RPG Maker's editor makes no map larger than 500 by 500. This one takes effect at once."),
-            new(Perf.Files + 1, "Squares in a map file", "The most squares a map file may have. A file past it counts as damaged and is not opened."),
+            new(Perf.Files + 1, "Squares in a map file", "The most squares a map file may have. A larger map isn't opened."),
             new(Perf.Files + 2, "Names in a database file", "The highest number a switch or variable can have. Past it, names in a database file are left out here, but stay in the file."),
-            new(Perf.Files + 3, "Picture size (pixels)", "The most pixels a picture file may have. A file past it counts as damaged and is not opened."),
+            new(Perf.Files + 3, "Picture size (pixels)", "The most pixels a picture file may have. A larger picture isn't opened."),
             new(Perf.Files + 4, "Map picture size (pixels)", "The most pixels a map saved as one picture may have. A map past it can't be saved as a picture."),
         ]),
     ];

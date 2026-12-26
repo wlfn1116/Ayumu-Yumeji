@@ -351,15 +351,13 @@ public sealed class MapTree
     public bool Shift(int id, int by)
     {
         if (!Maps.TryGetValue(id, out var info) || !Maps.TryGetValue(info.Parent, out var parent)) return false;
-        int at = parent.Children.IndexOf(id), to = at + by;
-        if (at < 0 || to < 0 || to >= parent.Children.Count) return false;
-        var first = Subtree(parent.Children[Math.Min(at, to)]);
-        var second = Subtree(parent.Children[Math.Max(at, to)]);
-        int start = _order.IndexOf(first[0]);
-        if (start < 0 || _order.IndexOf(second[0]) != start + first.Count) return false;
-        _order.RemoveRange(start, first.Count + second.Count);
-        _order.InsertRange(start, [.. second, .. first]);
-        Link();
+        var beside = parent.Children;
+        int at = beside.IndexOf(id), to = at + by;
+        if (at < 0 || to < 0 || to >= beside.Count) return false;
+        (beside[at], beside[to]) = (beside[to], beside[at]);
+        int[] listed = [.. Subtree(0).Union(Maps.Keys).Where(Maps.ContainsKey)];
+        _order.Clear();
+        _order.AddRange(listed);
         Dirty = true;
         return true;
     }

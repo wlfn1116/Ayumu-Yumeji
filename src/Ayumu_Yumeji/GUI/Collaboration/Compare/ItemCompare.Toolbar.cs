@@ -122,5 +122,6 @@ internal sealed partial class ItemCompare
         if (_selected != null && !Matches(_selected, View)) _selected = null;
         MakeRows();
         if (_selected == null) Select(_rows.Count > 0 ? _rows[0].Change : null);
+        _reveal = true;
     }
 }

@@ -104,7 +104,7 @@ internal sealed partial class MapsTab
         (x, y) = Own(map, (x, y));
         int start = x + y * map.Width, kind = Kind(map, start);
         var brush = Current;
-        if (brush.Width == 1 && brush.Height == 1 && (_strokeUpper ? brush.Tiles[0] : TileId.LowerKind(brush.Tiles[0])) == kind) return;
+        if (!exact && brush.Width == 1 && brush.Height == 1 && (_strokeUpper ? brush.Tiles[0] : TileId.LowerKind(brush.Tiles[0])) == kind) return;
         var seen = new bool[map.Width * map.Height];
         var open = new Stack<int>();
         open.Push(start);

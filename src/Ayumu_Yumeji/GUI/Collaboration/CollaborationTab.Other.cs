@@ -31,8 +31,8 @@ internal sealed partial class CollaborationTab
         bool entered = EnterPressed();
         ImGui.SameLine();
         entered |= BrowseButton("other", ref _otherFolder, Parent(game));
-        if (entered && OnDisk.Typed(_otherFolder, Parent(game)) is { Length: > 0 } folder) Pick(game, folder);
-        if (_problem.Length > 0) ColoredText(Yellow, _problem);
+        if (entered) Pick(game, OnDisk.Typed(_otherFolder, Parent(game)));
+        if (_problem.Length > 0) WrappedText(Yellow, _problem);
         if (_other is { } other)
         {
             ImGui.Spacing();
@@ -73,7 +73,7 @@ internal sealed partial class CollaborationTab
             return;
         ImGui.TableSetupScrollFreeze(0, 1);
         TextColumn("Map", Em(22f), least: Em(9f));
-        ImGui.TableSetupColumn("Differences", ImGuiTableColumnFlags.WidthStretch);
+        ControlColumn("Differences", Em(14f), stretch: true);
         ControlColumn("##compare", CompareWidth);
         HeadersRow("differences", _changes, false, ChangeOrder);
         int compared = 0;
@@ -165,7 +165,7 @@ internal sealed partial class CollaborationTab
     private static string Described(IReadOnlyList<MapImport.Node> nodes)
     {
         int maps = nodes.Count(node => !node.IsArea), areas = nodes.Count - maps;
-        return Words.Counted(maps, "map") + (areas > 0 ? $" and {Words.Counted(areas, "area")}" : "") + $" as {string.Join(", ", nodes.Select(node => node.To.ToString("0000")))}";
+        return Words.Counted(maps, "map") + (areas > 0 ? $" and {Words.Counted(areas, "area")}" : "") + $" as {Words.Listed(nodes.Select(node => node.To.ToString("0000")))}";
     }
 
     private void Compare(Game game, Game other)
@@ -174,15 +174,21 @@ internal sealed partial class CollaborationTab
         _compareAgain = false;
         _comparing.Start((cancel, _) =>
         {
-            var theirs = Game.OpenCopy(other.Folder, mine, page);
+            var theirs = OpenCopy(other.Folder, mine, page);
             return new Differences(theirs, GameCompare.Changes(Saved(game), theirs, cancel));
         });
     }
 
+    private static Game OpenCopy(string folder, GameSnapshot of, int page)
+    {
+        DeltaFiles.CheckFolder(folder);
+        return Game.OpenCopy(folder, of, page);
+    }
+
     private void Pick(Game game, string folder)
     {
-        try { Show(game, Game.OpenCopy(folder, GameSnapshot.Take(game), work.Settings.CodePage), folder); }
-        catch (Exception ex) when (LcfIO.Failed(ex)) { Show(game, null, folder, "Not a game folder: " + ex.Message); }
+        try { Show(game, folder.Length == 0 ? null : OpenCopy(folder, GameSnapshot.Take(game), work.Settings.CodePage), folder); }
+        catch (Exception ex) when (LcfIO.Failed(ex)) { Show(game, null, folder, ex.Message); }
     }
 
     private void Show(Game game, Game? other, string folder, string problem = "")
