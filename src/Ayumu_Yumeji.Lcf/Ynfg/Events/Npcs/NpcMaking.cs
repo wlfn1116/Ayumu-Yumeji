@@ -38,7 +38,7 @@ internal sealed class NpcMaking(NewRecords records, NpcEvents all, NpcEvent npc,
 
     public void Make(NpcPage unit, Npc to)
     {
-        EventCommand[] Answer(bool moves) => to.Talks ? to.Talk.With(_db, unit.Own, moves) : unit.Own;
+        EventCommand[] Answer(bool moves) => !to.Talks ? unit.Own : (again ? to.Talk : to.Talk with { Waits = false }).With(_db, unit.Own, moves);
         var usual = unit.Calm.Clone();
         usual.Commands = Answer(moves: true);
         var (page, last, settingOff) = (usual.Clone(), unit.Page, unit.SettingOff(unit.Page));
@@ -50,6 +50,7 @@ internal sealed class NpcMaking(NewRecords records, NpcEvents all, NpcEvent npc,
             if (unit.Found(role, key) is { } found)
             {
                 Overwrite(found, made, unit.SettingOff(found));
+                found.Commands = [.. found.Commands.Where(c => !NpcPage.Calls([c], npc.Event.Id, found))];
                 if (moves)
                 {
                     _order.Remove(found);
@@ -95,9 +96,10 @@ internal sealed class NpcMaking(NewRecords records, NpcEvents all, NpcEvent npc,
     private EventPage Hit(NpcPage unit, NpcRole role, int armed, EventPage usual, Npc to, bool provokes)
     {
         var page = usual.Needing(Test.On(armed));
-        var ((found, common), kills) = (all.Habits.Killing(armed), to.Dies ? unit.Killing(NpcRole.ChasingAttacked, armed) : null);
-        var like = unit.Killing(role, armed) ?? common ?? Killing.Plain(records);
-        EventCommand[] strikes = provokes ? like.Provoke(_db, to.Death, to.ByAlarm ? marks.Alarm : marks.Hostile, found, kills) : like.Kill(records, to.Death, marks.Dead, marks.Hostile, found, kills);
+        var (own, kills) = (unit.Killing(role, armed), to.Dies ? unit.Killing(NpcRole.ChasingAttacked, armed) : null);
+        bool Known(Predicate<Killing> holds) => own == null || (provokes && kills != null ? holds(kills) : all.Habits.Known(armed, holds));
+        var like = own ?? all.Habits.Killing(armed) ?? Killing.Plain(records);
+        EventCommand[] strikes = provokes ? like.Provoke(_db, to.Death, to.ByAlarm ? marks.Alarm : marks.Hostile, Known) : like.Kill(records, to.Death, marks.Dead, marks.Hostile, Known, kills);
         if (like.Raises && !(provokes && to.ByAlarm)) strikes = [CommandWriter.Turns(marks.Alarm, true), .. strikes];
         var written = new CommandWriter(_db);
         if (usual.Trigger == EventPage.ActionButton) written.Add(strikes);

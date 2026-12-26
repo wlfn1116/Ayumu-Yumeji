@@ -263,7 +263,7 @@ public static partial class CommandForms
 
     private static string ControlStrings()
     {
-        const string Op = "@3.0x2=", Fn = "@3.0x2=0,1@3.2x2=";
+        const string Op = "@3.0x2=", Fn = "@3.0x2=0,1@3.2x2=", Changing = Op + "0,1,8", Reading = Op + "2,3,4,5,7,9,10";
         string Text(int arg, string label, string under) => Piece($"0.{arg + 1}", arg, $"{4 + arg}", label, under);
         string Number(int arg, string label, string under, string number = "N") => Operand($"0.{arg + 1}", $"{4 + arg}", label, number, under);
         string Target(int arg, string label, string under, string number) => Operand($"0.{arg + 1}", $"{4 + arg}", label, number, under, target: true);
@@ -273,7 +273,7 @@ public static partial class CommandForms
         string[] rows =
         [
             "0.0:Target:C(String;Strings;String by variable;Strings by variable)",
-            "1:+:Str<@0.0=0", "1:+:Str<..2@0.0=1", "2:+to:Str>@0.0=1", "1:+:V*@0.0=2", "1:+:V*@0.0=3", "2:+to:V*@0.0=3",
+            "1:+:Str<@0.0=0" + Changing, "1:+:Str@0.0=0" + Reading, "1:+:Str<..2@0.0=1" + Changing, "1:+:Str..2@0.0=1" + Reading, "2:+to:Str>@0.0=1", "1:+:V*@0.0=2", "1:+:V*@0.0=3", "2:+to:V*@0.0=3",
             "3.0x2:Operation:C(Set;Add;Convert to number;Get length;Find;Split;;Write to file;Pop line;Find with expression;Match with expression)",
             "3.2x2:Value:C(String;Number;Switch;Database name;Database description;;Concatenation;Insert;Replace;Substring;Join;;File;Remove;Replace with expression)@3.0x2=0,1",
             Text(0, "String", Fn + "0"), Number(1, "Minimum width", Fn + "0"),
@@ -286,7 +286,7 @@ public static partial class CommandForms
             Text(0, "Base string", Fn + "8"), Text(1, "Search string", Fn + "8"), Text(2, "Replacement string", Fn + "8"),
             Text(0, "Base string", Fn + "9"), Number(1, "Start", Fn + "9"), Number(2, "Length", Fn + "9"),
             Text(0, "Delimiter", Fn + "10"), "0.2:First:C(String;String by variable;Variable;Variable by variable)" + Fn + "10",
-            "5:+:Str" + Fn + "10@0.2=0", "5:+:V" + Fn + "10@0.2=1,2,3", Number(2, "Count", Fn + "10"),
+            "5:+:Str" + Fn + "10@0.2=0", "5:+:V" + Fn + "10@0.2=2", "5:+:V*" + Fn + "10@0.2=1,3", Number(2, "Count", Fn + "10"),
             Text(0, "File name", Fn + "12"), "5:Encoding:O(Shift-JIS;UTF-8)" + Fn + "12",
             Text(0, "Base string", Fn + "13"), Number(1, "Start", Fn + "13"), Number(2, "Length", Fn + "13"),
             Text(0, "Base string", Fn + "14"), Text(1, "Pattern", Fn + "14"), Text(2, "Replacement string", Fn + "14"), "3:Options|First match only:B(524288)" + Fn + "14",

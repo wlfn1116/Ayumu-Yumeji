@@ -223,6 +223,7 @@ internal sealed partial class MapsTab
 
         _commands.Changed ??= ApplyCommands;
         _commands.Events ??= EventNames;
+        TurnCommandsTo((map.Id, ev.Id, page.Number));
         _commandsOn = (map, ev, page);
         _commands.Own = ev.Id;
         _commands.Set(page.Commands, text, work, map.Id);

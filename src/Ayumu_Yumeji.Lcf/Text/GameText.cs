@@ -8,21 +8,25 @@ public static partial class GameText
     public const string NewPage = "<easyrpg:new_page>", DeletePage = "<easyrpg:delete_page>";
     public const int BoxLines = 4, BoxColumns = 50;
 
-    public static List<List<string>> Boxes(string text)
+    public static List<List<string>> Boxes(string text, bool message = true)
     {
         var boxes = new List<List<string>> { new() };
         foreach (string line in text.Split('\n'))
+        {
             if (line == NewPage) boxes.Add([]);
-            else if (line == DeletePage && boxes[^1].Count == 0)
-            {
-                boxes.RemoveAt(boxes.Count - 1);
-                break;
-            }
             else boxes[^1].Add(line);
+            if (line == DeletePage) break;
+        }
+        if (message && boxes[^1] is [DeletePage]) boxes.RemoveAt(boxes.Count - 1);
         return boxes;
     }
 
-    public static string Shown(string line) => line switch { NewPage => "(next message box)", DeletePage => "(box removed)", _ => line };
+    public static string[] Shown(string text)
+    {
+        var boxes = Boxes(text, message: false);
+        if (boxes[^1] is [DeletePage]) boxes[^1] = ["(box removed)"];
+        return [.. boxes.SelectMany((box, i) => i == 0 ? box : box.Prepend("(next message box)"))];
+    }
 
     public static int Width(char c) =>
         c is >= '\u1100' and <= '\u115F' or >= '\u2E80' and <= '\uA4CF' or >= '\uAC00' and <= '\uD7A3' or >= '\uF900' and <= '\uFAFF'

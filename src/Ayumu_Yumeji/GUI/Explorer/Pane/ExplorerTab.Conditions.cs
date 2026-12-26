@@ -36,7 +36,7 @@ internal sealed partial class ExplorerTab
         if (_conditionsOf != now)
         {
             _conditionsOf = now;
-            ListConditions(game, graph, node);
+            ListConditions(graph, node);
         }
         ConditionTable.Controls(work, _conditionFacts, "Undoes the changes to the values listed here, right-clicks on event pages included.");
         _conditionTable.FilterRow(work, ref settings.ExplorerConditionsAll, "Lists every switch, variable, item, actor, and timer, not only the ones the selected map's links and the routes shown check.");
@@ -49,7 +49,7 @@ internal sealed partial class ExplorerTab
         _conditionTable.Draw(work, fresh);
     }
 
-    private void ListConditions(Game game, MapGraph graph, int node)
+    private void ListConditions(MapGraph graph, int node)
     {
         var guards = new HashSet<Guard>();
         if (node >= 0 && !IsHidden(node))
@@ -62,7 +62,7 @@ internal sealed partial class ExplorerTab
                         foreach (var teleport in way.Teleports) guards.Add(graph.Guards[teleport.Guard]);
             }
             foreach (var route in _shownRoutes)
-                for (int step = 0; step + 1 < route.Nodes.Length; step++) guards.Add(StepTeleport(game, graph, route.Nodes[step], route.Nodes[step + 1]).Guard);
+                for (int step = 0; step + 1 < route.Nodes.Length; step++) guards.Add(StepTeleport(graph, route.Nodes[step], route.Nodes[step + 1]).Guard);
         }
         _conditionFacts.Clear();
         _conditionFacts.UnionWith(guards.SelectMany(guard => guard.Reads()));

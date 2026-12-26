@@ -137,11 +137,12 @@ public sealed partial class Completion
     private void Locate(Group group, RunState state, Tally tally)
     {
         if (group.Kind == GroupKind.Other || group.Broken) return;
+        var maker = new Maker(this, state, new Dictionary<int, int>(), all: false) { Tally = tally };
         foreach (var entry in group.Entries)
         {
             if (entry.Done)
             {
-                entry.Lockable = Lockable(entry, state, tally);
+                entry.Lockable = maker.CanBreak(entry);
                 entry.Needs = Met(entry, state);
             }
             else
@@ -214,16 +215,6 @@ public sealed partial class Completion
             if (!flips.Any(f => f.Branch == flip.Branch)) flips.Add(flip);
         }
         return flips;
-    }
-
-    private bool Lockable(Entry entry, RunState state, Tally tally)
-    {
-        if (entry.Group == GroupKind.Effects) return true;
-        var (ways, locks) = Ways(entry);
-        var run = new EventRun(_code, state);
-        if (locks) return ways.Any(w => w.Atoms.All(a => run.Holds(a.Branch) == a.Want || Lowered(a.Branch, a.Want, state, tally) != null));
-        var holding = ways.Where(w => w.Atoms.All(a => run.Holds(a.Branch) == a.Want)).ToList();
-        return holding.Count > 0 && holding.All(w => w.Atoms.Any(a => Lowered(a.Branch, !a.Want, state, tally) != null));
     }
 
     private int? Lowered(EventCommand b, bool result, RunState state, Tally tally)
@@ -375,7 +366,7 @@ public sealed partial class Completion
         {
             if (counted.Contains(flag.Id)) continue;
             bool hostile = Yume2kkiRules.Hostile_(flag.Name) && !flag.AskedElsewhere;
-            var kind = !flag.InPlay ? OtherKind.OutOfReach : hostile ? OtherKind.Hostile
+            var kind = !flag.InPlay && Scan.Whole ? OtherKind.OutOfReach : hostile ? OtherKind.Hostile
                 : flag.Name.Contains("到達", StringComparison.Ordinal) ? OtherKind.PlaceReached : OtherKind.Event;
             group.Entries.Add(new Entry
             {
@@ -390,7 +381,7 @@ public sealed partial class Completion
             if (record ? worldSkills.Contains(visit.Id) : worldCounters.Contains(visit.Id)) continue;
             group.Entries.Add(new Entry
             {
-                Group = GroupKind.Other, Other = !visit.InPlay ? OtherKind.MapOutOfReach : record ? OtherKind.MapRecorded : OtherKind.MapVisited,
+                Group = GroupKind.Other, Other = !visit.InPlay && Scan.Whole ? OtherKind.MapOutOfReach : record ? OtherKind.MapRecorded : OtherKind.MapVisited,
                 Number = visit.Map, Variant = visit.Id, Name = record ? _code.Db.Skills.GetValueOrDefault(visit.Id, "") : _code.Db.VariableName(visit.Id),
                 Done = record ? state.Hero(Scan.Recorder).Skills.Contains(visit.Id) : state.Variable(visit.Id) >= 1, Wanted = visit.InPlay,
                 Needs = [record ? new Need { Kind = NeedKind.Skill, Id = Scan.Recorder, Value = visit.Id } : new Need { Kind = NeedKind.Variable, Id = visit.Id, Value = 1, Op = 1 }],
@@ -402,7 +393,7 @@ public sealed partial class Completion
         foreach (var item in Scan.Items)
             group.Entries.Add(new Entry
             {
-                Group = GroupKind.Other, Other = item.InPlay ? OtherKind.Item : OtherKind.OutOfReach, Number = item.Id, Name = item.Name,
+                Group = GroupKind.Other, Other = item.InPlay || !Scan.Whole ? OtherKind.Item : OtherKind.OutOfReach, Number = item.Id, Name = item.Name,
                 Done = state.Item(item.Id) > 0, Wanted = item.InPlay, Needs = [new Need { Kind = NeedKind.Item, Id = item.Id }],
                 Key = $"Other:item:{item.Id}", Place = At(item.First), Unlockable = true, Lockable = true,
             });
@@ -426,20 +417,21 @@ public sealed partial class Completion
         var state = copy.State;
         var before = state.Clone();
         var maker = new Maker(this, state, prefer ?? new Dictionary<int, int>(), all: keys == null);
-        int made = 0;
+        Tally first = Count(state, cancel), last = first;
         for (int pass = 0; pass < 3; pass++)
         {
-            maker.Tally = Count(state, cancel);
-            int was = made;
-            foreach (var entry in Targets(maker.Tally, UnlockOrder, keys, done: false))
+            maker.Tally = last;
+            bool any = false;
+            foreach (var entry in Targets(last, UnlockOrder, keys, done: false))
             {
                 cancel.ThrowIfCancellationRequested();
-                if (maker.Make(entry)) made++;
+                any |= maker.Make(entry);
             }
-            if (made == was || keys != null) break;
+            last = Count(state, cancel);
+            if (!any || keys != null) break;
         }
-        int missed = Targets(Count(state, cancel), UnlockOrder, keys, done: false).Count;
-        return new Changes(_code.Db, before, state, made, missed, []);
+        var (made, also) = Turned(first, last, Targets(first, UnlockOrder, keys, done: false), done: true);
+        return new Changes(_code.Db, before, state, made, Targets(last, UnlockOrder, keys, done: false).Count, also);
     }
 
     public Changes Lock(SaveCopy copy, IReadOnlySet<string>? keys, CancellationToken cancel = default)
@@ -448,19 +440,24 @@ public sealed partial class Completion
         var before = state.Clone();
         var first = Count(state, cancel);
         var targets = Targets(first, LockOrder, keys, done: true);
-        var maker = new Maker(this, state, new Dictionary<int, int>(), all: false) { Tally = first, Usage = Usage(first) };
+        var maker = new Maker(this, state, new Dictionary<int, int>(), all: false) { Tally = first };
         foreach (var entry in targets)
         {
             cancel.ThrowIfCancellationRequested();
             maker.Break(entry);
         }
-        var now = new Dictionary<string, bool>();
-        foreach (var entry in Count(state, cancel).Groups.Where(g => !g.Broken).SelectMany(g => g.Entries)) now.TryAdd(entry.Key, entry.Done);
-        bool Locked(Entry entry) => now.TryGetValue(entry.Key, out bool done) && !done;
-        var asked = targets.Select(e => e.Key).ToHashSet();
-        int made = targets.Count(Locked);
-        var also = first.Groups.SelectMany(g => g.Entries).Where(e => e.Done && !asked.Contains(e.Key) && Locked(e)).Select(e => e.Key).ToList();
+        var (made, also) = Turned(first, Count(state, cancel), targets, done: false);
         return new Changes(_code.Db, before, state, made, targets.Count - made, also);
+    }
+
+    private static (int Made, IReadOnlyList<string> Also) Turned(Tally before, Tally after, List<Entry> asked, bool done)
+    {
+        var now = new Dictionary<string, bool>();
+        foreach (var entry in after.Groups.Where(g => !g.Broken).SelectMany(g => g.Entries)) now.TryAdd(entry.Key, entry.Done);
+        var keys = asked.Select(e => e.Key).ToHashSet();
+        var turned = before.Groups.SelectMany(g => g.Entries).Where(e => e.Done != done && now.TryGetValue(e.Key, out bool then) && then == done)
+            .ToLookup(e => keys.Contains(e.Key), e => e.Key);
+        return (turned[true].Count(), [.. turned[false]]);
     }
 
     private int BaseHp(int actor, int level)

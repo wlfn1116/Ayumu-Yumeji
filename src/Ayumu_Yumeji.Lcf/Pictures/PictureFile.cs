@@ -8,8 +8,7 @@ public static class PictureFile
     private const int MostDeflated = 1032;
 
     // keyed makes palette entry 0 transparent, as the engine does for chipsets, charsets and keyed pictures.
-    public static Picture? Load(string path, bool keyed, bool ownAlpha = false) =>
-        LcfIO.Readable(() => File.ReadAllBytes(path)) is { } data ? Decode(data, keyed, ownAlpha) : null;
+    public static Picture? Load(string path, bool keyed, bool ownAlpha = false) => Decode(File.ReadAllBytes(path), keyed, ownAlpha);
 
     public static Picture? Decode(byte[] data, bool keyed, bool ownAlpha = false) => LcfIO.Readable(() =>
         data is [0x89, (byte)'P', (byte)'N', (byte)'G', ..] && data.Length > 8 ? PngReader.Read(data, keyed, ownAlpha)

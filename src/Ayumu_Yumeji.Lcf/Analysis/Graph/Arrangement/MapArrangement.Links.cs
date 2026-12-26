@@ -106,12 +106,17 @@ public static partial class MapArrangement
         var (x, y, kept) = (new float[count], new float[count], new bool[count]);
         var (all, block) = (Box.Empty, Box.Empty);
         var columns = new HashSet<float>();
+        var taken = new Taken();
         for (int node = 0; node < count; node++)
         {
             if (saved(graph.Ids[node]) is not { } was) continue;
             all = all.With(was.X, was.Y);
             bool linked = graph.Groups[node] >= 0;
-            if (linked && was.Linked) (x[node], y[node], kept[node]) = (was.X, was.Y, true);
+            if (linked && was.Linked)
+            {
+                (x[node], y[node], kept[node]) = (was.X, was.Y, true);
+                taken.Add(was.X, was.Y);
+            }
             else if (!linked && !was.Linked)
             {
                 block = block.With(was.X, was.Y);
@@ -121,23 +126,31 @@ public static partial class MapArrangement
         if (all.IsEmpty) return null;
 
         int[] unlinked = Unlinked(graph);
+        int across = columns.Count > 0 ? columns.Count : Across(unlinked.Length, 0f);
+        Block(unlinked, across, block.MinX - NodeWidth * 0.5f, block.MinY - NodeHeight * 0.5f, x, y);
+        bool stays = columns.Count > 0 && Array.TrueForAll(unlinked, node => taken.Free(x[node], y[node]));
+        if (stays) Array.ForEach(unlinked, node => taken.Add(x[node], y[node]));
+
         float floor = all.MaxY + NodeHeight * 0.5f, next = all.MinX - NodeWidth * 0.5f;
-        if (unlinked.Length > 0)
+        var groups = Members(graph);
+        foreach (var group in groups)
         {
-            int across = columns.Count > 0 ? columns.Count : Across(unlinked.Length, 0f);
-            var (left, top) = columns.Count > 0 ? (block.MinX - NodeWidth * 0.5f, block.MinY - NodeHeight * 0.5f) : (next, floor + Gap);
-            Block(unlinked, across, left, top, x, y);
-            floor = MathF.Max(floor, top + (unlinked.Length + across - 1) / across * CellHeight);
+            int[] added = [.. group.Where(node => !kept[node])];
+            if (added.Length == 0 || added.Length == group.Count) continue;
+            PlaceAround(graph, [.. added, .. group.Where(node => kept[node])], added.Length, x, y);
+            foreach (int node in added)
+            {
+                (x[node], y[node]) = taken.Nearest(x[node], y[node]);
+                taken.Add(x[node], y[node]);
+                floor = MathF.Max(floor, y[node] + NodeHeight * 0.5f);
+            }
         }
 
-        foreach (var group in Members(graph))
+        if (!stays) Block(unlinked, across, next, floor + Gap, x, y);
+        if (unlinked.Length > 0) floor = MathF.Max(floor, y[unlinked[^1]] - NodeHeight * 0.5f + CellHeight);
+        foreach (var group in groups)
         {
-            if (group.TrueForAll(node => kept[node])) continue;
-            if (group.Exists(node => kept[node]))
-            {
-                PlaceAround(graph, [.. group], kept, x, y);
-                continue;
-            }
+            if (group.Exists(node => kept[node])) continue;
             var alone = new Settling(graph, Outward(graph, group), TicksFor(group.Count));
             alone.Finish();
             var box = alone.Bounds();
@@ -147,19 +160,18 @@ public static partial class MapArrangement
         return (x, y);
     }
 
-    private static void PlaceAround(MapGraph graph, int[] nodes, bool[] kept, float[] x, float[] y)
+    private static void PlaceAround(MapGraph graph, int[] nodes, int added, float[] x, float[] y)
     {
         var body = new Dictionary<int, int>(nodes.Length);
         for (int i = 0; i < nodes.Length; i++) body[nodes[i]] = i;
-        var settling = new Settling(graph, nodes, 140) { Held = [.. nodes.Select(node => kept[node])] };
+        var settling = new Settling(graph, nodes, 140) { Moving = added };
         var placed = new Queue<int>();
-        for (int i = 0; i < nodes.Length; i++)
+        var has = new bool[nodes.Length];
+        for (int i = added; i < nodes.Length; i++)
         {
-            if (!settling.Held[i]) continue;
-            (settling.X[i], settling.Y[i]) = (x[nodes[i]], y[nodes[i]]);
+            (settling.X[i], settling.Y[i], has[i]) = (x[nodes[i]], y[nodes[i]], true);
             placed.Enqueue(i);
         }
-        bool[] has = [.. settling.Held];
         while (placed.TryDequeue(out int from))
             foreach (int p in graph.PairsOf(nodes[from]))
             {

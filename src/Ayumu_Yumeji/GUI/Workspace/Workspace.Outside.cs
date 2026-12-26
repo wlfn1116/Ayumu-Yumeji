@@ -16,7 +16,8 @@ internal sealed partial class Workspace
         Log.LogWarning($"{changed.Message} It wasn't saved.");
         foreach (var (waiting, _, _) in Changed)
             if (string.Equals(waiting.FilePath, changed.FilePath, StringComparison.OrdinalIgnoreCase)) return;
-        Changed.Enqueue((changed, overwrite, backed));
+        bool patched = Game?.Delta is { } patch && OnDisk.Within(changed.FilePath, patch);
+        Changed.Enqueue((changed, overwrite, backed && !patched));
     }
 
     public string? MapProblem { get; set; }
@@ -118,6 +119,12 @@ internal sealed partial class Workspace
 
     private void FollowOutside(Game game)
     {
+        Data.Follow();
+        if (game.Players != Data.RunsOn)
+        {
+            game.Players = Data.RunsOn;
+            GameChanged();
+        }
         var (db, tree) = (game.Database, game.Tree);
         bool read = ReadChanged(db.File, db.File.Now, db.Dirty, () => ReadAgain(game, game.ReloadDatabase)) != null;
         read |= ReadChanged(tree.File, tree.File.Now, tree.Dirty, () => ReadAgain(game, game.ReloadTree)) != null;

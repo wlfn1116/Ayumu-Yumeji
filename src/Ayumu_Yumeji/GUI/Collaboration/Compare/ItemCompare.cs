@@ -113,6 +113,7 @@ internal sealed partial class ItemCompare(Workspace work)
         _palettes.Release();
         _marks = [];
         _problems = [];
+        DrawAgain();
     }
 
     private void MakeRows()

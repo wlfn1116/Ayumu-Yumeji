@@ -12,10 +12,12 @@ public static partial class ManiacExpression
         private readonly SortedSet<int> writeVariables = [];
         private readonly SortedSet<int> writeSwitches = [];
         private readonly SortedSet<ExpressionKind> byNumber = [];
+        private readonly SortedSet<ExpressionKind> writtenByNumber = [];
+        private readonly List<ExpressionRun> runs = [];
 
         public ExpressionUses Result() =>
             new(readVariables.ToArray(), readSwitches.ToArray(), readItems.ToArray(), readActors.ToArray(), readEvents.ToArray(), writeVariables.ToArray(),
-                writeSwitches.ToArray(), byNumber.ToArray());
+                writeSwitches.ToArray(), byNumber.ToArray(), writtenByNumber.ToArray(), runs.ToArray());
 
         public void Visit(Node node)
         {
@@ -23,13 +25,13 @@ public static partial class ManiacExpression
             switch (node.Op)
             {
                 case Op.Var:
-                    Add(readVariables, Indexed(kids[0], ExpressionKind.Variable));
+                    Indexed(kids[0], ExpressionKind.Variable, readVariables);
                     break;
                 case Op.Switch:
-                    Add(readSwitches, Indexed(kids[0], ExpressionKind.Switch));
+                    Indexed(kids[0], ExpressionKind.Switch, readSwitches);
                     break;
                 case Op.VarIndirect or Op.SwitchIndirect:
-                    Add(readVariables, Indexed(kids[0], ExpressionKind.Variable));
+                    Indexed(kids[0], ExpressionKind.Variable, readVariables);
                     byNumber.Add(node.Op == Op.VarIndirect ? ExpressionKind.Variable : ExpressionKind.Switch);
                     break;
                 case var assign when IsAssignment(assign):
@@ -37,79 +39,59 @@ public static partial class ManiacExpression
                     Visit(kids[1]);
                     return;
                 case Op.Function when node.Value >= FirstArrayFunction && node.Value < Functions.Length:
-                    Add(readVariables, Block(kids));
+                    if (Known(kids[0]) is { } first && Known(kids[1]) is { } length and > 0) Run(ExpressionKind.Variable, first, (int)Math.Min(int.MaxValue, first + length - 1L), readVariables, false);
                     byNumber.Add(ExpressionKind.Variable);
                     break;
                 case Op.Function when node.Value == ItemFunction:
-                    Add(readItems, Indexed(kids[0], ExpressionKind.Item));
+                    Indexed(kids[0], ExpressionKind.Item, readItems);
                     break;
                 case Op.Function when node.Value == EventFunction:
-                    Add(readEvents, Constants(kids[0]));
+                    Take(kids[0], ExpressionKind.Event, readEvents, false);
                     break;
                 case Op.Function when node.Value == ActorFunction:
-                    Add(readActors, Indexed(kids[0], ExpressionKind.Actor));
+                    Indexed(kids[0], ExpressionKind.Actor, readActors);
                     break;
             }
             foreach (var kid in kids) Visit(kid);
         }
 
-        private void VisitTarget(Node target, bool alsoRead)
+        public void VisitTarget(Node target, bool alsoRead)
         {
-            var ids = Indexed(target.Kids[0], target.Op == Op.Switch ? ExpressionKind.Switch : ExpressionKind.Variable);
-            switch (target.Op)
+            var (index, picked) = (target.Kids[0], target.Op is Op.Var or Op.VarIndirect ? ExpressionKind.Variable : ExpressionKind.Switch);
+            var (written, read) = picked == ExpressionKind.Variable ? (writeVariables, readVariables) : (writeSwitches, readSwitches);
+            if (target.Op is Op.VarIndirect or Op.SwitchIndirect)
             {
-                case Op.Var:
-                    Add(writeVariables, ids);
-                    if (alsoRead) Add(readVariables, ids);
-                    break;
-                case Op.Switch:
-                    Add(writeSwitches, ids);
-                    if (alsoRead) Add(readSwitches, ids);
-                    break;
-                default:
-                    Add(readVariables, ids);
-                    byNumber.Add(target.Op == Op.VarIndirect ? ExpressionKind.Variable : ExpressionKind.Switch);
-                    break;
+                Indexed(index, ExpressionKind.Variable, readVariables);
+                byNumber.Add(picked);
+                writtenByNumber.Add(picked);
             }
-            Visit(target.Kids[0]);
+            else if (!Indexed(index, picked, written, write: true)) writtenByNumber.Add(picked);
+            else if (alsoRead) Indexed(index, picked, read);
+            Visit(index);
         }
 
-        private int[]? Indexed(Node index, ExpressionKind kind)
+        private bool Indexed(Node index, ExpressionKind kind, SortedSet<int> ids, bool write = false)
         {
             if (!IsPlain(index)) byNumber.Add(kind);
-            return Constants(index);
+            return Take(index, kind, ids, write);
         }
 
-        private static void Add(SortedSet<int> set, int[]? ids)
+        private bool Take(Node index, ExpressionKind kind, SortedSet<int> ids, bool write)
         {
-            if (ids is null) return;
-            foreach (int id in ids)
-                if (id >= 1) set.Add(id);
+            if (index.Op == Op.Array) return index.Kids.Aggregate(true, (all, kid) => Take(kid, kind, ids, write) && all);
+            if (index.Op == Op.Range && Known(index.Kids[0]) is { } first && Known(index.Kids[1]) is { } last) Run(kind, Math.Min(first, last), Math.Max(first, last), ids, write);
+            else if (Known(index) is { } id) Run(kind, id, id, ids, write);
+            else return false;
+            return true;
         }
 
-        private static int[]? Block(Node[] kids)
+        private void Run(ExpressionKind kind, int first, int last, SortedSet<int> ids, bool write)
         {
-            if (Constants(kids[0]) is not [int first] || Constants(kids[1]) is not [int length]) return null;
-            return length is >= 1 and <= MaxRange ? Enumerable.Range(0, length).Select(i => (long)first + i).Where(id => id <= int.MaxValue).Select(id => (int)id).ToArray() : null;
+            if (first < last && kind is ExpressionKind.Variable or ExpressionKind.Switch) runs.Add(new ExpressionRun(kind, first, last, write));
+            else
+                for (long id = Math.Max(first, 1); id <= Math.Min(last, FileLimits.MostNames); id++) ids.Add((int)id);
         }
 
-        private static int[]? Constants(Node node)
-        {
-            switch (node.Op)
-            {
-                case var literal when IsLiteral(literal):
-                    return [node.Value];
-                case Op.Array:
-                    var parts = node.Kids.Select(Constants).ToList();
-                    return parts.Any(part => part is null) ? null : parts.SelectMany(part => part!).ToArray();
-                case Op.Range:
-                    if (Constants(node.Kids[0]) is not [int first] || Constants(node.Kids[1]) is not [int last]) return null;
-                    long count = Math.Abs((long)last - first) + 1;
-                    if (count > MaxRange) return null;
-                    return Enumerable.Range(0, (int)count).Select(i => first <= last ? first + i : first - i).ToArray();
-                default:
-                    return null;
-            }
-        }
+        private static int? Known(Node node) => IsLiteral(node.Op) ? node.Value : node is { Op: Op.Array, Kids: [var only] } ? Known(only) : null;
     }
 }

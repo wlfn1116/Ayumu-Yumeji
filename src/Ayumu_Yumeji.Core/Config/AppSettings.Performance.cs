@@ -14,7 +14,7 @@ internal sealed partial class AppSettings
     {
         public const int Threads = 0, MemoryGB = 1, MapPictureMB = 2, LargePictures = 3, PreviewPictures = 4,
                          ThumbnailPictures = 5, SearchResults = 6, Routes = 7, UndoSteps = 8,
-                         Analysis = 9, Files = 19, Count = 24;
+                         Analysis = 9, Files = 20, Count = 25;
     }
 
     public static readonly PerformanceItem[] PerformanceItems = MakeItems();
@@ -37,7 +37,7 @@ internal sealed partial class AppSettings
         items[Perf.Routes] = new("routes", Lcf.RouteSearch.MostEver, 1, 1, Lcf.RouteSearch.MostEver);
         items[Perf.UndoSteps] = new("undo_steps", 300, 10, 0, 10_000);
         string[] analysis = ["call_depth", "call_commands", "called_page", "held_at_jump", "runs", "arrival_bytes",
-                             "pointer_writes", "pointer_reads", "targets", "number_runs"];
+                             "pointer_writes", "pointer_reads", "targets", "number_runs", "own_values"];
         int[] normal = Values(Lcf.AnalysisLimits.Default), most = Values(Lcf.AnalysisLimits.Safe);
         for (int i = 0; i < analysis.Length; i++) items[Perf.Analysis + i] = new(analysis[i], normal[i], 1, 1, most[i]);
         string[] files = ["map_side", "map_squares", "names", "picture_pixels", "map_picture_pixels"];
@@ -48,7 +48,7 @@ internal sealed partial class AppSettings
     }
 
     private static int[] Values(Lcf.AnalysisLimits l) =>
-        [l.CallDepth, l.CallCommands, l.CalledPage, l.HeldAtJump, l.Runs, l.ArrivalBytes, l.PointerWrites, l.PointerReads, l.Targets, l.NumberRuns];
+        [l.CallDepth, l.CallCommands, l.CalledPage, l.HeldAtJump, l.Runs, l.ArrivalBytes, l.PointerWrites, l.PointerReads, l.Targets, l.NumberRuns, l.OwnValues];
 
     public int Threads => Performance[Perf.Threads];
     public long MemoryBytes => (long)Performance[Perf.MemoryGB] << 30;
@@ -66,7 +66,7 @@ internal sealed partial class AppSettings
         {
             var p = Performance;
             int a = Perf.Analysis;
-            return new(p[a], p[a + 1], p[a + 2], p[a + 3], p[a + 4], p[a + 5], p[a + 6], p[a + 7], p[a + 8], p[a + 9]);
+            return new(p[a], p[a + 1], p[a + 2], p[a + 3], p[a + 4], p[a + 5], p[a + 6], p[a + 7], p[a + 8], p[a + 9], p[a + 10]);
         }
     }
 

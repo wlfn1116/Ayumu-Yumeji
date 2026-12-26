@@ -12,7 +12,6 @@ public static partial class MapArrangement
     {
         public readonly int[] Nodes;
         public readonly float[] X, Y, Vx, Vy;
-        public bool[]? Held;
         private readonly int[] _a, _b;
         private readonly float[] _moveA, _moveB;
         private readonly Quadtree _tree;
@@ -22,11 +21,12 @@ public static partial class MapArrangement
         public int Tick { get; private set; }
         public bool Done { get; private set; }
         public int Ticks { get; }
+        public int Moving { get; init; }
 
         public Settling(MapGraph graph, int[] nodes, int ticks)
         {
             Nodes = nodes;
-            int n = nodes.Length;
+            int n = Moving = nodes.Length;
             (X, Y, Vx, Vy) = (new float[n], new float[n], new float[n], new float[n]);
             var body = new Dictionary<int, int>(n);
             for (int i = 0; i < n; i++) body[nodes[i]] = i;
@@ -73,15 +73,13 @@ public static partial class MapArrangement
             _alpha += -_alpha * _decay;
             FollowLinks(_alpha);
             PushApart(_alpha);
-            if (Held == null) PullToMiddle(_alpha);
+            if (Moving == X.Length) PullToMiddle(_alpha);
             KeepClear(MathF.Min(1f, 0.25f + (1f - _alpha)));
-            for (int i = 0; i < X.Length; i++)
-                if (Held != null && Held[i]) Vx[i] = Vy[i] = 0f;
-                else
-                {
-                    X[i] += Vx[i] *= 0.6f;
-                    Y[i] += Vy[i] *= 0.6f;
-                }
+            for (int i = 0; i < Moving; i++)
+            {
+                X[i] += Vx[i] *= 0.6f;
+                Y[i] += Vy[i] *= 0.6f;
+            }
         }
 
         public void Finish()
@@ -94,9 +92,8 @@ public static partial class MapArrangement
             Array.Clear(Vx);
             Array.Clear(Vy);
             bool clear = KeepClear(1f) == 0;
-            for (int i = 0; i < X.Length; i++)
+            for (int i = 0; i < Moving; i++)
             {
-                if (Held != null && Held[i]) continue;
                 X[i] += Vx[i];
                 Y[i] += Vy[i];
             }
@@ -120,17 +117,18 @@ public static partial class MapArrangement
                 Vx[a] += dx * _moveA[l];
                 Vy[a] += dy * _moveA[l];
             }
+            Array.Clear(Vx, Moving, X.Length - Moving);
+            Array.Clear(Vy, Moving, X.Length - Moving);
         }
 
         private void PushApart(float alpha)
         {
-            int n = X.Length;
             _tree.Build(X, Y);
-            float charge = Charge * alpha * Math.Clamp(MathF.Sqrt(1500f / n), 1f, 3f);
-            if (n < 256) _tree.Push(0, n, X, Y, Vx, Vy, charge);
+            float charge = Charge * alpha * Math.Clamp(MathF.Sqrt(1500f / X.Length), 1f, 3f);
+            if (Moving < 256) _tree.Push(0, Moving, X, Y, Vx, Vy, charge);
             else
-                Parallel.For(0, (n + 127) / 128, new ParallelOptions { MaxDegreeOfParallelism = Threads },
-                             block => _tree.Push(block * 128, Math.Min(n, block * 128 + 128), X, Y, Vx, Vy, charge));
+                Parallel.For(0, (Moving + 127) / 128, new ParallelOptions { MaxDegreeOfParallelism = Threads },
+                             block => _tree.Push(block * 128, Math.Min(Moving, block * 128 + 128), X, Y, Vx, Vy, charge));
         }
 
         private void PullToMiddle(float alpha)
@@ -176,13 +174,12 @@ public static partial class MapArrangement
                         for (int s = _cellStart[cell]; s < _cellStart[cell + 1]; s++)
                         {
                             int j = _sorted[s];
-                            if (cell == _cellOf[i] && j <= i) continue;
+                            if (cell == _cellOf[i] && j <= i || Math.Min(i, j) >= Moving) continue;
                             float dx = X[j] + Vx[j] - X[i] - Vx[i], dy = Y[j] + Vy[j] - Y[i] - Vy[i];
                             float overX = ClearWidth - MathF.Abs(dx), overY = ClearHeight - MathF.Abs(dy);
                             if (overX <= 0f || overY <= 0f) continue;
                             if (overX > 0.5f && overY > 0.5f) overlapping++;
-                            bool heldI = Held != null && Held[i], heldJ = Held != null && Held[j];
-                            float shareI = heldI ? 0f : heldJ ? 1f : 0.5f, shareJ = heldJ ? 0f : heldI ? 1f : 0.5f;
+                            float shareI = i >= Moving ? 0f : j >= Moving ? 1f : 0.5f, shareJ = 1f - shareI;
                             if (overX / ClearWidth < overY / ClearHeight)
                             {
                                 float push = overX * strength * (dx < 0f || (dx == 0f && j < i) ? -1f : 1f);

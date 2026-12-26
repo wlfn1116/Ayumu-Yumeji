@@ -51,13 +51,20 @@ internal sealed partial class Playtest
         var def = LcfSchema.Struct("Actor");
         var held = LcfIO.Numbers<short>(record.Get(def.Field("initial_equipment")!.Id));
         for (int slot = 0; slot < worn.Length && slot < held.Length; slot++) worn[slot] = held[slot];
-        return new Starter(actor, LcfValue.Int(record, def.Field("initial_level")!, game.Database.Is2003), worn);
+        return Kept(game.Database, actor, LcfValue.Int(record, def.Field("initial_level")!, game.Database.Is2003), worn);
+    }
+
+    private static Starter Kept(Database db, int actor, int level, int[] worn)
+    {
+        for (int slot = 0; slot < worn.Length; slot++)
+            if (!ActorStats.Keeps(db, actor, slot, worn[slot])) worn[slot] = 0;
+        return new Starter(actor, level, worn);
     }
 
     private static (Starter Starter, bool Changed) Kit(Game game, List<int> kits, int actor)
     {
         for (int at = 0; at + KitSize <= kits.Count; at += KitSize)
-            if (kits[at] == actor) return (new Starter(actor, kits[at + 1], [.. kits.GetRange(at + 2, ActorStats.Slots)]), true);
+            if (kits[at] == actor) return (Kept(game.Database, actor, kits[at + 1], [.. kits.GetRange(at + 2, ActorStats.Slots)]), true);
         return (Initial(game, actor), false);
     }
 
@@ -151,7 +158,7 @@ internal sealed partial class Playtest
         var db = game.Database;
         ref var held = ref _wearable[member];
         if (held.Lists == null || held.Version != db.Version || held.Actor != kit.Actor) held = (db.Version, kit.Actor, ActorStats.Wearable(db, kit.Actor));
-        var list = held.Lists[slot == 1 && db.Table(DbSections.Actors).TryGetValue(kit.Actor, out var record) && LcfValue.Int(record, LcfSchema.Struct("Actor").Field("two_weapon")!, db.Is2003) != 0 ? 0 : slot];
+        var list = held.Lists[ActorStats.KindFor(db, kit.Actor, slot) - 1];
         int item = kit.Worn[slot];
         ImGui.PushID(member * ActorStats.Slots + slot);
         ImGui.SetNextItemWidth(MemberWidth);

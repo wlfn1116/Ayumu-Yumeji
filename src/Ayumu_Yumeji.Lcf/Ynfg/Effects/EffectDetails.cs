@@ -41,7 +41,8 @@ public sealed partial class EffectDetails
                 else if (CheckingAt(common.Commands) >= 0) _checks = id;
                 else Passive ??= Part(id, list => CommandPart.Whole(list));
             }
-            if (keyed.Count > 0) Action = Part(keyed.Find(id => !Drops(id)) is > 0 and var acting ? acting : keyed[0], Pressed);
+            keyed.RemoveAll(id => Does(id, c => effect.Items.Contains(c.TakenItem)));
+            if (keyed.Count > 0) Action = Part(keyed.Find(id => !Does(id, c => EffectParts.Switches(c, Equipped, on: false))) is > 0 and var acting ? acting : keyed[0], Pressed);
             own.AddRange(system.Actions.EventsOf(Equipped));
         }
         Switches = [.. system.Actions.SwitchesOf(Equipped).Prepend(Equipping?.AbilitySwitch ?? 0).Prepend(Equipped).Where(id => id > 0).Distinct()];
@@ -57,8 +58,8 @@ public sealed partial class EffectDetails
         return part;
     }
 
-    private bool Drops(int commonEvent) =>
-        _db.Commands(commonEvent) is var list && Pressed(list) is { } part && _system.Does(part.In(list).ToArray(), c => EffectParts.Switches(c, Equipped, on: false));
+    private bool Does(int commonEvent, Predicate<EventCommand> what) =>
+        _db.Commands(commonEvent) is var list && Pressed(list) is { } part && Array.Exists(list[part.From..part.To], what);
 
     private EffectPart Part(int commonEvent, Func<EventCommand[], CommandPart?> find)
     {

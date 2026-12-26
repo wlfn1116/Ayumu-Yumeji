@@ -11,6 +11,7 @@ public sealed class MapThumbnails(Game game)
     public const int SmallWidth = Width / 4, SmallHeight = Height / 4;
     private const int ScreenTiles = 20, ScreenRows = 15;
     private const char Between = '\n', InFolder = '\\';
+    private const long Incomplete = 0;
 
     public static int PicturesKept { get; set; } = 64;
     private readonly Dictionary<string, (Picture? Picture, long Used)> _pictures = new(StringComparer.OrdinalIgnoreCase);
@@ -67,7 +68,7 @@ public sealed class MapThumbnails(Game game)
     public (Picture Large, Picture Small, string Shows, long Pictures)? Render(int id, bool whole, int atX, int atY)
     {
         try { return Draw(game.LoadMap(id), whole, atX, atY); }
-        catch (Exception ex) when (LcfIO.Failed(ex))
+        catch (Exception ex) when (LcfIO.Failed(ex) && ex is not (IOException or UnauthorizedAccessException))
         {
             return null;
         }
@@ -76,10 +77,16 @@ public sealed class MapThumbnails(Game game)
     private (Picture Large, Picture Small, string Shows, long Pictures) Draw(Map map, bool whole, int atX, int atY)
     {
         var shown = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        bool allRead = true;
         var scene = new MapPicture.Scene(game, map, game.Database.NewGame, (folder, name, keyed) =>
         {
             string picture = folder + InFolder + name;
-            return Load(folder, name, keyed, shown[picture] = Look(picture));
+            try { return Load(folder, name, keyed, shown[picture] = Look(picture)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                allRead = false;
+                return null;
+            }
         });
 
         Picture large;
@@ -112,7 +119,7 @@ public sealed class MapThumbnails(Game game)
         }
         var small = new Shrunk(large.Width, large.Height, Math.Max(1, large.Width / 4), Math.Max(1, large.Height / 4));
         small.Add(large.Pixels, 0, large.Width, large.Height);
-        return (large, small.Picture(), string.Join(Between, shown.Keys), Print(string.Join(Between, shown.Values)));
+        return (large, small.Picture(), string.Join(Between, shown.Keys), allRead ? Print(string.Join(Between, shown.Values)) : Incomplete);
     }
 
     private sealed class Shrunk(int fromWidth, int fromHeight, int width, int height)

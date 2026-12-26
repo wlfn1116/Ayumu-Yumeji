@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
 
 namespace Ayumu_Yumeji.GUI;
@@ -86,7 +87,7 @@ internal static partial class UI
     public static void EndGrowing(string name, Vector2 grown)
     {
         ImGui.EndGroup();
-        Held[name] = ImGui.GetItemRectSize() - grown;
+        Remember(ref CollectionsMarshal.GetValueRefOrAddDefault(Held, name, out _), ImGui.GetItemRectSize() - grown);
     }
 
     public static Vector2 DialogAround(Vector2 inside) => inside + ImGui.GetStyle().WindowPadding * 2f + new Vector2(0f, ImGui.GetFrameHeight());
@@ -165,10 +166,10 @@ internal static partial class UI
         var size = ImGui.GetItemRectSize();
         float drawn = _bodyScrolls ? ImGui.GetWindowHeight() : size.Y;
         if (_bodyScrolls) ImGui.EndChild();
-        Bodies[ImGui.GetID("##body")] = (size, drawn);
+        Remember(ref CollectionsMarshal.GetValueRefOrAddDefault(Bodies, ImGui.GetID("##body"), out _), (size, drawn));
     }
 
-    private static float ColumnGap => Em(1.4f);
+    private static float ColumnGap => Whole(Em(0.7f)) * 2f;
 
     public static int ColumnsFitting(float width, int most) => Math.Clamp((int)((DialogRoom.X + ColumnGap) / (width + ColumnGap)), 1, most);
 

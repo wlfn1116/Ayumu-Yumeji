@@ -19,7 +19,7 @@ public sealed partial class RareEvent : IHasSettings<Rare>
 
     public Rare Settings { get; }
     public Rare To { get; set; }
-    public RarePage[] Pages { get; }
+    public RarePage[] Pages { get; private set; }
 
     public RarePlan Plan
     {
@@ -78,16 +78,7 @@ public sealed partial class RareEvent : IHasSettings<Rare>
 
     public bool Holds(Setting<Rare> setting) => Made || setting == RareSettings.Variable;
 
-    public Rare Wanted(Rare shown, Predicate<Setting<Rare>> touched)
-    {
-        var wanted = Settings.Copy();
-        foreach (var setting in RareSettings.All)
-            if (touched(setting) || !Holds(setting)) setting.Take(wanted, shown);
-        if (Settings.Weighs && !wanted.Weighs)
-            foreach (var setting in (Setting<Rare>[])[RareSettings.Chance, RareSettings.Grows, RareSettings.Better, RareSettings.End]) setting.Take(wanted, shown);
-        if (wanted.Kind == RareKind.Responds && Settings.Kind != RareKind.Responds) RareSettings.Runs.Take(wanted, shown);
-        return wanted;
-    }
+    public Rare Wanted(Rare shown, Predicate<Setting<Rare>> touched) => ShownSettings.Wanted(this, RareSettings.All, shown, touched);
 
     public string? Problem =>
         !Chosen.Any() ? Made ? null : "Tick at least one page."

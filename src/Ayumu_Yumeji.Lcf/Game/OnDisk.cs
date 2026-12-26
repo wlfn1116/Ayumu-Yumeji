@@ -44,7 +44,7 @@ public static partial class OnDisk
     public static string Typed(string path, string beside)
     {
         string typed = Typed(path);
-        return typed.Length == 0 || Path.IsPathFullyQualified(typed) ? typed : Path.GetFullPath(Path.Combine(beside, typed));
+        return typed.Length == 0 ? typed : Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(beside, typed)));
     }
 
     public static bool Within(string path, string folder)

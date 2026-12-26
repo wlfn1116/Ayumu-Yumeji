@@ -81,7 +81,7 @@ internal static class MergeClashes
     }
 
     private static string Named(MergeContext context, Kind kind, List<(int First, int Last)> runs) => Words.Listed(runs.Select(run => run.First == run.Last
-        ? Need.Named(null, kind.Name, run.First, context.NameOf(kind.Section.Struct, run.First))
+        ? $"{kind.Name} {Words.Numbered(run.First, context.NameOf(kind.Section.Struct, run.First))}"
         : $"{Words.Plural(kind.Name)} {run.First:0000} to {run.Last:0000}"));
 
     private static IEnumerable<string> Triggers(MergeContext context, SideChange one, SideChange other)

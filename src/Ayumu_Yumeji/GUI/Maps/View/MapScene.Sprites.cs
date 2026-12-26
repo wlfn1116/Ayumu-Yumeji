@@ -15,12 +15,10 @@ internal sealed partial class MapScene
         if (_charSets.TryGetValue(name, out var sheet)) return sheet;
         if (!_reading.TryGetValue(name, out var task))
         {
-            string? file = Asset("CharSet", name);
-            if (file != null) _reading[name] = Task.Run(() => PictureFile.Load(file, keyed: true));
-            else _charSets[name] = null;
-            return null;
+            if (Asset("CharSet", name) is not { } file) return _charSets[name] = null;
+            _reading[name] = task = Task.Run(() => file.Load(keyed: true));
         }
-        if (!task.IsCompleted) return null;
+        if (!UI.Ready(task)) return null;
         _reading.Remove(name);
         sheet = null;
         if (task.Result is { } picture)
@@ -58,12 +56,14 @@ internal sealed partial class MapScene
             if (_parallaxTried) return _parallax;
             if (_parallaxReading == null)
             {
-                string? file = Map.HasParallax ? Asset("Panorama", Map.ParallaxName) : null;
-                if (file != null) _parallaxReading = Task.Run(() => PictureFile.Load(file, keyed: false));
-                else _parallaxTried = true;
-                return null;
+                if (!Map.HasParallax || Asset("Panorama", Map.ParallaxName) is not { } file)
+                {
+                    _parallaxTried = true;
+                    return null;
+                }
+                _parallaxReading = Task.Run(() => file.Load(keyed: false));
             }
-            if (!_parallaxReading.IsCompleted) return null;
+            if (!UI.Ready(_parallaxReading)) return null;
             _parallaxTried = true;
             if (_parallaxReading.Result is { } picture) _parallax = new Texture(picture);
             return _parallax;
@@ -102,8 +102,11 @@ internal sealed partial class MapScene
     public bool DrawsNothing(EventPage page)
     {
         if (page.UsesTile) return UpperTile(page) == null || ChipsetTexture == null;
-        foreach (var (step, direction) in page.ShownFrames())
+        for (int i = 0; i < page.ShownFrames; i++)
+        {
+            var (step, direction) = page.ShownFrame(i);
             if (Frame(page, step, direction) is { } frame && !Empty(page.CharSet, frame.Picture, frame.X, frame.Y, frame.Width, frame.Height)) return false;
+        }
         return true;
     }
 

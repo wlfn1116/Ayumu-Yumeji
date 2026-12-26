@@ -31,7 +31,7 @@ internal sealed partial class MapsTab
         else
         {
             DrawLeadsTo();
-            DrawReachedFrom(game);
+            DrawReachedFrom();
         }
         ImGui.EndChild();
     }
@@ -236,7 +236,7 @@ internal sealed partial class MapsTab
         _tip.Show();
     }
 
-    private void DrawReachedFrom(Game game)
+    private void DrawReachedFrom()
     {
         GroupTitle(_reachedFrom);
         for (int i = 0; i < _leads.Sources.Length; i++)
@@ -245,7 +245,7 @@ internal sealed partial class MapsTab
             var at = way.Lead.At;
             if (way.From == 0)
             {
-                if (WayRow("##from_ce", i, $"Common event {work.Label(at.Event, game.Database.CommonEventName(at.Event))}", out _))
+                if (WayRow("##from_ce", i, $"Common event {work.Label(DbSections.CommonEvents, at.Event)}", out _))
                     work.OpenRecord(DbSections.CommonEvents, at.Event);
                 continue;
             }

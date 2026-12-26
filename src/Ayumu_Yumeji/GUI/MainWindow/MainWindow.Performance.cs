@@ -33,7 +33,7 @@ internal sealed partial class MainWindow
         [
             new(Perf.Analysis, "Nested calls followed", "How many calls to common events inside other calls are followed. Past it, a teleport behind deeper calls is taken to lead to any map its variables allow."),
             new(Perf.Analysis + 1, "Commands read through calls", "How many commands the calls made by one list of commands are read through in all. Past it, the calls left are not followed."),
-            new(Perf.Analysis + 2, "Longest event page followed (commands)", "The longest event page that a call is followed into. A longer page is not followed."),
+            new(Perf.Analysis + 2, "Longest event page followed (commands)", "The longest event page that a call is followed into to find where a teleport by variables leads. A longer page is not followed."),
             new(Perf.Analysis + 3, "Variables kept at a jump to a label", "How many variables keep their known numbers where the commands jump to a label. Past it, the rest are forgotten at the jump."),
             new(Perf.Analysis + 4, "Variable runs kept apart", "How many runs of variables that were set together are tracked one by one. Past it, they count as one run that can hold anything."),
             new(Perf.Analysis + 5, "Largest map read again (bytes)", "The largest map file that is read again to find what runs on arriving there. A larger map is not read again."),
@@ -41,6 +41,7 @@ internal sealed partial class MainWindow
             new(Perf.Analysis + 7, "Variables a copy can read from", "How many variables a copy through another variable is read from to find where a teleport leads. Past it, the copy counts as reading any variable."),
             new(Perf.Analysis + 8, "Maps a variable teleport can lead to", "The most maps a teleport by variables can lead to and still be drawn as links. With more, it is not drawn and is counted as unsure."),
             new(Perf.Analysis + 9, "Number ranges kept per variable", "How many separate ranges of numbers a variable can hold are tracked. Past it, they merge into one range from the lowest to the highest."),
+            new(Perf.Analysis + 10, "Values an event sets itself", "How many combinations of switches and variables that an event sets itself are told apart at one command. Past it, a condition that asks about them shows as (can't tell)."),
         ]),
         ("Files",
         [

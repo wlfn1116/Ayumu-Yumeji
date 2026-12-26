@@ -159,7 +159,7 @@ public sealed partial class MapGraph
     {
         var guard = guards[guardNumber];
         return guard.Size + (guard.Checkable ? 0 : 1L << 20) + (several ? 1L << 30 : 0)
-             + (state != null && (several || !guard.Checkable || !guard.Holds(state)) ? 1L << 40 : 0);
+             + (guard.Never || state != null && (several || !guard.Checkable || !guard.Holds(state)) ? 1L << 40 : 0);
     }
 
     private void Group()

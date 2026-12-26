@@ -239,7 +239,7 @@ internal sealed partial class CommandListView
                 {
                     if (!ChoiceShown(param, i, is2003)) continue;
                     float radio = frame + inner + TextWidth(param.Choices[i]);
-                    width += (shown > 0 ? rest + Em(1.2f) : 0f) + radio;
+                    width += (shown > 0 ? rest + ChoiceGap : 0f) + radio;
                     rest = alone && shown < _radios.Count ? _radios[shown] - radio : 0f;
                     shown++;
                 }

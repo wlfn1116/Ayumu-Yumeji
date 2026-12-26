@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Ayumu_Yumeji.Lcf;
 
 public enum NeedKind : byte { Switch, Variable, Item, Actor, Other, Expression }
@@ -33,7 +35,7 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
         _ => [(Kind, Id)],
     };
 
-    private static bool Compare(int value, byte op, int to) => op switch
+    internal static bool Compare(long value, byte op, long to) => op switch
     {
         0 => value == to,
         2 => value <= to,
@@ -48,9 +50,12 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
         0 => [new Need(NeedKind.Switch, branch.Arg(1), 0, branch.Arg(2) == 0 ? 1 : 0)],
         1 when branch.Arg(2) == 0 => [new Need(NeedKind.Variable, branch.Arg(1), (byte)Math.Clamp(branch.Arg(4), 0, 5), branch.Arg(3))],
         1 when branch.Arg(2) == 2 => [Expressed(ManiacExpression.Condition.Compare(branch.Arg(1), false, branch.Arg(4), 2, branch.Arg(3)))],
+        4 or 6 when branch.Arg(3) != 0 => [new Need(NeedKind.Other, PickedByVariable, 0, branch.Arg(1))],
+        5 when branch.Arg(4) != 0 => [new Need(NeedKind.Other, PickedByVariable, 0, branch.Arg(1))],
         4 => [new Need(NeedKind.Item, branch.Arg(1), 0, branch.Arg(2) == 0 ? 1 : 0)],
         5 when branch.Arg(2) == 0 => [new Need(NeedKind.Actor, branch.Arg(1), 0, 1)],
         5 => [new Need(NeedKind.Other, 5, (byte)Math.Clamp(branch.Arg(2), 0, 255), branch.Arg(1))],
+        6 when branch.Arg(4) == 1 => [Unknown],
         6 when branch.Arg(1) == MapEvent.Player => [],
         8 => [],
         13 => [Expressed(ManiacExpression.Condition.Switch(branch.Arg(1), branch.Arg(2) == 0))],
@@ -58,6 +63,12 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
         16 when branch.Args.Length >= 6 && ManiacExpression.Condition.Split(branch.Args.AsSpan(6)) is { Length: > 0 } parts => [.. parts.Select(Expressed)],
         int kind => [new Need(NeedKind.Other, kind, 0, branch.Arg(1))],
     };
+
+    private const int PickedByVariable = 4, ChangedVariable = 13, ChangedSwitch = 14;
+
+    internal static Need Unknown => new(NeedKind.Other, 0);
+
+    internal static Need Changed(bool isSwitch, int id) => new(NeedKind.Other, isSwitch ? ChangedSwitch : ChangedVariable, 0, id);
 
     private static Need Expressed(ManiacExpression.Condition part) => part.Classic ?? new Need(NeedKind.Expression, 0, 0, 0, part);
 
@@ -72,6 +83,29 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
         return from <= least && most <= to;
     }
 
+    internal static bool Implied(ReadOnlySpan<Need> needs, Need part)
+    {
+        foreach (var need in needs)
+            if (need.Implies(part)) return true;
+        return false;
+    }
+
+    internal static bool Granted(ReadOnlySpan<Need> needs, Need part) => needs.Contains(part) || Implied(needs, part);
+
+    internal static bool Granted(ReadOnlySpan<Need> needs, Need[] parts)
+    {
+        foreach (var part in parts)
+            if (!Granted(needs, part)) return false;
+        return true;
+    }
+
+    internal static bool Denied(ReadOnlySpan<Need> needs, Need[] parts)
+    {
+        foreach (var part in parts)
+            if (part.Checkable && Implied(needs, part.Not())) return true;
+        return false;
+    }
+
     private static (long Least, long Most) Span(byte op, long value) => op switch
     {
         0 => (value, value),
@@ -81,7 +115,8 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
         _ => (value, long.MaxValue),
     };
 
-    internal static string Named(Translation? translation, string kind, int id, string name) => $"{kind} {Words.Numbered(id, translation?.Term(name) ?? name)}";
+    internal static string Named(Translation? translation, DbSection section, int id, string name) =>
+        $"{section.Struct.ToLowerInvariant()} {Words.Numbered(id, translation?.RecordName(section, name) ?? name)}";
 
     internal static string Phrase(byte op, int value) => op switch
     {
@@ -95,29 +130,31 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
 
     public string Is(Database db, Translation? translation, IPageState state) => Kind switch
     {
-        NeedKind.Switch => $"{Named(translation, "switch", Id, db.SwitchName(Id))} is {(state.Switch(Id) ? "on" : "off")}",
-        NeedKind.Variable => $"{Named(translation, "variable", Id, db.VariableName(Id))} is {state.Variable(Id)}",
-        NeedKind.Item => $"{Named(translation, "item", Id, db.ItemName(Id))} {(state.Held(Id) ? "is held" : "isn't held")}",
-        NeedKind.Actor => $"{Named(translation, "actor", Id, db.ActorName(Id))} {(state.InParty(Id) ? "is in the party" : "isn't in the party")}",
+        NeedKind.Switch => $"{Named(translation, DbSections.Switches, Id, db.SwitchName(Id))} is {(state.Switch(Id) ? "on" : "off")}",
+        NeedKind.Variable => $"{Named(translation, DbSections.Variables, Id, db.VariableName(Id))} is {state.Variable(Id)}",
+        NeedKind.Item => $"{Named(translation, DbSections.Items, Id, db.ItemName(Id))} {(state.Held(Id) ? "is held" : "isn't held")}",
+        NeedKind.Actor => $"{Named(translation, DbSections.Actors, Id, db.ActorName(Id))} {(state.InParty(Id) ? "is in the party" : "isn't in the party")}",
         NeedKind.Expression => Part!.Now(db, translation, state) ?? $"{Part.Text(db, translation)} is {(Part.Holds(state) == true ? "true" : "false")}",
         _ => Text(db, translation),
     };
 
     public string Text(Database db, Translation? translation) => Kind switch
     {
-        NeedKind.Switch => $"{Named(translation, "switch", Id, db.SwitchName(Id))} {(Value != 0 ? "on" : "off")}",
-        NeedKind.Variable => $"{Named(translation, "variable", Id, db.VariableName(Id))} {Phrase(Op, Value)}",
-        NeedKind.Item => $"{Named(translation, "item", Id, db.ItemName(Id))} {(Value != 0 ? "held" : "not held")}",
-        NeedKind.Actor => $"{Named(translation, "actor", Id, db.ActorName(Id))} {(Value != 0 ? "in the party" : "not in the party")}",
+        NeedKind.Switch => $"{Named(translation, DbSections.Switches, Id, db.SwitchName(Id))} {(Value != 0 ? "on" : "off")}",
+        NeedKind.Variable => $"{Named(translation, DbSections.Variables, Id, db.VariableName(Id))} {Phrase(Op, Value)}",
+        NeedKind.Item => $"{Named(translation, DbSections.Items, Id, db.ItemName(Id))} {(Value != 0 ? "held" : "not held")}",
+        NeedKind.Actor => $"{Named(translation, DbSections.Actors, Id, db.ActorName(Id))} {(Value != 0 ? "in the party" : "not in the party")}",
         NeedKind.Expression => Part!.Text(db, translation),
         _ => Id switch
         {
             -1 or 2 => "the timer",
             -2 or 10 => "timer 2",
             3 => "money",
-            1 => $"{Named(translation, "variable", Value, db.VariableName(Value))} against another variable",
-            5 => $"{Named(translation, "actor", Value, db.ActorName(Value))}'s " + Op switch { 1 => "name", 2 => "level", 3 => "HP", 4 => "skills", 5 => "equipment", _ => "states" },
-            6 => $"which way EV{Value:0000} faces",
+            1 => $"{Named(translation, DbSections.Variables, Value, db.VariableName(Value))} against another variable",
+            PickedByVariable or ChangedVariable => Named(translation, DbSections.Variables, Value, db.VariableName(Value)),
+            ChangedSwitch => Named(translation, DbSections.Switches, Value, db.SwitchName(Value)),
+            5 => $"{Named(translation, DbSections.Actors, Value, db.ActorName(Value))}'s " + Op switch { 1 => "name", 2 => "level", 3 => "HP", 4 => "skills", 5 => "equipment", _ => "states" },
+            6 => $"which way {(Value == MapEvent.This ? "this event" : CommandText.EventName(Value))} faces",
             7 => "a vehicle",
             9 => "the BGM",
             12 => "a system check",
@@ -143,16 +180,17 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
 
     public static Need[] Of(PageCondition c, bool is2003)
     {
-        if (!c.Any) return [];
-        var needs = new List<Need>(2);
-        if ((c.Flags & PageCondition.UsesSwitchA) != 0) needs.Add(new Need(NeedKind.Switch, c.SwitchA, 0, 1));
-        if ((c.Flags & PageCondition.UsesSwitchB) != 0) needs.Add(new Need(NeedKind.Switch, c.SwitchB, 0, 1));
-        if ((c.Flags & PageCondition.UsesVariable) != 0)
-            needs.Add(new Need(NeedKind.Variable, c.Variable, (byte)(is2003 && c.Operator is >= 0 and <= 5 ? c.Operator : 1), c.Value));
-        if ((c.Flags & PageCondition.UsesItem) != 0) needs.Add(new Need(NeedKind.Item, c.Item, 0, 1));
-        if ((c.Flags & PageCondition.UsesActor) != 0) needs.Add(new Need(NeedKind.Actor, c.Actor, 0, 1));
-        if ((c.Flags & PageCondition.UsesTimer) != 0) needs.Add(new Need(NeedKind.Other, -1));
-        if ((c.Flags & PageCondition.UsesTimer2) != 0) needs.Add(new Need(NeedKind.Other, -2));
-        return [.. needs];
+        int uses = c.Flags & (is2003 ? PageCondition.All : PageCondition.All & ~PageCondition.UsesTimer2), count = 0;
+        if (uses == 0) return [];
+        var needs = new Need[BitOperations.PopCount((uint)uses)];
+        if ((uses & PageCondition.UsesSwitchA) != 0) needs[count++] = new Need(NeedKind.Switch, c.SwitchA, 0, 1);
+        if ((uses & PageCondition.UsesSwitchB) != 0) needs[count++] = new Need(NeedKind.Switch, c.SwitchB, 0, 1);
+        if ((uses & PageCondition.UsesVariable) != 0)
+            needs[count++] = new Need(NeedKind.Variable, c.Variable, (byte)(is2003 && c.Operator is >= 0 and <= 5 ? c.Operator : 1), c.Value);
+        if ((uses & PageCondition.UsesItem) != 0) needs[count++] = new Need(NeedKind.Item, c.Item, 0, 1);
+        if ((uses & PageCondition.UsesActor) != 0) needs[count++] = new Need(NeedKind.Actor, c.Actor, 0, 1);
+        if ((uses & PageCondition.UsesTimer) != 0) needs[count++] = new Need(NeedKind.Other, -1);
+        if ((uses & PageCondition.UsesTimer2) != 0) needs[count++] = new Need(NeedKind.Other, -2);
+        return needs;
     }
 }

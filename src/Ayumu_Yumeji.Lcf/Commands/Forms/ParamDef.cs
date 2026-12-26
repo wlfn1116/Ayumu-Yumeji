@@ -105,6 +105,10 @@ public sealed record ParamDef(int Index, string Label, ParamKind Kind, string[] 
 
     public bool Used(IReadOnlyList<int> args) => CommandForms.Holds(When, args);
 
+    internal bool Alternative(ParamDef other) =>
+        Index == other.Index && When.Length == other.When.Length &&
+        When.Zip(other.When).Count(pair => pair.First.Slot != pair.Second.Slot || !pair.First.Values.AsSpan().SequenceEqual(pair.Second.Values)) == 1;
+
     public bool AppliesTo(IReadOnlyList<int> args, bool is2003) => (!Only2003 || is2003) && Used(args);
 
     public bool Offers(int choice, bool is2003) => is2003 || choice >= ChoiceOnly2003.Length || !ChoiceOnly2003[choice];

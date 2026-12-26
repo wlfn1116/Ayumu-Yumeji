@@ -149,7 +149,7 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemActivated()) (_settingsOpen, _explorerOpen) = (false, true);
             if (open) ImGui.EndTabItem();
             open = BeginRestorableTab(SettingsTab, ref restoreRight);
-            _settingsTabWidth = ImGui.GetItemRectMax().X - barLeft;
+            UI.Remember(ref _settingsTabWidth, ImGui.GetItemRectMax().X - barLeft);
             if (ImGui.IsItemActivated()) (_settingsOpen, _explorerOpen) = (true, false);
             if (open) ImGui.EndTabItem();
             ImGui.EndTabBar();

@@ -102,11 +102,11 @@ internal sealed class JumpTo
         foreach (var info in game.Tree.Maps.Values)
             if (info.Type == 1) _places.Add(new Place(MapsTab.NodeLabel(work, info), info.Name, "Map", info.Id, 0, null));
         var db = game.Database;
-        foreach (var (id, common) in db.CommonEvents) _places.Add(new Place(work.Label(id, common.Name), common.Name, "Common event", 0, id, DbSections.CommonEvents.Key));
-        for (int id = 1; id < db.SwitchNames.Length; id++) _places.Add(new Place(work.Label(id, db.SwitchNames[id]), db.SwitchNames[id], "Switch", 0, id, DbSections.Switches.Key));
-        for (int id = 1; id < db.VariableNames.Length; id++) _places.Add(new Place(work.Label(id, db.VariableNames[id]), db.VariableNames[id], "Variable", 0, id, DbSections.Variables.Key));
+        foreach (var (id, common) in db.CommonEvents) _places.Add(new Place(work.Label(DbSections.CommonEvents, id), common.Name, "Common event", 0, id, DbSections.CommonEvents.Key));
+        for (int id = 1; id < db.SwitchNames.Length; id++) _places.Add(new Place(work.Label(DbSections.Switches, id), db.SwitchNames[id], "Switch", 0, id, DbSections.Switches.Key));
+        for (int id = 1; id < db.VariableNames.Length; id++) _places.Add(new Place(work.Label(DbSections.Variables, id), db.VariableNames[id], "Variable", 0, id, DbSections.Variables.Key));
         foreach (var (section, kind) in Records)
-            foreach (int id in db.Table(section).Keys) _places.Add(new Place(work.Label(id, db.Name(section, id)), db.Name(section, id), kind, 0, id, section.Key));
+            foreach (int id in db.Table(section).Keys) _places.Add(new Place(work.Label(section, id), db.Name(section, id), kind, 0, id, section.Key));
         if (work.Index is not { } index) return true;
         var maps = new Dictionary<int, string>();
         foreach (var (entry, part) in index.FindTexts(Given))

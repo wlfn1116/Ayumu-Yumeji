@@ -4,8 +4,11 @@ namespace Ayumu_Yumeji.Lcf;
 
 public enum ExpressionKind { Variable, Switch, Item, Actor, Event }
 
+public readonly record struct ExpressionRun(ExpressionKind Kind, int First, int Last, bool Written);
+
 public sealed record ExpressionUses(IReadOnlyList<int> ReadVariables, IReadOnlyList<int> ReadSwitches, IReadOnlyList<int> ReadItems, IReadOnlyList<int> ReadActors,
-                                    IReadOnlyList<int> ReadEvents, IReadOnlyList<int> WriteVariables, IReadOnlyList<int> WriteSwitches, IReadOnlyList<ExpressionKind> ByNumber);
+                                    IReadOnlyList<int> ReadEvents, IReadOnlyList<int> WriteVariables, IReadOnlyList<int> WriteSwitches, IReadOnlyList<ExpressionKind> ByNumber,
+                                    IReadOnlyList<ExpressionKind> WrittenByNumber, IReadOnlyList<ExpressionRun> Runs);
 
 public static partial class ManiacExpression
 {
@@ -63,7 +66,6 @@ public static partial class ManiacExpression
     private const int MiscFunction = 6;
     private const int FirstArrayFunction = 20;
     private const int MaxDepth = 1000;
-    private const int MaxRange = 100000;
     private const int LongArray = 0x80;
 
     private static readonly (string Name, int Args)[] Functions =
@@ -179,13 +181,13 @@ public static partial class ManiacExpression
         }
     }
 
-    public static int[]? Renumber(ReadOnlySpan<int> parameters, bool many, Func<ExpressionKind, int, int> number)
+    public static int[]? Renumber(ReadOnlySpan<int> parameters, bool many, bool target, Func<ExpressionKind, int, int> number)
     {
         try
         {
             var nodes = new Decoder(Bytes(parameters)).Read(many);
             var was = Encode(nodes);
-            var now = Encode(nodes.Select(node => Renumbered(node, number)));
+            var now = Encode(nodes.Select(node => target ? Moved(node, ExpressionKind.Variable, number) : Renumbered(node, number)));
             return was.SequenceEqual(now) ? null : Pack(now);
         }
         catch (Failure)
@@ -194,12 +196,14 @@ public static partial class ManiacExpression
         }
     }
 
-    public static ExpressionUses Uses(ReadOnlySpan<int> parameters, bool many)
+    public static ExpressionUses Uses(ReadOnlySpan<int> parameters, bool many, bool target)
     {
         var uses = new UseCollector();
         try
         {
-            foreach (var node in new Decoder(Bytes(parameters)).Read(many)) uses.Visit(node);
+            foreach (var node in new Decoder(Bytes(parameters)).Read(many))
+                if (target) uses.VisitTarget(new Node(Op.Var, node), alsoRead: false);
+                else uses.Visit(node);
         }
         catch (Failure)
         {

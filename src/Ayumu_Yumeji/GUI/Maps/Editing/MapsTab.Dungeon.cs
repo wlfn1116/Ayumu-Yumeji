@@ -11,7 +11,6 @@ internal sealed partial class MapsTab
     private bool _openDungeon;
     private DungeonSettings _dungeon = DungeonSettings.Default;
     private readonly TilePicker _dungeonTiles = new();
-    private float[] _dungeonRows = new float[4], _dungeonNeed = new float[4];
 
     private static readonly string[] DungeonTypes =
         ["Single winding passage", "Rooms linked with passages", "Maze-like passage structures", "Open room with obstacles"];
@@ -60,15 +59,15 @@ internal sealed partial class MapsTab
         float passages = label + radio * 2f + TextWidth("1 tile") + TextWidth("2 tiles") + inner * 2f + pad + spacing;
         float block = TileSet.Size * TilePicker.Zoom * 2f + 2f;
         float slotW = MathF.Ceiling(MathF.Max(block + inner + ButtonWidth("Set...") + pad, (typeW + passages + spacing - spacing * 2f) / 3f));
-        float whole = slotW * 3f + spacing * 2f;
+        float whole = slotW * 3f + spacing * 2f, tall = ImGui.GetTextLineHeightWithSpacing() + ImGui.GetFrameHeightWithSpacing() * 4f;
 
-        Card("##dungeon_type", typeW, 0);
+        Card("##dungeon_type", typeW, tall);
         ImGui.TextUnformatted("Dungeon type");
         for (int mode = 0; mode < DungeonTypes.Length; mode++)
             if (ImGui.RadioButton(DungeonTypes[mode], _dungeon.Mode == mode)) _dungeon = _dungeon with { Mode = mode };
-        EndCard(0);
+        ImGui.EndChild();
         ImGui.SameLine();
-        Card("##dungeon_layout", whole - typeW - spacing, 0);
+        Card("##dungeon_layout", whole - typeW - spacing, tall);
         ImGui.TextUnformatted("Passages and rooms");
         FormLabel("Passage width", label);
         if (ImGui.RadioButton("1 tile", _dungeon.Passage == 0)) _dungeon = _dungeon with { Passage = 0 };
@@ -86,7 +85,7 @@ internal sealed partial class MapsTab
         _dungeon = _dungeon with { RoomWidth = Math.Clamp(width, 1, DungeonSettings.MostRoom), RoomHeight = Math.Clamp(height, 1, DungeonSettings.MostRoom) };
         bool surround = _dungeon.Surround;
         if (ImGui.Checkbox("Surround map with walls", ref surround)) _dungeon = _dungeon with { Surround = surround };
-        EndCard(0);
+        ImGui.EndChild();
 
         string file = "";
         if (Map is { } open && game.Database.Chipsets.TryGetValue(open.ChipsetId, out var chipset)) file = chipset.File;
@@ -96,27 +95,22 @@ internal sealed partial class MapsTab
             if (slot % 3 != 0) ImGui.SameLine();
             DrawSlot(slot, slotW, picture, file, inner);
         }
-        (_dungeonRows, _dungeonNeed) = (_dungeonNeed, new float[4]);
         _dungeonTiles.Draw(game, work);
 
         if (DialogButtons() && Map is { } map) GenerateDungeon(map, _dungeon);
         ImGui.EndPopup();
     }
 
-    private void Card(string id, float width, int row) =>
-        ImGui.BeginChild(id, new Vector2(width, _dungeonRows[row]), ImGuiChildFlags.Borders | ImGuiChildFlags.AlwaysUseWindowPadding | ImGuiChildFlags.NavFlattened |
-                         (_dungeonRows[row] > 0f ? ImGuiChildFlags.None : ImGuiChildFlags.AutoResizeY));
-
-    private void EndCard(int row)
-    {
-        _dungeonNeed[row] = MathF.Max(_dungeonNeed[row], ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y);
-        ImGui.EndChild();
-    }
+    private static void Card(string id, float width, float inside) =>
+        ImGui.BeginChild(id, new Vector2(width, inside + ImGui.GetStyle().WindowPadding.Y * 2f),
+                         ImGuiChildFlags.Borders | ImGuiChildFlags.AlwaysUseWindowPadding | ImGuiChildFlags.NavFlattened);
 
     private void DrawSlot(int slot, float width, Texture? picture, string file, float inner)
     {
+        bool upper = slot >= DungeonSettings.ObstacleA, blocks = upper;
+        float zoom = TilePicker.Zoom, side = TileSet.Size * zoom * (blocks ? 2 : 1) + 2f;
         ImGui.PushID(slot);
-        Card("##slot", width, 1 + slot / 3);
+        Card("##slot", width, ImGui.GetFrameHeightWithSpacing() + side + ImGui.GetStyle().ItemSpacing.Y);
         bool on = Used(slot);
         if (Optional(slot))
         {
@@ -128,8 +122,6 @@ internal sealed partial class MapsTab
             ImGui.TextUnformatted(SlotNames[slot]);
         }
 
-        bool upper = slot >= DungeonSettings.ObstacleA, blocks = upper;
-        float zoom = TilePicker.Zoom, side = TileSet.Size * zoom * (blocks ? 2 : 1) + 2f;
         ImGui.BeginDisabled(!on);
         uint field = ImGui.GetID("##tile");
         Vector2 at = GameArt.Box("##tile", new Vector2(side));
@@ -159,7 +151,7 @@ internal sealed partial class MapsTab
             tiles[slot] = picked;
             _dungeon = _dungeon with { Tiles = tiles };
         }
-        EndCard(1 + slot / 3);
+        ImGui.EndChild();
         ImGui.PopID();
     }
 }

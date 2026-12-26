@@ -26,7 +26,7 @@ internal sealed partial class Workspace
         Looking = look && Game != null;
         if (Looking) FollowOutside(Game!);
         Data.Frame();
-        if (!ImGui.GetIO().WantTextInput && Game is { Database: var db })
+        if (!ImGui.IsAnyItemActive() && Game is { Database: var db })
         {
             db.Refresh();
             if (_databaseVersion != db.Version) GameChanged();

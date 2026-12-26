@@ -36,8 +36,9 @@ public sealed class MapLeads
     public IEnumerable<Lead> From(int map) => _into.Where(lead => lead.At.Map == map);
 
     public static (Lead Lead, bool? Open) Under(Guard[] guards, IEnumerable<Lead> leads, IPageState state, int shows = 0) =>
-        leads.Select(lead => (Lead: lead, Open: shows != 0 && lead.At.Page != shows ? false : Open(guards[lead.Guard], lead.Several, state)))
-             .OrderBy(way => Rank(way.Open))
+        leads.Select(lead => (Lead: lead, Open: shows != 0 && lead.At.Page != shows && !guards[lead.Guard].OnlyCalled ? false : Open(guards[lead.Guard], lead.Several, state)))
+             .OrderBy(way => guards[way.Lead.Guard].Never)
+             .ThenBy(way => Rank(way.Open))
              .ThenBy(way => MapGraph.Cost(guards, way.Lead.Guard, way.Lead.Several, null))
              .First();
 
@@ -108,6 +109,8 @@ public sealed class MapLeads
 
     private static Destination Merge(Guard[] guards, Destination known, Lead lead)
     {
+        bool never = guards[lead.Guard].Never;
+        if (never != guards[known.Lead.Guard].Never) return never ? known : new Destination(lead, lead.Kind(guards), 1);
         var kind = lead.Kind(guards);
         var best = MapGraph.Cost(guards, lead.Guard, lead.Several, null) < MapGraph.Cost(guards, known.Lead.Guard, known.Lead.Several, null) ? lead : known.Lead;
         return new Destination(best, kind < known.Kind ? kind : known.Kind, known.Count + 1);

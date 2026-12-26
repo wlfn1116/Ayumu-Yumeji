@@ -96,7 +96,7 @@ internal sealed partial class CommandListView
         foreach (int i in param.Listed)
         {
             if (!ChoiceShown(param, i, is2003)) continue;
-            if (shown > 0) ImGui.SameLine(0, rest + Em(1.2f));
+            if (shown > 0) ImGui.SameLine(0, rest + ChoiceGap);
             if (ImGui.RadioButton(param.Choices[i], value == param.First + i)) value = param.First + i;
             rest = alone && shown < _radios.Count ? _radios[shown] - ImGui.GetItemRectSize().X : 0f;
             shown++;

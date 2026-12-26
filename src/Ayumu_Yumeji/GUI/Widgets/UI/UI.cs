@@ -63,6 +63,8 @@ internal static partial class UI
 
     public const float OptionGap = 24f;
 
+    public static float ChoiceGap => Whole(Em(1.2f));
+
     public static float InnerGap => ImGui.GetStyle().ItemInnerSpacing.X;
 
     public static float Em(float sizes) => ImGui.GetFontSize() * sizes;
@@ -85,14 +87,30 @@ internal static partial class UI
     public static bool Tab(string label, string name, string? asked) =>
         ImGui.BeginTabItem(label, ref Unsafe.NullRef<bool>(), asked == name ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None);
 
-    public static void TabGap(float bar, params string[] labels)
+    private const string TabGapId = "##tab_gap";
+
+    public static bool BeginGappedTabBar(string id)
+    {
+        if (!ImGui.BeginTabBar(id)) return false;
+        var bar = ImGuiP.GetCurrentTabBar();
+        var gap = ImGuiP.TabBarFindTabByID(bar, ImGui.GetID(TabGapId));
+        if (!gap.IsNull) gap.RequestedWidth = MathF.Max(0f, gap.RequestedWidth + WidthOf(bar) - bar.BarRectPrevWidth);
+        return true;
+    }
+
+    public static void TabGap(params string[] labels)
     {
         var style = ImGui.GetStyle();
-        float used = 0f;
+        float gap = WidthOf(ImGuiP.GetCurrentTabBar());
         foreach (string label in labels)
-            used += MathF.Max(ImGuiP.TabItemCalcSize(label, false).X, style.TabMinWidthBase) + style.ItemInnerSpacing.X;
-        if (bar > used) ImGuiP.TabItemSpacing("##tab_gap", ImGuiTabItemFlags.None, bar - used);
+            gap -= MathF.Max(ImGuiP.TabItemCalcSize(label, false).X, style.TabMinWidthBase) + style.ItemInnerSpacing.X;
+        if (gap < 1f) return;
+        ImGui.PushItemFlag(ImGuiItemFlags.NoNav, true);
+        ImGuiP.TabItemSpacing(TabGapId, ImGuiTabItemFlags.None, gap);
+        ImGui.PopItemFlag();
     }
+
+    private static float WidthOf(ImGuiTabBarPtr bar) => bar.BarRect.Max.X - bar.BarRect.Min.X;
 
     public static float TextWidth(string label) => ImGui.CalcTextSize(label, true).X;
 
@@ -192,8 +210,11 @@ internal static partial class UI
 
     private const string HidesTheRest = "##", SpaceWithoutWidth = "\u200B";
 
-    internal static string AsLabel(string text) =>
-        text.Contains(HidesTheRest, StringComparison.Ordinal) ? text.Replace("#", "#" + SpaceWithoutWidth, StringComparison.Ordinal) : text;
+    internal static string AsLabel(string text)
+    {
+        string line = OneLine(text);
+        return line.Contains(HidesTheRest, StringComparison.Ordinal) ? line.Replace("#", "#" + SpaceWithoutWidth, StringComparison.Ordinal) : line;
+    }
 
     internal static string Id(string head, string id, string tail = "")
     {

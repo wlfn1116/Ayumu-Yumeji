@@ -19,11 +19,18 @@ public static class GraphCompare
     public static WayKind KindOf(MapPair pair) =>
         !pair.Forth.Any ? pair.Back.Kind : !pair.Back.Any ? pair.Forth.Kind : pair.Forth.Kind < pair.Back.Kind ? pair.Forth.Kind : pair.Back.Kind;
 
-    private static bool SameWay(MapGraph here, MapWay a, MapGraph there, MapWay b)
+    private static bool SameWay(MapGraph here, MapWay a, MapGraph there, MapWay b) =>
+        a.Count == b.Count && (!a.Any || a.Kind == b.Kind && Within(here, a, there, b) && Within(there, b, here, a));
+
+    private static bool Within(MapGraph one, MapWay way, MapGraph other, MapWay ways)
     {
-        if (a.Any != b.Any) return false;
-        if (!a.Any) return true;
-        return a.Kind == b.Kind && a.Count == b.Count && here.Guards[a.First.Guard].Same(there.Guards[b.First.Guard]);
+        for (int i = 0; i < way.Teleports.Length; i++)
+        {
+            var (teleport, guard) = (way.Teleports[i], one.Guards[way.Teleports[i].Guard]);
+            bool Alike(WayTeleport to) => to.Several == teleport.Several && guard.Covers(other.Guards[to.Guard]) && other.Guards[to.Guard].Covers(guard);
+            if ((i >= ways.Teleports.Length || !Alike(ways.Teleports[i])) && !Array.Exists(ways.Teleports, Alike)) return false;
+        }
+        return true;
     }
 
     public static GraphDiff Compare(MapGraph here, MapGraph there, CancellationToken cancel = default)

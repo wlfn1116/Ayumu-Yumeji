@@ -280,7 +280,7 @@ internal sealed partial class MapsTab
         ImGui.SetNextWindowPos(new Vector2(MathF.Max(window.WorkPos.X, MathF.Min(playLeft, furthest)), ImGui.GetItemRectMax().Y + style.ItemSpacing.Y));
         if (ImGui.BeginPopup("##playtest"))
         {
-            _playtestWidth = ImGui.GetWindowSize().X;
+            Remember(ref _playtestWidth, ImGui.GetWindowSize().X);
             if (ImGui.BeginTable("##playtest_rows", 2, ImGuiTableFlags.SizingFixedFit))
             {
                 _playtest.Rows(work, game, wraps: false);

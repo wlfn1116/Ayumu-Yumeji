@@ -155,7 +155,7 @@ internal sealed partial class ExplorerTab
         if (_compared == null) return;
 
         var dl = ImGui.GetWindowDrawList();
-        float side = ImGui.GetTextLineHeight(), gap = InnerGap, wide = Em(1.6f);
+        float side = ImGui.GetTextLineHeight(), gap = InnerGap, wide = Whole(Em(1.6f));
         for (int kind = 0; kind < 3; kind++)
         {
             var lines = _compareLines[kind];

@@ -18,10 +18,11 @@ internal sealed class TonedPicture
         if (_keyed != keyed || _file?.Still(game, path) != true)
         {
             Release();
-            (_file, _keyed) = (new SeenFile(game, path), keyed);
-            if (path != null) _reading = Task.Run(() => PictureFile.Load(path, keyed));
+            var file = new SeenFile(game, path);
+            (_file, _keyed) = (file, keyed);
+            if (path != null) _reading = Task.Run(() => file.Load(keyed));
         }
-        if (_reading is { IsCompleted: true } read) (_reading, _plain) = (null, read.Result);
+        if (_reading is { } read && UI.Ready(read)) (_reading, _plain) = (null, read.Result);
         if (_plain != null && (_toned == null || tone != _tone))
         {
             _toned?.Release();

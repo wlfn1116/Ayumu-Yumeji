@@ -103,7 +103,7 @@ public sealed partial class PoFile
     }
 
     public string? Lookup(string original, string context = "") =>
-        _terms.Value.GetValueOrDefault((context, original)) is { Translated: true } entry ? entry.Text : _translated.Value.GetValueOrDefault(original);
+        _terms.Value.GetValueOrDefault((context, original)) is { } entry ? entry.Translated ? entry.Text : null : _translated.Value.GetValueOrDefault(original);
 
     [MemberNotNull(nameof(_translated), nameof(_terms))]
     public void Forget() => (_translated, _terms) = (new(Translated), new(ByPlace));

@@ -11,7 +11,7 @@ public static partial class CommandForms
         $"{mode}:{label}:C({modes}){flag}{under}";
 
     private static string Values(string mode, string at, string label, string number = "N", string under = "", bool target = false, string flag = "") =>
-        $"{at}:{label}:{number}{flag}@{mode}=0{under};{at}:{label}:{(target ? "V~" : "V")}{flag}@{mode}=1{under};{at}:{label}:{(target ? "V~" : "V*")}{flag}@{mode}=2{under}";
+        $"{at}:{label}:{number}{flag}@{mode}=0{under};{at}:{label}:{(target ? "V~" : number is "V" or "S" or "Str" ? "V*" : "V")}{flag}@{mode}=1{under};{at}:{label}:{(target ? "V~" : "V*")}{flag}@{mode}=2{under}";
 
     private static string Operand(string mode, string at, string label, string number = "N", string under = "", string modes = Modes, bool target = false,
                                   string flag = "") =>
@@ -41,12 +41,17 @@ public static partial class CommandForms
         3013;;{VariableArray()}
         3014;;0:Operation:C(Keyboard with bind;Keyboard;Key code;Gamepad;Get bind;Set bind);1:Store in variable:V<50@0=0,1;1:Store in variable:V<@0=2;1:Store in variable:V<*@0=3,4;1:Read from variable:V@0=5;{Operand("2", "3", "Key code", "N(0,255)", "@0=2")}
         3015;;2:Layer:O(Lower;Upper);1:Option|Tiles from variables:B;{Operand("0.0", "3", "Tile", "N(0,161)", "@1=0@2=0")};{Operand("0.0", "3", "Tile", "N(0,143)", "@1=0@2=1")};{Operand("0.0", "3", "First variable", "V", "@1=1")};{Operand("0.1", "4", "X")};{Operand("0.2", "5", "Y")};{Operand("0.3", "6", "Width")};{Operand("0.4", "7", "Height")};8:Option|Disable autotile:B@2=0
-        3016;;0:Operation:C(Open;Close;Save;Save and close;Copy from shared save;Copy to shared save);2:Type:O(Switches;Variables;Strings)@0=4,5;{Operand("1.0", "3", "First in game", "N", "@0=4,5")};{Operand("1.1", "4", "First in shared save", "N", "@0=4,5")};{Operand("1.2", "5", "Count", "N", "@0=4,5")}
+        3016;;0:Operation:C(Open;Close;Save;Save and close;Copy from shared save;Copy to shared save);2:Type:O(Switches;Variables;Strings)@0=4,5;{SharedSave()};{Operand("1.1", "4", "First in shared save", "N", "@0=4,5")};{Operand("1.2", "5", "Count", "N", "@0=4,5")}
         3017;;0:Operation:O(Move;Swap;Slide);{Operand("1.0", "2", "Picture")};{Operand("1.1", "3", "Count")};{Operand("1.2", "4", "Move to", "N", "@0=0")};{Operand("1.2", "4", "Swap with", "N", "@0=1")};{Operand("1.2", "4", "Slide by", "N", "@0=2")};5:Option|Ignore errors:B
         3018;;{GameOption()}
         3019;;{CallCommand()}
         3021;;{GameInfo()}
         """;
+
+    private static string SharedSave() => string.Join(';', new[] { "S", "V", "Str" }.SelectMany((kind, type) => new[]
+    {
+        Operand("1.0", "3", "First in game", kind + "<*", $"@0=4@2={type}", target: true), Operand("1.0", "3", "First in game", kind, $"@0=5@2={type}"),
+    }));
 
     private static string Pathfinding()
     {
@@ -62,7 +67,7 @@ public static partial class CommandForms
         var rows = new List<string>
         {
             Operand("0", "1", "Operation", "C(Get value;Set value;Get length;Get keys;Get type;Remove;Push;Pop;Contains)", modes: EasyModes),
-            Mode("2", "JSON", modes: Wordings + ";String by variable ID") + ";3:+:Str@2=1;3:+:V*@2=2;3:+:V*@2=3",
+            Mode("2", "JSON", modes: Wordings + ";String by variable ID") + ";3:+:Str<@2=1@0=0@1=1,5,6,7;3:+:Str@2=1@0=0@1=0,2,3,4,8;3:+:Str@2=1@0=1,2;3:+:V*@2=2;3:+:V*@2=3",
             Wording("8", "9", "Path"), "*",
             Operand("4", "5", "Target type", "C(Switch;Variable;String)", modes: EasyModes),
         };

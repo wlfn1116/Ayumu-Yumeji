@@ -4,19 +4,13 @@ public readonly record struct Change(NeedKind Kind, int Id, int Now, int Becomes
 
 public sealed class Satisfaction
 {
-    private sealed class Fix(int step)
+    private sealed record Fix(int Step, int Want, long Lo, long Hi, int[] Not)
     {
-        public int Step = step, Want;
-        public long Lo = int.MinValue, Hi = int.MaxValue;
-        public HashSet<int> Not = [];
-
-        public Fix Copy() => new(Step) { Want = Want, Lo = Lo, Hi = Hi, Not = [.. Not] };
-
         public int? Nearest(int now)
         {
             if (Lo > Hi) return null;
             long start = Math.Clamp(now, Lo, Hi);
-            for (int d = 0; d <= Not.Count; d++)
+            for (int d = 0; d <= Not.Length; d++)
             {
                 if (start + d <= Hi && !Not.Contains((int)(start + d))) return (int)(start + d);
                 if (start - d >= Lo && !Not.Contains((int)(start - d))) return (int)(start - d);
@@ -25,19 +19,39 @@ public sealed class Satisfaction
         }
     }
 
-    private sealed class Fixes
+    private sealed class Fixes(IPageState state, Dictionary<(NeedKind Kind, int Id), Fix> set) : IPageState
     {
-        public readonly Dictionary<(NeedKind Kind, int Id), Fix> Set = [];
+        public Dictionary<(NeedKind Kind, int Id), Fix> Set => set;
 
-        public Fixes Copy()
+        public Fixes Copy() => new(state, new(set));
+
+        public int Changed => set.Keys.Count(key => Now(key.Kind, key.Id) != Becomes(key.Kind, key.Id));
+
+        public bool Switch(int id) => Becomes(NeedKind.Switch, id) != 0;
+
+        public int Variable(int id) => Becomes(NeedKind.Variable, id);
+
+        public bool Held(int item) => Becomes(NeedKind.Item, item) != 0;
+
+        public bool InParty(int actor) => Becomes(NeedKind.Actor, actor) != 0;
+
+        public int TimerSeconds(int timer) => state.TimerSeconds(timer);
+
+        public int Now(NeedKind kind, int id) => kind switch
         {
-            var copy = new Fixes();
-            foreach (var (key, fix) in Set) copy.Set[key] = fix.Copy();
-            return copy;
-        }
+            NeedKind.Switch => state.Switch(id) ? 1 : 0,
+            NeedKind.Variable => state.Variable(id),
+            NeedKind.Item => state.Held(id) ? 1 : 0,
+            _ => state.InParty(id) ? 1 : 0,
+        };
+
+        public int Becomes(NeedKind kind, int id) =>
+            !set.TryGetValue((kind, id), out var fix) ? Now(kind, id) : kind == NeedKind.Variable ? fix.Nearest(state.Variable(id)) ?? state.Variable(id) : fix.Want;
     }
 
-    private sealed record Trial(Fixes After, List<string> Problems, int Cost, string? Clash, Odds Odds = default);
+    private sealed record Trial(Fixes After, List<string> Problems, int Cost, Odds Odds, int Earlier = -1);
+
+    private sealed record Unmet(int Step, int Earlier);
 
     public Change[] Changes { get; private init; } = [];
     public string[] Problems { get; private init; } = [];
@@ -50,36 +64,49 @@ public sealed class Satisfaction
     {
         private const int Unsettable = 1000, Elsewhere = 100, Random = 50;
 
-        private readonly List<string> _problems = [], _chances = [];
-
         public Satisfaction Run()
         {
-            var fixes = new Fixes();
-            for (int step = 0; step < steps.Count; step++)
+            List<int> order = [.. Enumerable.Range(0, steps.Count)];
+            var (best, tried) = (Settle(order), new HashSet<int>());
+            for (var last = best; last.Left.Find(left => tried.Add(left.Step) && Settle([left.Step, left.Earlier]).Left.Count == 0) is { Step: var step };)
+            {
+                order.Remove(step);
+                order.Insert(0, step);
+                last = Settle(order);
+                if (last.Left.Count < best.Left.Count) best = last;
+            }
+            return best.Result;
+        }
+
+        private (Satisfaction Result, List<Unmet> Left) Settle(IReadOnlyList<int> order)
+        {
+            var fixes = new Fixes(state, []);
+            var (problems, chances, left) = (new List<string>[steps.Count], new string?[steps.Count], new List<Unmet>());
+            foreach (int step in order)
             {
                 var trials = steps[step].DistinctBy(teleport => (teleport.Guard, teleport.Several)).Select(teleport => Try(fixes, guards[teleport.Guard], teleport.Several, step)).ToList();
                 if (trials.Count == 0)
                 {
-                    _problems.Add(Words.Capital($"{At(step)} has no teleport."));
+                    problems[step] = [Words.Capital($"{At(step)} has no teleport.")];
                     continue;
                 }
-                var open = trials.Where(trial => trial.Clash == null).ToList();
+                var open = trials.Where(trial => trial.Earlier < 0).ToList();
                 if (open.Count == 0)
                 {
-                    _problems.Add(trials[0].Problems[^1]);
+                    problems[step] = [trials[0].Problems[^1]];
+                    left.Add(new Unmet(step, trials[0].Earlier));
                     continue;
                 }
                 var best = open.MinBy(trial => trial.Cost)!;
-                fixes = best.After;
-                _problems.AddRange(best.Problems);
-                if (best.Odds.Chance) _chances.Add(Words.Capital($"{At(step)} is down to chance, {best.Odds.Text}."));
+                (fixes, problems[step]) = (best.After, best.Problems);
+                if (best.Odds.Chance) chances[step] = Words.Capital($"{At(step)} is down to chance, {best.Odds.Text}.");
             }
-            return new Satisfaction
+            return (new Satisfaction
             {
                 Changes = Changes(fixes),
-                Problems = [.. _problems.Distinct()],
-                Chances = [.. _chances.Distinct()],
-            };
+                Problems = [.. problems.OfType<List<string>>().SelectMany(texts => texts).Distinct()],
+                Chances = [.. chances.OfType<string>().Distinct()],
+            }, left);
         }
 
         private Trial Try(Fixes before, Guard guard, bool several, int step)
@@ -90,23 +117,22 @@ public sealed class Satisfaction
             {
                 if (!Settable(need))
                 {
-                    if (need.Status(Tentative(fixes)) != true) problems.Add(Words.Capital($"{At(step)} depends on {need.Text(db, translation)}, which can't be set here."));
+                    if (need.Status(fixes) != true) problems.Add(Words.Capital($"{At(step)} depends on {need.Text(db, translation)}, which can't be set here."));
                     continue;
                 }
                 if (!Apply(fixes, need, step, out int earlier)) return Clashed(need, earlier, step);
             }
             foreach (var page in guard.Unless)
             {
-                var now = Tentative(fixes);
                 if (page.Length == 0)
                 {
                     problems.Add(Words.Capital($"{At(step)} is always skipped."));
                     continue;
                 }
-                if (page.Any(need => need.Status(now) == false))
+                if (page.Any(need => need.Status(fixes) == false))
                 {
-                    if (page.Any(need => !Settable(need) && need.Status(now) == false)) continue;
-                    var pin = page.First(need => need.Status(now) == false);
+                    if (page.Any(need => !Settable(need) && need.Status(fixes) == false)) continue;
+                    var pin = page.First(need => need.Status(fixes) == false);
                     Apply(fixes, pin.Not(), step, out _);
                     continue;
                 }
@@ -121,7 +147,7 @@ public sealed class Satisfaction
                         (last, lastNeed) = (earlier, need.Not());
                         continue;
                     }
-                    int price = Changes(attempt).Length;
+                    int price = attempt.Changed;
                     if (price >= cost) continue;
                     (broken, cost) = (attempt, price);
                 }
@@ -130,8 +156,8 @@ public sealed class Satisfaction
                 else problems.Add(Words.Capital($"{At(step)} is skipped while {string.Join(" and ", page.Select(need => need.Text(db, translation)))}, which can't be changed here."));
             }
             if (several) problems.Add(Words.Capital($"{At(step)}'s teleport may lead elsewhere."));
-            int price0 = Changes(fixes).Length - Changes(before).Length;
-            return new Trial(fixes, problems, price0 + problems.Count * Unsettable + (several ? Elsewhere : 0) + (guard.Odds.Chance ? Random : 0), null, guard.Odds);
+            int changes = fixes.Changed - before.Changed;
+            return new Trial(fixes, problems, changes + problems.Count * Unsettable + (several ? Elsewhere : 0) + (guard.Odds.Chance ? Random : 0), guard.Odds);
         }
 
         private Trial Clashed(Need need, int earlier, int step)
@@ -140,7 +166,7 @@ public sealed class Satisfaction
             string why = earlier == step
                 ? $"{At(step)} needs {text}, which clashes with its other conditions, so it is left unmet."
                 : $"{At(step)} needs {text}, but {At(earlier)} needs the opposite, so it is left unmet.";
-            return new Trial(new Fixes(), [Words.Capital(why)], 0, text);
+            return new Trial(new Fixes(state, []), [Words.Capital(why)], 0, default, earlier);
         }
 
         private string At(int step) => names[step];
@@ -155,47 +181,34 @@ public sealed class Satisfaction
                 int want = need.Value != 0 ? 1 : 0;
                 if (!fixes.Set.TryGetValue(key, out var held))
                 {
-                    fixes.Set[key] = new Fix(step) { Want = want };
+                    fixes.Set[key] = new Fix(step, want, 0, 0, []);
                     earlier = step;
                     return true;
                 }
                 earlier = held.Step;
                 return held.Want == want;
             }
-            if (!fixes.Set.TryGetValue(key, out var fix)) fixes.Set[key] = fix = new Fix(step);
+            var fix = fixes.Set.TryGetValue(key, out var known) ? known : new Fix(step, 0, int.MinValue, int.MaxValue, []);
             earlier = fix.Step;
             long value = need.Value;
-            switch (need.Op)
+            fix = need.Op switch
             {
-                case 0: (fix.Lo, fix.Hi) = (Math.Max(fix.Lo, value), Math.Min(fix.Hi, value)); break;
-                case 2: fix.Hi = Math.Min(fix.Hi, value); break;
-                case 3: fix.Lo = Math.Max(fix.Lo, value + 1); break;
-                case 4: fix.Hi = Math.Min(fix.Hi, value - 1); break;
-                case 5: fix.Not.Add(need.Value); break;
-                default: fix.Lo = Math.Max(fix.Lo, value); break;
-            }
+                0 => fix with { Lo = Math.Max(fix.Lo, value), Hi = Math.Min(fix.Hi, value) },
+                2 => fix with { Hi = Math.Min(fix.Hi, value) },
+                3 => fix with { Lo = Math.Max(fix.Lo, value + 1) },
+                4 => fix with { Hi = Math.Min(fix.Hi, value - 1) },
+                5 => fix with { Not = [.. fix.Not, need.Value] },
+                _ => fix with { Lo = Math.Max(fix.Lo, value) },
+            };
             if (fix.Nearest(0) == null) return false;
-            fix.Step = step;
+            fixes.Set[key] = fix with { Step = step };
             return true;
         }
 
-        private PageOverlay Tentative(Fixes fixes) =>
-            PageOverlay.From(state, fixes.Set.Select(fix => (fix.Key.Kind, fix.Key.Id, Becomes(fix.Key.Kind, fix.Key.Id, fix.Value))));
-
-        private int Becomes(NeedKind kind, int id, Fix fix) => kind == NeedKind.Variable ? fix.Nearest(state.Variable(id)) ?? state.Variable(id) : fix.Want;
-
-        private int Now(NeedKind kind, int id) => kind switch
-        {
-            NeedKind.Switch => state.Switch(id) ? 1 : 0,
-            NeedKind.Variable => state.Variable(id),
-            NeedKind.Item => state.Held(id) ? 1 : 0,
-            _ => state.InParty(id) ? 1 : 0,
-        };
-
-        private Change[] Changes(Fixes fixes) =>
+        private static Change[] Changes(Fixes fixes) =>
         [
-            .. fixes.Set.OrderBy(fix => fix.Key.Kind).ThenBy(fix => fix.Key.Id)
-                .Select(fix => new Change(fix.Key.Kind, fix.Key.Id, Now(fix.Key.Kind, fix.Key.Id), Becomes(fix.Key.Kind, fix.Key.Id, fix.Value)))
+            .. fixes.Set.Keys.OrderBy(key => key.Kind).ThenBy(key => key.Id)
+                .Select(key => new Change(key.Kind, key.Id, fixes.Now(key.Kind, key.Id), fixes.Becomes(key.Kind, key.Id)))
                 .Where(change => change.Now != change.Becomes),
         ];
     }

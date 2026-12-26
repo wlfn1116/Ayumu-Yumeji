@@ -21,9 +21,9 @@ public sealed class MapBgm(Game game, GameIndex index)
             bool sure = true;
             int away = int.MaxValue;
             openers.Clear();
-            foreach (var command in page.Commands)
+            foreach (var (line, command) in page.Commands.Index())
             {
-                int depth = command.Indent;
+                int depth = command.DepthAt(line);
                 while (openers.Count <= depth) openers.Add(0);
                 bool always = sure;
                 for (int level = 0; level < depth && always; level++) always = openers[level] == Cmd.Loop;

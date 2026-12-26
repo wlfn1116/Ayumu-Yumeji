@@ -57,8 +57,13 @@ public sealed partial class EffectPart
 
     private EventCommand? Held(Slot slot) => Line(slot) is >= 0 and var line ? _list[line] : null;
 
-    private CommandPart[] Steps(Slot slot) =>
-        slot == Slot.Sound && _pick != null ? _pick.Steps : Line(slot) is >= 0 and var line ? [new(line, line + 1, _list[line].Indent)] : [];
+    private CommandPart[] Steps(Slot slot)
+    {
+        if (slot == Slot.Sound && _pick != null) return _pick.Steps;
+        int line = Line(slot), to = line + 1;
+        while (slot == Slot.Weather && to < _list.Length && _system.Weather?.Notes([_list[to]]) == true) to++;
+        return line < 0 ? [] : [new(line, to, _list[line].Indent)];
+    }
 
     private CommandPart[] Played(Slot slot) =>
         [.. _played.Where(line => line.CommonEvent == CommonEvent && SlotOf(line.Command) == slot).Select(line => new CommandPart(line.Line, line.Line + 1, line.Command.Indent))];

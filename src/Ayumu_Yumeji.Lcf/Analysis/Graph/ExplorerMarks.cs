@@ -6,6 +6,7 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed class ExplorerMarks
 {
     private const string NotesHead = "Ayumu Yumeji Explorer notes 1", ArrangementHead = "Ayumu Yumeji Explorer arrangement 1";
+    private const float FarthestPlace = 100_000f;
 
     private readonly Dictionary<int, string> _notes = [];
     private readonly HashSet<int> _bookmarks = [], _debugRooms = [];
@@ -61,6 +62,16 @@ public sealed class ExplorerMarks
         DebugRoomsVersion++;
     }
 
+    public void TakeIn(ExplorerMarks was, ExplorerMarks now)
+    {
+        foreach (int map in was._notes.Keys.Union(now._notes.Keys))
+            if (Note(map) == was.Note(map)) SetNote(map, now.Note(map));
+        foreach (int map in was._bookmarks.Union(now._bookmarks))
+            if (IsBookmarked(map) == was.IsBookmarked(map)) SetBookmark(map, now.IsBookmarked(map));
+        foreach (int map in was._debugRooms.Union(now._debugRooms))
+            if (IsDebugRoom(map) == was.IsDebugRoom(map)) SetDebugRoom(map, now.IsDebugRoom(map));
+    }
+
     public string NotesText()
     {
         var text = new StringBuilder(NotesHead).Append('\n');
@@ -105,7 +116,8 @@ public sealed class ExplorerMarks
             string[] parts = line.Split(' ');
             if (parts.Length == 4 && int.TryParse(parts[0], out int map) &&
                 float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) &&
-                float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float y) && float.IsFinite(x) && float.IsFinite(y))
+                float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float y) &&
+                MathF.Abs(x) <= FarthestPlace && MathF.Abs(y) <= FarthestPlace)
                 places[map] = (x, y, parts[3] == "1");
         }
         return places.Count > 0 ? places : null;

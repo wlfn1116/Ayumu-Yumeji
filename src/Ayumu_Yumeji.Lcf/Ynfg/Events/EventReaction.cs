@@ -17,7 +17,7 @@ public sealed class EventReaction(Map map, MapEvent ev, EventPage at)
 
     public string? Problem(Database db, Test when) =>
         Kind != ReactionKind.OnlyWork && !Page.Condition.Takes(when) ? "This page's conditions have no room for another one of that kind."
-        : Kind == ReactionKind.LetThrough && !Open(db, ev.X, ev.Y) && Ways(db).Count == 0 ? "The player can't stand anywhere behind this wall."
+        : Kind == ReactionKind.LetThrough && !Open(db, ev.X, ev.Y) && Ways(db).TrueForAll(way => way.Steps == 0) ? "The player can't stand anywhere behind this wall."
         : Kind == ReactionKind.ChangeLook && Graphic.Length == 0 ? "Pick the graphic it changes to."
         : Kind == ReactionKind.RunEvent && Runs == 0 ? "Pick the common event." : null;
 
@@ -77,7 +77,7 @@ public sealed class EventReaction(Map map, MapEvent ev, EventPage at)
             var ways = Ways(db);
             if (ways.DistinctBy(way => way.Steps).Count() == 1) Walk(ways[0].Steps);
             else
-                foreach (var (direction, steps) in ways) to.If(Test.Faces(MapEvent.Player, direction), () => Walk(steps));
+                foreach (var (direction, steps) in ways.Where(way => way.Steps > 0)) to.If(Test.Faces(MapEvent.Player, direction), () => Walk(steps));
             (page.Trigger, page.Layer) = (EventPage.PlayerTouch, EventPage.SameLayer);
         }
         page.Commands = to.Commands;
@@ -95,8 +95,7 @@ public sealed class EventReaction(Map map, MapEvent ev, EventPage at)
     {
         var ways = new List<(int, int)>();
         foreach (var (direction, x, y) in Sides)
-            if (Open(db, ev.X - x, ev.Y - y) && Enumerable.Range(1, ThickestWall).FirstOrDefault(step => Open(db, ev.X + x * step, ev.Y + y * step)) is > 0 and var wall)
-                ways.Add((direction, wall + 1));
+            if (Open(db, ev.X - x, ev.Y - y)) ways.Add((direction, Enumerable.Range(1, ThickestWall).FirstOrDefault(step => Open(db, ev.X + x * step, ev.Y + y * step), -1) + 1));
         return ways;
     }
 }

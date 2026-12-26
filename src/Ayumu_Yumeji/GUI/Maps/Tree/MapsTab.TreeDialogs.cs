@@ -148,7 +148,7 @@ internal sealed partial class MapsTab
         if (!BeginDialog("Shift map")) return;
         float label = LabelWidth("Shift direction", "Tile count");
         float across = OptionRow.ControlWidth("Left", null) + OptionGap + OptionRow.ControlWidth("Right", null);
-        float between = (across - MathF.Max(OptionRow.ControlWidth("Up", null), OptionRow.ControlWidth("Down", null))) * 0.5f;
+        float between = Whole((across - MathF.Max(OptionRow.ControlWidth("Up", null), OptionRow.ControlWidth("Down", null))) * 0.5f);
         FormLabel("Shift direction", label);
         float start = ImGui.GetCursorPosX();
         ImGui.SetCursorPosX(start + between);

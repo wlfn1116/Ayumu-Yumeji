@@ -20,6 +20,7 @@ public sealed class Tally
     public List<Group> Groups { get; } = [];
     internal HashSet<int> Counted { get; } = [];
     internal HashSet<int> CountedSwitches { get; } = [];
+    internal Dictionary<(int, int, int), int> Usage { get; set; } = [];
     public int Got => Groups.Where(g => g.Kind != GroupKind.Other && !g.Broken).Sum(g => g.Got);
     public int Total => Groups.Where(g => g.Kind != GroupKind.Other && !g.Broken).Sum(g => g.Total);
 }

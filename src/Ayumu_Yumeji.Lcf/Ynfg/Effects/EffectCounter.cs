@@ -46,11 +46,11 @@ public sealed class EffectCounter
 
     internal bool Counts(Database db, int[] items) => In(db)?.Has(items) == true;
 
-    internal static (EffectCounter Counter, int Least)? Asked(Database db, Test test)
+    internal static (EffectCounter Counter, int? Least)? Asked(Database db, Test test)
     {
         foreach (var counter in All)
             if (counter.In(db) is { } place)
-                if (test == Test.On(place.Every)) return (counter, 0);
+                if (test == Test.On(place.Every)) return (counter, null);
                 else if (test.Least is var (variable, least) && variable == place.Number) return (counter, least);
         return null;
     }

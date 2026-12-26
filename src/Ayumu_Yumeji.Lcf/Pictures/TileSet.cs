@@ -47,7 +47,7 @@ public sealed class TileSet(Picture picture, Chipset chipset)
         }
         else if (id >= TileId.Lower)
         {
-            var (col, row) = PlainCell(false, Math.Min(id - TileId.Lower, 143));
+            var (col, row) = PlainCell(false, id - TileId.Lower);
             Copy(canvas, width, dx, dy, col * Size, row * Size, Size, Size);
         }
         else if (id >= TileId.Terrain)

@@ -15,6 +15,7 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
 {
     private const float MostStartScale = 1.5f;
+    private const int StartWidth = 1320, StartHeight = 880, RoomAround = 80;
 
     private SDLGLContext _context;
     private ImGuiContextPtr _gui;
@@ -30,6 +31,8 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
     private SDLWindowFlags Flags => (SDLWindowFlags)SDL.GetWindowFlags(Handle);
 
     public bool Minimized => (Flags & SDLWindowFlags.Minimized) != 0;
+
+    private bool FillsScreen => (Flags & (SDLWindowFlags.Maximized | SDLWindowFlags.Fullscreen)) != 0;
 
     public void Restore()
     {
@@ -58,7 +61,7 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
         Platform.AfterStart();
 
         float shown = DisplayScale();
-        if (Platform.SizesOpenWindow && width <= 0 && shown > 1f) Resize(MathF.Min(shown, MostStartScale));
+        if (Platform.SizesOpenWindow && width <= 0 && shown > 1f) StartLarger(MathF.Min(shown, MostStartScale));
         Style(shown, AppSettings.ReadyThemes[0].Colors, rounded: false);
         return StartDrawing();
     }
@@ -66,10 +69,11 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
     private bool Create(float scale, nint source, int width, int height)
     {
         Platform.BeforeWindow();
+        var start = StartSize(SDL.GetPrimaryDisplay(), scale);
         uint props = SDL.CreateProperties();
         SDL.SetStringProperty(props, SDL.SDL_PROP_WINDOW_CREATE_TITLE_STRING, AppInfo.Name);
-        SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width > 0 ? width : (int)(1320 * scale));
-        SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height > 0 ? height : (int)(880 * scale));
+        SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width > 0 ? width : start.Width);
+        SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height > 0 ? height : start.Height);
         SDL.SetNumberProperty(props, SDL.SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
                               (long)(SDLWindowFlags.Resizable | SDLWindowFlags.Opengl | SDLWindowFlags.HighPixelDensity));
         if (source != 0) SDL.SetPointerProperty(props, SDL.SDL_PROP_WINDOW_CREATE_WIN32_PIXEL_FORMAT_HWND_POINTER, (void*)source);
@@ -81,6 +85,25 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
         SDL.DestroyWindow(Handle);
         Handle = default;
         return false;
+    }
+
+    private static (int Width, int Height) StartSize(uint display, float scale)
+    {
+        float width = StartWidth * scale, height = StartHeight * scale, around = RoomAround * scale;
+        SDLRect usable = default;
+        if (SDL.GetDisplayUsableBounds(display, ref usable) && usable is { W: > 0, H: > 0 })
+            (width, height) = (MathF.Min(width, usable.W - around), MathF.Min(height, usable.H - around));
+        return ((int)MathF.Max(width, StartOptions.LeastWidth), (int)MathF.Max(height, StartOptions.LeastHeight));
+    }
+
+    private void StartLarger(float scale)
+    {
+        if (FillsScreen) return;
+        uint display = SDL.GetDisplayForWindow(Handle);
+        var (width, height) = StartSize(display, scale);
+        int middle = (int)(SDL.SDL_WINDOWPOS_CENTERED_MASK | display);
+        SDL.SetWindowSize(Handle, width, height);
+        SDL.SetWindowPosition(Handle, middle, middle);
     }
 
     private string? StartDrawing()
@@ -125,7 +148,7 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
 
     private void Resize(float ratio)
     {
-        if ((Flags & (SDLWindowFlags.Maximized | SDLWindowFlags.Fullscreen)) != 0) return;
+        if (FillsScreen) return;
         int width = 0, height = 0;
         if (SDL.GetWindowSize(Handle, ref width, ref height) && width > 0 && height > 0)
             SDL.SetWindowSize(Handle, (int)MathF.Round(width * ratio), (int)MathF.Round(height * ratio));

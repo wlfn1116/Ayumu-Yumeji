@@ -24,7 +24,7 @@ internal sealed partial class DatabaseTab
         element.Radios("type", ElementTypes);
         EndBox();
         Box("Damage multiplier", 0, 1, 2);
-        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(Em(0.75f), ImGui.GetStyle().CellPadding.Y));
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(Whole(Em(0.75f)), ImGui.GetStyle().CellPadding.Y));
         if (ImGui.BeginTable("##rates", RecordFields.Ranks.Length, ImGuiTableFlags.SizingStretchSame))
         {
             for (int rank = 0; rank < RecordFields.Ranks.Length; rank++)

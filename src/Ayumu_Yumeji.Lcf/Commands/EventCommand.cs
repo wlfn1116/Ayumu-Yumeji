@@ -17,6 +17,8 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
 
     public int Arg(int index) => (uint)index < (uint)Args.Length ? Args[index] : 0;
 
+    public int DepthAt(int line) => Math.Clamp(Indent, 0, line);
+
     internal EventCommand With(int[] args) => new(Code, Indent, RawText, args);
 
     internal bool TurnsOrTests => Code is Cmd.Switch or Cmd.Branch or Cmd.End or Cmd.EndBranch;
@@ -35,7 +37,7 @@ public sealed class EventCommand(int code, int indent, byte[] text, int[] args)
 
     internal bool Animates(int ev) => Code == Cmd.BattleAnimation && Arg(1) == ev;
 
-    internal int RandomNumbers => Code == Cmd.Variable && Arg(4) == 3 ? (int)Math.Min(int.MaxValue, Math.Abs((long)Arg(6) - Arg(5)) + 1) : 0;
+    internal int RandomNumbers => Code == Cmd.Variable && Arg(4) == 3 && (Arg(7) & 0xFF) == 0 ? (int)Math.Min(int.MaxValue, Math.Abs((long)Arg(6) - Arg(5)) + 1) : 0;
 
     internal bool Toggles => Code == Cmd.Switch && Arg(3) == 2;
 

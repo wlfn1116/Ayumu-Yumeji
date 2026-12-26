@@ -202,7 +202,7 @@ public sealed partial class ProgressScan
                 switch (fact.Kind)
                 {
                     case Kind.SwitchOn:
-                        for (int id = fact.A; id <= fact.B && id - fact.A < 64; id++)
+                        for (int id = fact.A; id > 0 && id <= fact.B && id - fact.A < 64; id++)
                         {
                             Switches[id] = Switches.GetValueOrDefault(id).Gain(fact.At);
                             if (!Setters.TryGetValue(id, out var maps)) Setters[id] = maps = [];

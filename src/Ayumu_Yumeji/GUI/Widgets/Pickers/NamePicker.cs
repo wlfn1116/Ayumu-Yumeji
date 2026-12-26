@@ -26,7 +26,7 @@ internal static class NamePicker
         var style = ImGui.GetStyle();
         float rowHeight = ImGui.GetTextLineHeightWithSpacing();
         float width = picture == null ? MathF.Max(ImGui.GetContentRegionAvail().X, Em(20f)) : Em(20f);
-        float pictureWidth = Em(28.5f);
+        float pictureWidth = Whole(Em(28.5f));
         ImGui.SetNextItemWidth(picture == null ? width : width + style.ItemSpacing.X + pictureWidth);
         if (ImGui.IsWindowAppearing()) (_filter, _applied, _shown) = ("", "\0", current);
         FilterBox("##filter", "Filter by name or number", ref _filter);

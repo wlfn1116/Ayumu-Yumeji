@@ -20,6 +20,8 @@ public static class LeavingMap
         return made == list ? null : made;
     }
 
+    internal static EventCommand[] Resetting(EventCommand[] list, int map, EventCommand[][] resets) => resets.Aggregate(list, (made, reset) => Resets(made, map, reset) ?? made);
+
     internal static EventCommand[] OnWaking(EventCommand[] list, EventCommand[] reset, EventCommand[]? was = null, bool again = false)
     {
         if (Array.Exists(list, c => Leaves(c, 0))) return Resets(list, 0, reset, was, again) ?? list;
@@ -27,7 +29,7 @@ public static class LeavingMap
         return again || reset.Length == 0 || Standing(list, list.Length, reset) >= 0 ? list : [.. reset, .. list];
     }
 
-    private static bool Leaves(EventCommand c, int map) => c.PartyTarget is { } to ? to.Map != map : c.PartyMapVariable > 0;
+    internal static bool Leaves(EventCommand c, int map) => c.PartyTarget is { } to ? to.Map != map : c.PartyMapVariable > 0;
 
     private static EventCommand[] Before(EventCommand c, int map, EventCommand[] reset) =>
         reset.Length == 0 ? [] : c.PartyTarget != null ? [.. reset.Select(line => line.Moved(c.Indent))]

@@ -158,7 +158,7 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
         {
             changes.Apply(save, name => work.Translation?.Message(0, name) ?? name);
             work.SaveChanged();
-            work.Log.Log(locking ? $"Locked {Entries(changes.Entries + changes.Also.Count)}." : $"Unlocked {Entries(changes.Entries)}.");
+            work.Log.Log($"{(locking ? "Locked" : "Unlocked")} {Entries(changes.Entries + changes.Also.Count)}.");
         }
         if (changes.Missed > 0) work.Log.LogWarning(locking ? $"{Entries(changes.Missed)} could not be locked." : $"{Entries(changes.Missed)} could not be unlocked.");
     }
@@ -183,7 +183,7 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
         work.EndProgress(_building);
         _spot.Dispose();
         Forget();
-        (_game, _completion, _builtFor, _refresh, _group, _countFor, _changeFor) = (game, null, -1, false, null, default, default);
+        (_game, _completion, _builtFor, _refresh, _group, _saveSeen, _countFor, _changeFor) = (game, null, -1, false, null, default, default, default);
     }
 
     public void Dispose() => Reset(null);

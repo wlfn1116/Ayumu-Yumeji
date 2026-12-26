@@ -21,7 +21,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
     private RareEvents _rolls;
     private RareEvent[] _made;
     private RareEvent? _only;
-    private bool _anew, _typing, _hereOnly = true;
+    private bool _anew, _typing, _edited, _hereOnly = true;
     private (int[] All, HashSet<int>? Run)? _leaving;
 
     public RareDialog(Workspace workspace, Map map, IEnumerable<MapEvent> events, NewRecords live) : base(workspace, map, live)
@@ -140,12 +140,12 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
             TextSlot(Gray, work.Records(DbSections.Variables).Name(_shown.Variable) is { Length: > 0 } named ? named : "(no name)", Em(16f));
         }
         DrawPages();
-        if (Results.Exists(result => result.To is { Kind: not RareKind.Responds, PerDream: false })) DrawCommonEvents(game.Database);
+        if (Results.Exists(result => result.To is { Kind: not RareKind.Responds, PerDream: false })) DrawCommonEvents();
     }
 
     private void DrawRoll()
     {
-        string Name(RareEvent unit) => work.Label(unit.Settings.Variable, work.Records(DbSections.Variables).Name(unit.Settings.Variable));
+        string Name(RareEvent unit) => work.Label(DbSections.Variables, unit.Settings.Variable);
         const string anew = "A new one";
         string all = $"All ({_made.Length})";
         Row("Roll");
@@ -161,6 +161,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
     {
         const string OneIn = "1 time in";
         float number = NumberWidth;
+        var before = _shown.Copy();
         Row(RareSettings.Chance, "Chance", () =>
         {
             InlineLabel(Gray, OneIn, InnerGap);
@@ -186,7 +187,9 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
             WholeNumber("##better_chance", ref _shown.BetterChance);
             ImGui.EndDisabled();
         });
-        if (!_typing) (_shown.Grows, _shown.BetterChance) = (Math.Clamp(_shown.Grows, 0, _shown.Chance), Math.Clamp(_shown.BetterChance, 1, _shown.Chance));
+        _edited |= _shown != before;
+        if (!_edited || _typing) return;
+        (_shown.Grows, _shown.BetterChance, _edited) = (Math.Clamp(_shown.Grows, 0, _shown.Chance), Math.Clamp(_shown.BetterChance, 1, _shown.Chance), false);
     }
 
     private void DrawRolled(bool responds) => Row(RareSettings.Rolled, "Rolled", () =>
@@ -263,7 +266,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         : unit.SwitchFor(page) is var (id, name) ? $"Switch {(id > 0 ? work.Text!.Switch(id) : $"[{name}]")} is ON"
         : work.Text!.PageCondition(PageCondition.None.WithVariable(unit.To.Variable, unit.Shows(page).From));
 
-    private void DrawCommonEvents(Database db)
+    private void DrawCommonEvents()
     {
         var (all, run) = _leaving!.Value;
         if (all.Length == 0) return;
@@ -273,7 +276,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         int[] clearing = _hereOnly ? here : all;
         ImGui.TextDisabled(clearing.Length == 0 ? "No common events clear the roll." : "Common events that clear the roll before they teleport the player:");
         ImGui.BeginChild("##commons", new Vector2(_label + Field, MathF.Min(clearing.Length, MostRows) * ImGui.GetTextLineHeightWithSpacing()));
-        foreach (int id in clearing) TextFitted(Gray, work.Label(id, db.CommonEventName(id)));
+        foreach (int id in clearing) TextFitted(Gray, work.Label(DbSections.CommonEvents, id));
         ImGui.EndChild();
     }
 }

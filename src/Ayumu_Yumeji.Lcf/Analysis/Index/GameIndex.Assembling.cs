@@ -7,7 +7,7 @@ public sealed partial class GameIndex
     private sealed record PartInfo(int Map, bool Failed, int Teleports, int Called, int Assignments, int CommandTexts, TextPart? Text,
                                    int Events, int Commands, Guard[] Guards, int[] Arrived, int[] PointMaps, int[] BattleCalls, int[] MapPictures);
 
-    private readonly record struct Slot(int Map, Part? Fresh, int Old);
+    private readonly record struct Slot(int Map, Findings? Fresh, int Old);
 
     private sealed class Assembler
     {
@@ -24,7 +24,7 @@ public sealed partial class GameIndex
         public Assembler(Slot[] slots, GameIndex? before)
         {
             (_slots, _before, _old) = (slots, before, before?._kept?.Parts);
-            _infos = [.. slots.Select(slot => slot.Fresh?.Info(slot.Map) ?? _old![slot.Old])];
+            _infos = [.. slots.Select(slot => slot.Fresh?.Info ?? _old![slot.Old])];
             _gone = Gone();
             (_numbers, _moved) = NumberGuards();
         }
@@ -68,12 +68,12 @@ public sealed partial class GameIndex
                 () => Join(index => index.Actors, part => part.Actors),
                 () => Join(index => index.Skills, part => part.Skills),
                 () => Join(index => index.States, part => part.States),
-                () => Join(index => index.CommonEventCalls, part => part.Calls, guarded: true),
+                () => Join(index => index.CommonEventCalls, part => part.Calls),
                 () => Join(index => index.SwitchRanges, part => part.SwitchRanges, range => range.At),
                 () => Join(index => index.VariableRanges, part => part.VariableRanges, range => range.At),
                 () => Join(index => index.StringRanges, part => part.StringRanges, range => range.At),
                 () => Join(index => index.Links, part => part.Links, link => link.At, (link, numbers) => link.Guard == 0 ? link : link with { Guard = Number(numbers, link.Guard) }),
-                () => Join(index => index.VariableLinks, part => part.VariableLinks, at => at),
+                () => Join(index => index.PickedCalls, part => part.PickedCalls, call => call.At),
                 () => Join(index => index.LoopBreaks, part => part.LoopBreaks, loop => loop.At),
                 () => Join(index => index.Weathers, part => part.Weathers, weather => weather.At),
                 () => Chain(index => index.VariableTeleports, part => part.VariableTeleports, info => info.Teleports,
@@ -90,7 +90,7 @@ public sealed partial class GameIndex
             return _index;
         }
 
-        private void Join(Func<GameIndex, Dictionary<int, List<Use>>> of, Func<Part, List<Entry>> held, bool guarded = false)
+        private void Join(Func<GameIndex, Dictionary<int, List<Use>>> of, Func<Findings, Entry[]> held)
         {
             var counts = new Dictionary<int, (int Count, Use Last)>();
             foreach (var slot in _slots)
@@ -102,18 +102,17 @@ public sealed partial class GameIndex
                     }
             var fresh = new Dictionary<int, List<Use>>(counts.Count);
             foreach (var (id, (count, _)) in counts) fresh[id] = new List<Use>(count);
-            for (int i = 0; i < _slots.Length; i++)
-                if (_slots[i].Fresh is { } part)
+            foreach (var slot in _slots)
+                if (slot.Fresh is { } part)
                     foreach (var (id, use) in held(part))
                     {
                         var list = fresh[id];
-                        var numbered = guarded && use.Value > 0 ? use with { Value = _numbers[i][use.Value] } : use;
-                        if (list.Count == 0 || list[^1] != numbered) list.Add(numbered);
+                        if (list.Count == 0 || list[^1] != use) list.Add(use);
                     }
-            JoinUses(of(_index), _before == null ? null : of(_before), fresh, _gone, guarded ? _moved : null);
+            JoinUses(of(_index), _before == null ? null : of(_before), fresh, _gone);
         }
 
-        private void Join<T>(Func<GameIndex, List<T>> of, Func<Part, List<T>> held, Func<T, CommandPlace> placeOf, Func<T, int[], T>? renumber = null)
+        private void Join<T>(Func<GameIndex, List<T>> of, Func<Findings, List<T>> held, Func<T, CommandPlace> placeOf, Func<T, int[], T>? renumber = null)
         {
             var fresh = new List<T>(_slots.Sum(slot => slot.Fresh is { } part ? held(part).Count : 0));
             for (int i = 0; i < _slots.Length; i++)
@@ -122,7 +121,7 @@ public sealed partial class GameIndex
             of(_index).AddRange(JoinSorted(_before == null ? null : of(_before), placeOf, _gone, fresh, renumber == null || _moved == null ? null : item => renumber(item, _moved)));
         }
 
-        private void Chain<T>(Func<GameIndex, List<T>> of, Func<Part, List<T>> held, Func<PartInfo, int> count, Func<T, int[], T>? renumber = null)
+        private void Chain<T>(Func<GameIndex, List<T>> of, Func<Findings, List<T>> held, Func<PartInfo, int> count, Func<T, int[], T>? renumber = null)
         {
             var (to, before) = (of(_index), _before == null ? null : of(_before));
             int[] start = _old == null ? [] : Starts(_old, count);
@@ -173,14 +172,13 @@ public sealed partial class GameIndex
 
         private static int Number(int[] ids, int guard) => ids[guard] >= 0 ? ids[guard] : throw new InvalidOperationException("A guard of a part that is gone.");
 
-        private static void JoinUses(Dictionary<int, List<Use>> into, Dictionary<int, List<Use>>? before, Dictionary<int, List<Use>> fresh, bool[] gone, int[]? remap)
+        private static void JoinUses(Dictionary<int, List<Use>> into, Dictionary<int, List<Use>>? before, Dictionary<int, List<Use>> fresh, bool[] gone)
         {
             var keys = new List<int>(fresh.Keys);
             if (before != null)
                 foreach (int id in before.Keys)
                     if (!fresh.ContainsKey(id)) keys.Add(id);
             keys.Sort();
-            Func<Use, Use>? mend = remap == null ? null : use => use.Value > 0 ? use with { Value = Number(remap, use.Value) } : use;
             foreach (int id in keys)
             {
                 fresh.TryGetValue(id, out var add);
@@ -190,19 +188,18 @@ public sealed partial class GameIndex
                     continue;
                 }
                 bool changes = add != null;
-                for (int i = 0; i < was.Count && !changes; i++)
-                    changes = gone[was[i].At.Part] || (remap != null && was[i].Value > 0 && remap[was[i].Value] != was[i].Value);
+                for (int i = 0; i < was.Count && !changes; i++) changes = gone[was[i].At.Part];
                 if (!changes)
                 {
                     into[id] = was;
                     continue;
                 }
-                var joined = JoinSorted(was, use => use.At, gone, add ?? [], mend);
+                var joined = JoinSorted(was, use => use.At, gone, add ?? []);
                 if (joined.Count > 0) into[id] = joined;
             }
         }
 
-        private static List<T> JoinSorted<T>(List<T>? before, Func<T, CommandPlace> placeOf, bool[] gone, List<T> fresh, Func<T, T>? mend)
+        private static List<T> JoinSorted<T>(List<T>? before, Func<T, CommandPlace> placeOf, bool[] gone, List<T> fresh, Func<T, T>? mend = null)
         {
             if (before == null) return fresh;
             var joined = new List<T>(before.Count + fresh.Count);

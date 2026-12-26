@@ -19,10 +19,10 @@ internal sealed partial class EffectsTab
         if (!details.CommonEvents.Contains(_commandsOf)) _commandsOf = details.CommonEvents[0];
         const string Open = "Open";
         ImGui.SetNextItemWidth(-(ButtonWidth(Open) + InnerGap));
-        if (FittedCombo("##common_event", work.Label(_commandsOf, db.CommonEventName(_commandsOf))))
+        if (FittedCombo("##common_event", work.Label(DbSections.CommonEvents, _commandsOf)))
         {
             foreach (int id in details.CommonEvents)
-                if (ComboRow(work.Label(id, db.CommonEventName(id)), id == _commandsOf)) _commandsOf = id;
+                if (ComboRow(work.Label(DbSections.CommonEvents, id), id == _commandsOf)) _commandsOf = id;
             ImGui.EndCombo();
         }
         ImGui.SameLine(0, InnerGap);

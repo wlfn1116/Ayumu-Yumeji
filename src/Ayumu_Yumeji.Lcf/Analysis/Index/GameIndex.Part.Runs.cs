@@ -12,6 +12,7 @@ public sealed partial class GameIndex
         {
             public readonly Dictionary<int, (bool Has, Holding Held)> Changed = [];
             public Run[] Runs = [];
+            public Whereabouts Player;
         }
 
         private sealed class Fork
@@ -22,22 +23,23 @@ public sealed partial class GameIndex
             public int Mark { get; private set; }
             public bool Choice { get; private set; }
             public Run[] Runs { get; private set; } = [];
+            public Whereabouts Player { get; private set; }
             public bool Split;
 
             public ReadOnlySpan<Arm> Ends => CollectionsMarshal.AsSpan(_arms)[.._ended];
 
-            public Fork Begin(int indent, bool choice, int mark, Run[] runs)
+            public Fork Begin(int indent, bool choice, int mark, Run[] runs, Whereabouts player)
             {
-                (Indent, Choice, Mark, Runs, Split, _ended) = (indent, choice, mark, runs, false, 0);
+                (Indent, Choice, Mark, Runs, Player, Split, _ended) = (indent, choice, mark, runs, player, false, 0);
                 return this;
             }
 
-            public Arm End(Run[] runs)
+            public Arm End(Run[] runs, Whereabouts player)
             {
                 if (_ended == _arms.Count) _arms.Add(new Arm());
                 var arm = _arms[_ended++];
                 arm.Changed.Clear();
-                arm.Runs = runs;
+                (arm.Runs, arm.Player) = (runs, player);
                 return arm;
             }
         }
@@ -53,14 +55,14 @@ public sealed partial class GameIndex
         {
             bool choice = c.Code is Cmd.ShowChoice or Cmd.ChoiceCase or Cmd.ChoiceEnd;
             if (c.Code == Cmd.ShowChoice) Waited();
-            if (c.Code is Cmd.Branch or Cmd.ShowChoice) _forks.Add((_spare.TryPop(out var spare) ? spare : new Fork()).Begin(c.Indent, choice, _undo.Count, [.. _runs]));
+            if (c.Code is Cmd.Branch or Cmd.ShowChoice) _forks.Add((_spare.TryPop(out var spare) ? spare : new Fork()).Begin(c.Indent, choice, _undo.Count, [.. _runs], _player));
             else if (ForkOf(c, choice) is { } fork)
             {
                 bool split = fork.Split;
                 if (split || !choice) EndArm(fork);
                 fork.Split = true;
                 if (c.Code is Cmd.Else or Cmd.ChoiceCase) return;
-                if (choice || !split) fork.End(fork.Runs);
+                if (choice || !split) fork.End(fork.Runs, fork.Player);
                 Join(fork);
                 _spare.Push(fork);
             }
@@ -70,6 +72,7 @@ public sealed partial class GameIndex
         {
             if (_forks.Count > 0 && _forks[^1].Indent == c.Indent && _forks[^1].Choice == choice) return _forks[^1];
             Forget();
+            _player = _player.OrAnywhere;
             _forks.Clear();
             _undo.Clear();
             return null;
@@ -79,10 +82,10 @@ public sealed partial class GameIndex
         {
             if (!_stopped)
             {
-                var changed = fork.End([.. _runs]).Changed;
+                var changed = fork.End([.. _runs], _player).Changed;
                 for (int i = fork.Mark; i < _undo.Count; i++) changed[_undo[i].Variable] = (_held.TryGetValue(_undo[i].Variable, out var now), now);
             }
-            _stopped = false;
+            (_stopped, _player) = (false, fork.Player);
             for (int i = _undo.Count - 1; i >= fork.Mark; i--)
             {
                 var (variable, had, was) = _undo[i];
@@ -107,8 +110,10 @@ public sealed partial class GameIndex
             _changed.Clear();
             _joins.Clear();
             bool ran = false;
+            _player = ends[0].Player;
             foreach (var arm in ends)
             {
+                _player = _player.Or(arm.Player);
                 foreach (int variable in arm.Changed.Keys) _changed.Add(variable);
                 ran |= arm.Runs.Length > 0;
             }

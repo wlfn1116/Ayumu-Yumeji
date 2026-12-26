@@ -150,7 +150,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
     }
 
     private string Codes(string text) => TextCodes.Number().Replace(text, m =>
-        int.TryParse(m.Groups[1].ValueSpan, out int was) && Get(Shown(m.Value).Group, was) is var to && to != was ? $"{m.Value[..3]}{to}]" : m.Value);
+        int.TryParse(m.Groups[1].ValueSpan, out int was) && Get(Shown(m.Value).Group, was) is var to && to != was ? $"{m.Value[..3]}{to}{m.Groups[2].Value}" : m.Value);
 
     private bool Steps(List<MoveStep> steps)
     {
@@ -282,8 +282,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
     {
         private const string MapNumbers = "stores map numbers in variables";
         private readonly Dictionary<string, string> _all = [];
-        private readonly List<(string Group, int From, int To, string Why)> _ranges = [];
-        private readonly HashSet<(string Group, int From, int To)> _runs = [];
+        private readonly HashSet<(string Group, int From, int To, bool Sets)> _runs = [];
         public HashSet<int> Switches { get; } = [];
         public HashSet<int> Variables { get; } = [];
         public HashSet<int> Strings { get; } = [];
@@ -293,7 +292,6 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         public void Add(Unsure other)
         {
             foreach (var (group, why) in other._all) _all.TryAdd(group, why);
-            _ranges.AddRange(other._ranges);
             _runs.UnionWith(other._runs);
             Switches.UnionWith(other.Switches);
             Variables.UnionWith(other.Variables);
@@ -302,20 +300,11 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
 
         private void Reaches(string group) => _all.TryAdd(group, $"reaches {Plural(group)} through a number held in another variable");
 
-        private static bool Alternative(ParamDef a, ParamDef b) =>
-            a.Index == b.Index && a.When.Length == b.When.Length &&
-            a.When.Zip(b.When).Count(pair => pair.First.Slot != pair.Second.Slot || !pair.First.Values.AsSpan().SequenceEqual(pair.Second.Values)) == 1;
-
-        private void Together(string group, int from, int to) =>
-            _ranges.Add((group, from, to, $"sets {Plural(group)} {from} to {to} together"));
-
-        private void Held(CommandDef def, ParamDef param, EventCommand c, string group)
+        private void Held(CommandDef def, ParamDef param)
         {
-            int id = param.Read(c.Args);
-            if (param.Points || param.Through) Reaches(Array.Exists(def.Params, other => other.Kind == ParamKind.StringVariable && Alternative(other, param)) ? "strings" : group);
-            else if (param.Writes && param.Run < 0) _all.TryAdd(group, $"sets a block of {Plural(group)} of no fixed size");
-            else if (param.Writes && param.Until >= 0 && id > 0) Together(group, id, c.Arg(param.Until));
-            else if (param.Writes && param.Run > 1 && id > 0) Together(group, id, id + param.Run - 1);
+            if (param.Points || param.Through)
+                Reaches(Group(Array.Find(def.Params, other => other.Kind is ParamKind.Switch or ParamKind.StringVariable && other.Alternative(param))?.Kind ?? param.Kind)!);
+            else if (param.Writes && param.Run < 0) _all.TryAdd(Group(param.Kind)!, $"sets a block of {Plural(Group(param.Kind)!)} of no fixed size");
         }
 
         private void Take(GameIndex uses)
@@ -324,7 +313,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
             {
                 var ranges = uses.Ranges(section);
                 Single(section.Key).UnionWith([.. uses.Table(section).Keys, .. ranges.SelectMany(range => (int[])[range.First, range.Last])]);
-                _runs.UnionWith(ranges.Select(range => (section.Key, Math.Min(range.First, range.Last), Math.Max(range.First, range.Last))));
+                _runs.UnionWith(ranges.Select(range => (section.Key, range.First, range.Last, range.Kind == UseKind.Write)));
             }
         }
 
@@ -358,8 +347,8 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
                     foreach (var param in def.Params)
                     {
                         if (!param.Used(c.Args)) continue;
-                        if (param.Kind is ParamKind.Switch or ParamKind.Variable or ParamKind.StringVariable) Held(def, param, c, Group(param.Kind)!);
-                        if (param.Kind == ParamKind.Variable && Array.Exists(def.Params, other => other.Kind == ParamKind.Actor && Alternative(other, param)))
+                        if (param.Kind is ParamKind.Switch or ParamKind.Variable or ParamKind.StringVariable) Held(def, param);
+                        if (param.Kind == ParamKind.Variable && Array.Exists(def.Params, other => other.Kind == ParamKind.Actor && other.Alternative(param)))
                             _all.TryAdd("actors", "picks actors by a number held in a variable");
                     }
                 foreach (var (type, _) in c.Code == Cmd.Script ? CommandWrites.ScriptResults(c) : [])
@@ -371,9 +360,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
                 switch (c.Code)
                 {
                     case Cmd.Switch when c.Arg(0) == 2: _all.TryAdd("switches", "turns switches on and off by a number held in a variable"); break;
-                    case Cmd.Switch when c.Arg(0) == 1: Together("switches", c.Arg(1), c.Arg(2)); break;
                     case Cmd.Variable when c.Arg(0) == 2 || c.Arg(4) == 2: Reaches("variables"); break;
-                    case Cmd.Variable when c.Arg(0) == 1: Together("variables", c.Arg(1), c.Arg(2)); break;
                     case Cmd.Variable when c.Arg(4) == 6 && c.Arg(6) == 0: _all.TryAdd("map", MapNumbers); break;
                     case Cmd.Item when c.Arg(1) == 1:
                     case Cmd.Equipment when c.Arg(2) == 0 && c.Arg(3) == 1:
@@ -387,6 +374,7 @@ internal sealed class Renumbering(Dictionary<string, Dictionary<int, int>> numbe
         }
 
         public string? Covers(string group, int id) =>
-            _all.GetValueOrDefault(group) ?? _ranges.Find(r => r.Group == group && Math.Min(r.From, r.To) <= id && id <= Math.Max(r.From, r.To)).Why;
+            _all.GetValueOrDefault(group) ?? _runs.Where(run => run.Group == group && run.From <= id && id <= run.To)
+                                                  .Select(run => $"{(run.Sets ? "sets" : "reads")} {Plural(group)} {run.From} to {run.To} together").FirstOrDefault();
     }
 }

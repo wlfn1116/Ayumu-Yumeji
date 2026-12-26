@@ -71,6 +71,6 @@ internal sealed partial class Workspace
         if (easy) arguments.Add(Settings.PlayFullscreen ? "--fullscreen" : "--window");
         if (easy && Translation is { } language) arguments.AddRange(["--language", language.Code]);
         Launch(player, own, root, root, arguments,
-               command => $"Started a battle test with troop {troop:0000} {LogColor.White(Term(game.Database.Name(DbSections.Troops, troop)))} ({command}).");
+               command => $"Started a battle test with troop {troop:0000} {LogColor.White(Records(DbSections.Troops).Name(troop))} ({command}).");
     }
 }

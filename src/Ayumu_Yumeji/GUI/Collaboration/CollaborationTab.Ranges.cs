@@ -7,14 +7,15 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class CollaborationTab
 {
-    private List<NumberRange> _ranges = [];
+    private List<NumberRange> _ranges = [], _rangesOf = [];
     private string _mine = "";
     private bool _renamesMine;
 
-    private void ReadRanges() => (_ranges, _mine, _outside) = ([.. work.Data.Ranges], work.Data.Collaborator, default);
+    private void ReadRanges() => (_ranges, _rangesOf, _mine, _outside) = ([.. work.Data.Ranges], work.Data.Ranges, work.Data.Collaborator, default);
 
     private void DrawRanges(Game game, float width)
     {
+        if (!ReferenceEquals(_rangesOf, work.Data.Ranges)) ReadRanges();
         BeginCard("##number_ranges", width, "Number ranges");
         ImGui.BeginDisabled(work.Data.SharedLocked);
         string? mine = null;

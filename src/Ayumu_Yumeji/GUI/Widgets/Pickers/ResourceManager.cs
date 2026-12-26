@@ -73,7 +73,7 @@ internal sealed partial class ResourceManager
         if (!BeginResizable(Title, "resource_manager", least, least, work.Settings.DialogSizes)) return;
         var space = ImGui.GetContentRegionAvail();
         float height = space.Y - under;
-        side = MathF.Max(side, (space.X - folders - apart * 2f) * 0.45f);
+        side = MathF.Max(side, MathF.Floor((space.X - folders - apart * 2f) * 0.45f));
         files = space.X - folders - side - apart * 2f;
         DrawFolders(game, all, new Vector2(folders, height));
         ImGui.SameLine();
@@ -170,13 +170,13 @@ internal sealed partial class ResourceManager
         }
         else if (_folder.Kind != ResourceKind.Movie)
         {
-            float half = (size.X - InnerGap) * 0.5f;
+            float half = MathF.Floor((size.X - InnerGap) * 0.5f);
             ImGui.BeginDisabled(entry == null);
             if (Glyphs.Button("Play", Glyph.Play, width: half) && entry != null) work.Player(_folder.Name).Play(entry.Path, new Sound(entry.File), work.Loops(_folder.Name));
             ImGui.EndDisabled();
             ImGui.SameLine(0, InnerGap);
             ImGui.BeginDisabled(!work.Player(_folder.Name).Playing);
-            if (ImGui.Button("Stop", new Vector2(half, 0f))) work.Player(_folder.Name).Stop();
+            if (ImGui.Button("Stop", new Vector2(size.X - InnerGap - half, 0f))) work.Player(_folder.Name).Stop();
             ImGui.EndDisabled();
         }
     }

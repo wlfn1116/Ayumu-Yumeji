@@ -234,7 +234,7 @@ public static class CommandRules
                 Error(i, $"{name} follows a block, where only a line that carries its command on can stand, such as Else or Branch end.");
             else if (indent == before + 1 && (i == 0 || !Opens(commands[i - 1].Code)))
                 Error(i, $"{name} is nested under {(i == 0 ? "nothing" : CommandEdit.Name(commands[i - 1].Code))}, which doesn't open a block.");
-            if (indent < before && commands[i - 1].Code != Cmd.End)
+            if (i > 0 && indent < before && commands[i - 1].Code != Cmd.End)
                 problems.Add(new CommandProblem(i - 1, false, "A block ends here without the blank line RPG Maker ends every block with."));
             if (HeadOf.TryGetValue(c.Code, out int opener))
             {

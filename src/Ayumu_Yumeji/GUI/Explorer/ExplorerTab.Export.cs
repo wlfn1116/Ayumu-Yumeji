@@ -79,12 +79,14 @@ internal sealed partial class ExplorerTab
         int selected = graph.NodeOf(_selected);
         bool connections = ConnectionsAlone, alone = RoutesAlone || connections;
         bool? twoWay = WantedTwoWay;
+        var named = _shownRoutes.SelectMany(route => route.Nodes).ToHashSet();
         var maps = new List<ExportMap>();
         for (int node = 0; node < graph.Count; node++)
         {
             if (!_shown[node]) continue;
             int world = BranchOf(graph, node);
-            maps.Add(new ExportMap(graph.Ids[node], IsHidden(node) ? "" : graph.Names[node], ShownCaption(graph, node), _x[node], _y[node], graph.Distances[node], world >= 0 ? graph.Ids[world] : 0,
+            string caption = settings.ExplorerNames || alone || named.Contains(node) ? ShownCaption(graph, node) : "";
+            maps.Add(new ExportMap(graph.Ids[node], IsHidden(node) ? "" : graph.Names[node], caption, _x[node], _y[node], graph.Distances[node], world >= 0 ? graph.Ids[world] : 0,
                                    graph.NoWayIn.Length == graph.Count && graph.NoWayIn[node], Rgb(_tint[node]), _faint[node] && node != selected));
         }
         var links = new List<ExportLink>();

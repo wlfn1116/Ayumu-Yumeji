@@ -15,10 +15,11 @@ internal sealed unsafe class ScriptBox
     private readonly List<ScriptSpan> _spans = [];
     private readonly List<int> _starts = [0];
     private readonly List<string> _numbers = [];
+    private readonly TextHistory _history = new();
     private string? _indexed = "";
     private int _cursorLine = -1, _cursorColumn, _first = -1, _last = -1, _goTo = -1, _goToFrame, _activeFrame = -2;
-    private (int First, int Last, string Lines)? _splice;
-    private bool _focus, _active, _helpOn;
+    private bool _focus, _active, _helpOn, _placed;
+    private float _scroll;
     private uint _input;
     private string? _helpLine;
     private ScriptHelp? _help;
@@ -45,24 +46,27 @@ internal sealed unsafe class ScriptBox
     public void Leave()
     {
         if (_active) StopTyping();
+        _history.Clear();
+    }
+
+    public float Scroll
+    {
+        get => _scroll;
+        set => (_scroll, _placed) = (value, true);
     }
 
     public void GoTo(int line) => (_goTo, _goToFrame, _focus) = (line, ImGui.GetFrameCount(), true);
 
+    public void Set(ref string text, string now) => Splice(ref text, 0, Count(text) - 1, now);
+
     public void Splice(ref string text, int first, int last, string lines)
     {
-        if (_active)
-        {
-            _splice = (first, last, lines);
-            return;
-        }
-        text = Spliced(text, first, last, lines);
-    }
-
-    private string Spliced(string text, int first, int last, string lines)
-    {
         Index(text);
-        return string.Concat(text.AsSpan(0, _starts[first]), lines, text.AsSpan(End(text, last)));
+        int from = _starts[first], to = End(text, last);
+        _history.Start(_input, text);
+        text = string.Concat(text.AsSpan(0, from), lines, text.AsSpan(to));
+        _history.Add(text);
+        if (_active) TakeText(text, from, from + lines.Length);
     }
 
     public void Draw(string id, ref string text, Vector2 frame, bool readOnly, IReadOnlyDictionary<int, CommandProblem> marks, Func<string, ScriptHelp?> help)
@@ -91,7 +95,7 @@ internal sealed unsafe class ScriptBox
             ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, pad);
             ImGui.PushStyleColor(ImGuiCol.FrameBg, 0u);
             ImGui.PushStyleColor(ImGuiCol.Text, ink with { W = 0f });
-            ImGui.InputTextMultiline("##text", ref text, Room("##text", text, 1 << 20), new Vector2(MathF.Max(1f, size.X - left - border), MathF.Max(1f, size.Y - border * 2f)),
+            InputLong(_history, "##text", ref text, new Vector2(MathF.Max(1f, size.X - left - border), MathF.Max(1f, size.Y - border * 2f)), 1 << 20,
                 (_goTo >= 0 && !_active ? ImGuiInputTextFlags.None : ImGuiInputTextFlags.AllowTabInput) | ImGuiInputTextFlags.CallbackAlways |
                 (readOnly ? ImGuiInputTextFlags.ReadOnly : ImGuiInputTextFlags.None), _track);
             ImGui.PopStyleColor(2);
@@ -103,14 +107,20 @@ internal sealed unsafe class ScriptBox
                 _active = false;
             }
             if (_active) _activeFrame = ImGui.GetFrameCount();
-            if (_splice is var (first, last, lines)) (_splice, text) = (null, Spliced(text, first, last, lines));
             if (_goTo >= 0 && ImGui.GetFrameCount() - _goToFrame > Settle) _goTo = -1;
             Index(text);
-            if (ChildWindow(_input) is { IsNull: false } box) Paint(box, _input, text, pad, numbers, marks);
+            if (ChildWindow(_input) is { IsNull: false } box)
+            {
+                if (_placed) ImGuiP.SetScrollY(box, _scroll);
+                else _scroll = box.Scroll.Y;
+                _placed = false;
+                Paint(box, _input, text, pad, numbers, marks);
+            }
         }
         ImGui.EndChild();
         if (_active && ImGui.IsKeyPressed(ImGuiKey.F1, false)) _helpOn = !_helpOn;
         if (_helpOn && _active && _cursorLine >= 0 && _cursorLine < _starts.Count) DrawHelp(Line(text, _cursorLine), help);
+        else _helpLine = null;
     }
 
     private void DrawHelp(string line, Func<string, ScriptHelp?> help)
@@ -144,7 +154,7 @@ internal sealed unsafe class ScriptBox
             }
             ImGui.EndTable();
         }
-        _helpSize = ImGui.GetWindowSize();
+        Remember(ref _helpSize, ImGui.GetWindowSize());
         ImGui.End();
     }
 
@@ -262,18 +272,6 @@ internal sealed unsafe class ScriptBox
     private int Track(ImGuiInputTextCallbackData* data)
     {
         var call = new ImGuiInputTextCallbackDataPtr(data);
-        if (_splice is var (first, last, lines))
-        {
-            _splice = null;
-            var held = new ReadOnlySpan<byte>(data->Buf, data->BufTextLen);
-            int start = LineByte(held, first), end = last + 1 < held.Count((byte)'\n') + 1 ? LineByte(held, last + 1) - 1 : held.Length;
-            call.DeleteChars(start, end - start);
-            call.InsertChars(start, lines);
-            int after = start + Encoding.UTF8.GetByteCount(lines);
-            call.SelectionStart = start;
-            call.SelectionEnd = after;
-            call.CursorPos = after;
-        }
         var bytes = new ReadOnlySpan<byte>(data->Buf, data->BufTextLen);
         if (_goTo >= 0)
         {

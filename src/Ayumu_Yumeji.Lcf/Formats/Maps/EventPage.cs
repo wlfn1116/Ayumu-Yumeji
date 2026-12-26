@@ -108,14 +108,12 @@ public sealed class EventPage
         }
     }
 
-    public IEnumerable<(int Pattern, int Direction)> ShownFrames()
+    public int ShownFrames => AnimationType switch { 5 => 4, 1 or 3 => 3, _ => 1 };
+
+    public (int Pattern, int Direction) ShownFrame(int number)
     {
         int direction = Math.Clamp(Direction, 0, 3), own = Math.Clamp(Pattern, 0, 2);
-        if (AnimationType == 5)
-            for (int d = 0; d < 4; d++) yield return (own, d);
-        else if (AnimationType is 1 or 3)
-            for (int p = 0; p < 3; p++) yield return (p, direction);
-        else yield return (AnimationType == 4 ? own : 1, direction);
+        return AnimationType switch { 5 => (own, number), 1 or 3 => (number, direction), 4 => (own, direction), _ => (1, direction) };
     }
 
     public bool UsesTile => CharSet.Length == 0;

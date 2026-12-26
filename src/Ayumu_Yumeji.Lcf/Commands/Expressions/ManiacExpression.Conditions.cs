@@ -168,8 +168,8 @@ public static partial class ManiacExpression
             return read.Value switch
             {
                 MiscFunction => MiscWords[field],
-                ItemFunction => $"{Need.Named(translation, "item", who, db.ItemName(who))} {(field == CountField ? "held" : "equipped")}",
-                ActorFunction => $"{Need.Named(translation, "actor", who, db.ActorName(who))}'s {StatWords[field]}",
+                ItemFunction => $"{Need.Named(translation, DbSections.Items, who, db.ItemName(who))} {(field == CountField ? "held" : "equipped")}",
+                ActorFunction => $"{Need.Named(translation, DbSections.Actors, who, db.ActorName(who))}'s {StatWords[field]}",
                 _ => $"party member {who + 1}'s {StatWords[field]}",
             };
         }

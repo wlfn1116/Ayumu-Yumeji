@@ -7,13 +7,14 @@ public sealed partial class CommandText
 {
     public string Switch(int id) => $"[{id:0000}:{Term(db.SwitchName(id))}]";
     public string Variable(int id) => $"[{id:0000}:{Term(db.VariableName(id))}]";
-    public string Item(int id) => $"[{id:0000}:{Term(db.ItemName(id))}]";
+    public string Item(int id) => Entry(DbSections.Items, id, db.ItemName(id));
     public string MapName(int id) => Numbered(id, TreeName(id));
 
-    private string Record(DbSection section, int id) => $"[{id:0000}:{Term(db.Name(section, id))}]";
-    private string Actor(int id) => $"[{id:0000}:{Term(db.ActorName(id))}]";
+    private string Record(DbSection section, int id) => Entry(section, id, db.Name(section, id));
+    private string Actor(int id) => Entry(DbSections.Actors, id, db.ActorName(id));
     private string BattleCommand(int id) => $"[{id:0000}:{Term(db.BattleCommandName(id))}]";
-    private string Skill(int id) => $"[{id:0000}:{Term(db.SkillName(id))}]";
+    private string Skill(int id) => Entry(DbSections.Skills, id, db.SkillName(id));
+    private string Entry(DbSection section, int id, string name) => $"[{id:0000}:{translation?.RecordName(section, name) ?? name}]";
 
     private string Term(string name) => translation?.Term(name) ?? name;
 

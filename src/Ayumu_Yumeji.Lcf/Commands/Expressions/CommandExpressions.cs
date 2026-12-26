@@ -2,12 +2,15 @@ namespace Ayumu_Yumeji.Lcf;
 
 internal static class CommandExpressions
 {
-    private readonly record struct Place(int At, int Length, bool Many, bool Counted = false, int Anchor = -1);
+    private readonly record struct Place(int At, int Length, bool Many, bool Counted = false, int Anchor = -1)
+    {
+        public bool Target => Anchor >= 0;
+    }
 
     public static ExpressionUses[] Of(EventCommand c) => Locate(c) is { Length: > 0 } places ? Uses(c.Args, places) : [];
 
     private static ExpressionUses[] Uses(int[] args, Place[] places) =>
-        Array.ConvertAll(places, place => ManiacExpression.Uses(args.AsSpan(place.At, place.Length), place.Many));
+        Array.ConvertAll(places, place => ManiacExpression.Uses(args.AsSpan(place.At, place.Length), place.Many, place.Target));
 
     public static int[]? Renumbered(EventCommand c, Func<ExpressionKind, int, int> number)
     {
@@ -19,7 +22,7 @@ internal static class CommandExpressions
         foreach (var place in places.OrderBy(place => place.At))
         {
             if (place.At < from) return null;
-            var moved = ManiacExpression.Renumber(c.Args.AsSpan(place.At, place.Length), place.Many, number);
+            var moved = ManiacExpression.Renumber(c.Args.AsSpan(place.At, place.Length), place.Many, place.Target, number);
             changed |= moved != null;
             result.AddRange(c.Args.AsSpan(from, place.At - from));
             int start = result.Count;
@@ -28,7 +31,7 @@ internal static class CommandExpressions
             if (!place.Counted) continue;
             int count = start - 1;
             result[count] = result.Count - start;
-            if (place.Anchor >= 0) result[place.Anchor] = count;
+            if (place.Target) result[place.Anchor] = count;
         }
         result.AddRange(c.Args.AsSpan(from));
         return changed ? [.. result] : null;

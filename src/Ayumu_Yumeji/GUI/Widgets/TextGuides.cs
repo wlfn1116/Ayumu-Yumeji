@@ -9,34 +9,46 @@ namespace Ayumu_Yumeji.GUI;
 internal readonly struct TextGuides
 {
     private const int FaceColumns = 38, ChoiceIndent = 2;
-    private const string Fifty = "00000000000000000000000000000000000000000000000000";
+    private const char HalfWidth = '0', FullWidth = '\u3042';
 
     public static readonly int[] Message = [FaceColumns, GameText.BoxColumns], Choice = [FaceColumns - ChoiceIndent, GameText.BoxColumns - ChoiceIndent],
                                  Description = [GameText.BoxColumns];
 
     private readonly int[]? _columns;
-    private readonly bool _fixed;
+    private readonly bool _pushed;
     private readonly float _column, _line;
     private readonly int[] _breaks;
 
-    private TextGuides(int[] columns, bool fixedFont, float column, float line, int[] breaks) =>
-        (_columns, _fixed, _column, _line, _breaks) = (columns, fixedFont, column, line, breaks);
+    private TextGuides(int[] columns, bool pushed, float column, float line, int[] breaks) =>
+        (_columns, _pushed, _column, _line, _breaks) = (columns, pushed, column, line, breaks);
 
     public static TextGuides Begin(string text, int[] columns)
     {
         if (columns.Length == 0) return default;
         var font = Fonts.Fixed;
-        bool fixedFont = !font.IsNull && Shows(font, text);
-        if (fixedFont) ImGui.PushFont(font, 0f);
+        bool pushed = !font.IsNull, fixedFont = pushed && Shows(font, text);
+        if (pushed) ImGui.PushFont(fixedFont ? font : ImGui.GetFont(), EvenSize(font) / ImGui.GetStyle().FontScaleDpi);
         int[] breaks = !text.Contains("<easyrpg:", StringComparison.Ordinal) ? []
             : [.. text.Split('\n').Index().Where(row => row.Item is GameText.NewPage or GameText.DeletePage).Select(row => row.Index)];
-        return new TextGuides(columns, fixedFont, fixedFont ? ImGui.CalcTextSize(Fifty).X / Fifty.Length : ImGui.GetFontSize() * 0.5f, ImGui.GetTextLineHeight(), breaks);
+        return new TextGuides(columns, pushed, fixedFont ? ImGui.GetFontBaked().GetCharAdvance(HalfWidth) : ImGui.GetFontSize() * 0.5f, ImGui.GetTextLineHeight(), breaks);
+    }
+
+    // ImGui rounds the width of every letter, so only at some sizes a full width letter takes exactly two columns.
+    private static unsafe float EvenSize(ImFontPtr font)
+    {
+        float size = ImGui.GetFontSize();
+        for (float even = size; even < size + 4f; even++)
+        {
+            ImFontBakedPtr letters = font.GetFontBaked(even);
+            if (letters.GetCharAdvance(FullWidth) == letters.GetCharAdvance(HalfWidth) * 2f) return even;
+        }
+        return size;
     }
 
     public void End(string label)
     {
         if (_columns is not { } columns) return;
-        if (_fixed) ImGui.PopFont();
+        if (_pushed) ImGui.PopFont();
         uint id = ImGui.GetID(label);
         if (ChildWindow(id) is not { IsNull: false } box) return;
         var style = ImGui.GetStyle();

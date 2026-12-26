@@ -52,7 +52,7 @@ internal sealed partial class EffectsTab
         if (light != null && work.Previews.Get(game, PictureFolder, light.Picture, keyed: true) is { } picture)
         {
             Vector2 half = new Vector2(picture.Width, picture.Height) * zoom * 0.5f;
-            dl.AddImage(picture.Ref, middle - half, middle + half, Vector2.Zero, Vector2.One, Rgba(255, 255, 255, 255 - light.Transparency * 255 / 100));
+            dl.AddImage(picture.Ref, middle - half, middle + half, Vector2.Zero, Vector2.One, Rgba(255, 255, 255, 255 - Math.Clamp(light.Transparency, 0, 100) * 255 / 100));
         }
         if (_playing.Animation > 0 && !DrawAnimation(game, db, _playing.Animation, ImGui.GetTime() - _playing.From, middle, zoom)) _playing = default;
     }
@@ -113,7 +113,7 @@ internal sealed partial class EffectsTab
         }
     }
 
-    private void DrawFacts(Database db, Effect effect, EffectDetails details)
+    private void DrawFacts(Effect effect, EffectDetails details)
     {
         ImGui.BeginDisabled(work.ReadOnly);
         DrawText(details, "name", "Name");
@@ -122,7 +122,7 @@ internal sealed partial class EffectsTab
         FormLabel(effect.Items.Length > 1 ? "Items" : "Item", _label);
         RecordLink(DbSections.Items, effect.Items[0], string.Join(", ", effect.Items.Select(id => id.ToString("0000"))));
         FormLabel("Switch", _label);
-        RecordLink(DbSections.Switches, effect.Switch, work.Label(effect.Switch, db.SwitchName(effect.Switch)));
+        RecordLink(DbSections.Switches, effect.Switch, work.Label(DbSections.Switches, effect.Switch));
     }
 
     private void RecordLink(DbSection section, int id, string text)
@@ -149,7 +149,7 @@ internal sealed partial class EffectsTab
         if (effect.Look.CommonEvent is var changedIn && changedIn != effect.CommonEvent)
         {
             FormLabel("Changed in", _label);
-            RecordLink(DbSections.CommonEvents, changedIn, work.Label(changedIn, game.Database.CommonEventName(changedIn)));
+            RecordLink(DbSections.CommonEvents, changedIn, work.Label(DbSections.CommonEvents, changedIn));
         }
         ImGui.BeginDisabled(details.Equipping == null || work.ReadOnly);
         FormLabel("Walking speed", _label);

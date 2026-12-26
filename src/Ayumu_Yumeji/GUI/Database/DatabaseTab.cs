@@ -82,7 +82,7 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
     {
         base.ForgetGame();
         _picked.Clear();
-        (_rowsFor, _troopLabelsOf, _animationFor, _openBoxesFor) = ((null, "", false, -1, -1, null), null, default, default);
+        (_rowsFor, _troopBackdrop, _troopLabelsOf, _animationFor, _openBoxesFor, _enemyHue) = ((null, "", false, -1, -1, null), null, null, default, default, default);
         _chosen.Clear();
     }
 
@@ -103,7 +103,11 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
     private void DrawOpen(Game game, Database db)
     {
         _form.Bind(game);
-        if (work.Asks.Take(out RecordAsk record)) Ask(record.Section, record.Id);
+        if (work.Asks.Take(out RecordAsk record))
+        {
+            _chosen.Clear();
+            Ask(record.Section, record.Id);
+        }
         if (work.Asks.Take(out SectionAsk asked))
             foreach (var section in DbSections.All)
                 if (section.Key == asked.Key) (_showSection, _section) = (section, section);
@@ -151,15 +155,16 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
     private void TakeBack(Database db, int way)
     {
         if (work.Edits.TakeBack(db, way) is not [var (section, id), ..]) return;
-        if (section.IsTable) Ask(section, id);
-        else (_showSection, _section) = (section, section);
+        if (!section.IsTable) (_showSection, _section) = (section, section);
+        else if (section != _section || id != _picked.GetValueOrDefault(section.Key)) Ask(section, id);
     }
 
     private void Ask(DbSection section, int id)
     {
         (_showSection, _section) = (section, section);
         _filters[section.Key] = "";
-        _picked[section.Key] = id;
+        _picked[section.Key] = _anchor = id;
+        if (!_chosen.Contains(id)) _chosen.Clear();
         (_onlySet, _scrollToPicked, _focusPicked) = (false, true, section.IsTable);
     }
 

@@ -84,7 +84,7 @@ public sealed partial class YnfgTemplate
         back.ShowScreen(CommandWriter.Mosaic);
         back.Wait(BeforeKeys);
         back.Climb(MoveStep.Forward);
-        db.SetCommands(wake, back.Commands);
+        db.SetCommands(wake, GameWeather.Kept(new EffectSystem(db), back.Commands, 0).List);
         return sleep;
     }
 

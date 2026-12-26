@@ -5,15 +5,14 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class MainWindow
 {
-    private const float LeastBottomPanel = 96f, LeastName = 4f, LeastNotice = 20f, LeastVolume = 8f;
+    private const float LeastName = 4f, LeastNotice = 20f, LeastVolume = 8f, BottomSplitter = 6f;
     private const string StopLabel = "Stop sounds", PlayLabel = "Play BGM", ReadOnlyMark = "(read-only)";
 
     private static float VolumeWidth => UI.Em(16f);
 
     private void DrawBottomSplitter(PaneSize log)
     {
-        const float thickness = 6f;
-        float moved = UI.Splitter("##bottom_splitter", new Vector2(ImGui.GetContentRegionAvail().X, thickness), sideBySide: false, wholeLine: false);
+        float moved = UI.Splitter("##bottom_splitter", new Vector2(ImGui.GetContentRegionAvail().X, BottomSplitter), sideBySide: false, wholeLine: false);
         if (moved != 0f) _bottomPanelHeight = log.Moved(-moved);
     }
 

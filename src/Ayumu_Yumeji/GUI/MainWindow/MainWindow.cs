@@ -42,7 +42,7 @@ internal sealed partial class MainWindow
     private int _unsavedShown;
     private string _unsavedText = "";
     private (string Path, string Name) _musicShown = ("", ""), _effectShown = ("", "");
-    private readonly WriteQueue _settingsWrites = new(AppSettings.Write);
+    private readonly WriteQueue _settingsWrites;
     private string _savedText;
     private long _inputAt;
 
@@ -96,7 +96,9 @@ internal sealed partial class MainWindow
         if (saved >= 0) _activeTab = saved;
         if (saved >= 0 || settings.ActiveTab == SettingsTab) _restoreTab = settings.ActiveTab;
         _settingsSection = settings.SettingsSection;
-        _savedText = settings.StartedOver ? "" : settings.ToToml();
+        _savedText = settings.ToToml();
+        _settingsWrites = new WriteQueue(new SettingsFile(_settingsFile, _savedText).Write);
+        if (settings.StartedOver) _savedText = "";
 
         log.Levels = LogLevel.Mask(settings.LogLevels);
         log.DebugAreas = DebugArea.Mask(settings.DebugAreas);
@@ -245,11 +247,13 @@ internal sealed partial class MainWindow
         const float minTop = 160f;
         if (_bottomPanelHeight <= 0f)
             _bottomPanelHeight = MathF.Max(120f, vp.WorkSize.Y * 0.18f);
-        var log = PaneSize.Of(_bottomPanelHeight, LeastBottomPanel, avail.Y - minTop);
         bool showLog = _settings.ShowLog;
         var progress = _work.Progress;
-        float row = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.Y;
-        float bottom = showLog ? log.Shown : row * (progress != null ? 2 : 1);
+        var style = ImGui.GetStyle();
+        float row = ImGui.GetFrameHeight() + style.ItemSpacing.Y, status = row * (progress != null ? 2 : 1);
+        float oneLine = ImGui.GetTextLineHeight() + style.WindowPadding.Y * 2f;
+        var log = PaneSize.Of(_bottomPanelHeight, BottomSplitter + style.ItemSpacing.Y * 2f + status + row + oneLine, avail.Y - minTop);
+        float bottom = showLog ? log.Shown : status;
 
         ImGui.BeginChild("##tabs_container", new Vector2(0, avail.Y - bottom), ImGuiChildFlags.None,
             ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);

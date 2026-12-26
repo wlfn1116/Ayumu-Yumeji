@@ -228,4 +228,6 @@ public sealed class Translation
     public PoFile? Terms => Po(DatabaseFile);
 
     public string? Term(string original, string context = "") => original.Length == 0 ? null : Terms?.Lookup(original, context);
+
+    public string? RecordName(DbSection section, string original) => Term(original, $"{section.Key}.name");
 }

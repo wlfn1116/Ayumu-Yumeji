@@ -78,6 +78,7 @@ internal sealed partial class MapsTab
         bool selected = _selected == from, chosen = _chosen.ContainsKey(from);
         Record($"renumbering EV{from:0000} on map {map.Id:0000}", MapEdits.Renumber(map, ev, to, is2003, work.Settings.NamesFollowNumbers));
         if (_typedInto == (map.Id, 0, from)) _typedInto.Event = to;
+        if ((_commandsAt.Map, _commandsAt.Event) == (map.Id, from)) _commandsAt.Event = to;
         if (selected)
         {
             Choose(to);

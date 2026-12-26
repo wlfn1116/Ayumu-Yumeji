@@ -38,7 +38,7 @@ internal sealed class NpcDialog : SettingsDialog<Npc, NpcPage>
     {
         var db = workspace.Game!.Database;
         _ids = [.. events.Select(ev => NpcEvents.WatchedBy(map, ev, db) is > 0 and var owner ? owner : ev.Id).Distinct()];
-        (_others, _stops, _effects) = ([.. map.Events.Values], new NeedField(workspace), workspace.EffectsOn);
+        (_others, _stops, _effects) = ([.. map.Events.Values.Where(ev => ev.Pages.Exists(NpcEvents.PlayerUses))], new NeedField(workspace), workspace.EffectsOn);
         _habits = new NpcHabits(Live, workspace.EffectSystem, map.Id, _ids[0]);
         _npcs = Read(Live.Draft());
         var drawn = _npcs.Pages.Where(page => !page.Page.UsesTile).ToArray();

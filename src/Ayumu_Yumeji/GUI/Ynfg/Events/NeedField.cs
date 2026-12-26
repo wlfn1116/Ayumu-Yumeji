@@ -13,7 +13,7 @@ internal sealed class NeedField
         "(nothing)", "Switch is ON", "Variable is at least", "Item is held", "Weather is", "Weather strength, at least", "Weather has lasted",
         "Effect is equipped", "Ability is active", "Every effect was found", "Every effect is held", "Effects found, at least", "Effects held, at least", "Something else",
     ];
-    private static readonly string[] Strengths = CommandText.WeatherPowers[1..];
+    private static readonly string[] Strengths = CommandText.WeatherPowers[1..], Abilities = EffectsTab.Abilities[1..];
 
     private readonly Workspace work;
     private readonly bool _needed;
@@ -46,7 +46,7 @@ internal sealed class NeedField
             ConditionKind.Item => new(_kind, _item),
             ConditionKind.Weather => new(_kind, _weather),
             ConditionKind.Strength => new(_kind, _weather, _strength + 1),
-            ConditionKind.Lasts => new(_kind, _weather, Math.Max(1, _seconds)),
+            ConditionKind.Lasts => new(_kind, _weather, _seconds),
             ConditionKind.Effect => new(_kind, _effect),
             ConditionKind.Ability => new(_kind, _ability),
             ConditionKind.SomeFound or ConditionKind.SomeHeld => new(_kind, 0, _least),
@@ -110,7 +110,7 @@ internal sealed class NeedField
             {
                 case ConditionKind.Variable: NamePicker.Record("##variable", ref _variable, work.Records(DbSections.Variables), Words.None, needed: true); break;
                 case ConditionKind.Item: NamePicker.Record("##item", ref _item, work.Records(DbSections.Items), Words.None, needed: true); break;
-                case ConditionKind.Ability: Dropdown("##ability", ref _ability, EffectsTab.Abilities, first: 1); break;
+                case ConditionKind.Ability: Dropdown("##ability", ref _ability, Abilities, first: 1); break;
                 case ConditionKind.Effect: NamePicker.Among("##effect", ref _effect, work.Records(DbSections.Items), work.EffectSystem.WithSwitch); break;
                 default: NamePicker.Record("##switch", ref _switch, work.Records(DbSections.Switches), Words.None, needed: true); break;
             }
@@ -143,7 +143,7 @@ internal sealed class NeedField
         if (_kind != ConditionKind.Lasts) return;
         ImGui.SameLine(0, InnerGap);
         ImGui.SetNextItemWidth(ShortNumberWidth);
-        WholeNumber("##seconds", ref _seconds);
+        if (WholeNumber("##seconds", ref _seconds)) _seconds = Math.Max(1, _seconds);
         Unit(seconds);
     }
 

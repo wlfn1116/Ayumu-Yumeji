@@ -12,6 +12,7 @@ internal sealed partial class AppSettings
     public const string FileName = "settings.toml", UsualBackupFolder = "backup";
 
     private const int MostRecent = 12;
+    private const float Widest = 1_000_000f;
 
     public string GameFolder = "";
     public List<string> RecentGames = [];
@@ -110,7 +111,7 @@ internal sealed partial class AppSettings
         if (t.TryGetValue("experimental", out var x) && x is TomlTable experimental) s.ExperimentsOff = StrList(experimental, "off");
         if (t.TryGetValue("dialogs", out var d) && d is TomlTable dialogs)
             foreach (var (name, value) in dialogs)
-                if (value is TomlArray { Count: 2 } size && AsDouble(size[0]) is > 0 and double wide && AsDouble(size[1]) is > 0 and double tall)
+                if (value is TomlArray { Count: 2 } size && AsDouble(size[0]) is > 0 and <= Widest and double wide && AsDouble(size[1]) is > 0 and <= Widest and double tall)
                     s.DialogSizes[name] = ((float)wide, (float)tall);
         if (t.TryGetValue("sorted", out var o) && o is TomlTable sorted)
             foreach (var (name, value) in sorted)
@@ -140,23 +141,15 @@ internal sealed partial class AppSettings
     {
         foreach (var (name, keys) in Sections)
         {
-            var table = Held(name);
+            var table = Section(_file, name);
             foreach (var key in keys) table[key.Name] = key.Write(this);
         }
-        StorePerformance(Held("performance"));
+        StorePerformance(Section(_file, "performance"));
         _file["dialogs"] = Table(DialogSizes, size => [(double)MathF.Round(size.W), (double)MathF.Round(size.H)]);
         _file["sorted"] = Table(TableSorts, sort => [sort.Column, sort.Down ? "descending" : "ascending"]);
         _file["themes"] = Table(OwnThemes, colors => [colors.Background, colors.Text, colors.Accent]);
-        Held("experimental")["off"] = StringArray(ExperimentsOff);
+        Section(_file, "experimental")["off"] = StringArray(ExperimentsOff);
         return Toml.FromModel(_file);
-    }
-
-    private TomlTable Held(string name)
-    {
-        if (_file.TryGetValue(name, out var held) && held is TomlTable table) return table;
-        var made = new TomlTable();
-        _file[name] = made;
-        return made;
     }
 
     private delegate ref T Field<T>(AppSettings s);
@@ -168,7 +161,7 @@ internal sealed partial class AppSettings
     private static Key Whole(string name, Field<int> field, int min = int.MinValue, int max = int.MaxValue) =>
         new(name, (s, t) => field(s) = Math.Clamp(Int(t, name) ?? field(s), min, max), s => (long)field(s));
 
-    private static Key Real(string name, Field<float> field, float min = float.NegativeInfinity, float max = float.PositiveInfinity) =>
+    private static Key Real(string name, Field<float> field, float min = -Widest, float max = Widest) =>
         new(name, (s, t) => field(s) = Math.Clamp((float)(Dbl(t, name) ?? field(s)), min, max), s => (double)field(s));
 
     private static Key Text(string name, Field<string> field) => new(name, (s, t) => field(s) = Str(t, name) ?? field(s), s => field(s));
@@ -194,7 +187,7 @@ internal sealed partial class AppSettings
             if (t.TryGetValue(name, out var held) && held is TomlArray { Count: 4 } numbers &&
                 numbers.Select(AsDouble).ToArray() is [double across, double down, double width, double height] &&
                 double.IsFinite(across + down + width + height))
-                field(s) = new PanePlace((float)Math.Clamp(across, 0, 1), (float)Math.Clamp(down, 0, 1), (float)Math.Max(width, 0), (float)Math.Max(height, 0));
+                field(s) = new PanePlace((float)Math.Clamp(across, 0, 1), (float)Math.Clamp(down, 0, 1), (float)Math.Clamp(width, 0, Widest), (float)Math.Clamp(height, 0, Widest));
         }, s => Numbers(field(s)));
 
     private const string None = "none";

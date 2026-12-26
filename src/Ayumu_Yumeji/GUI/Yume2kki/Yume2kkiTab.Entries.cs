@@ -24,7 +24,7 @@ internal sealed partial class Yume2kkiTab
         if (Unlocking && work.Save is { } save)
         {
             DrawQuick(game, save, width.Shown);
-            _quick = ImGui.GetItemRectSize().Y;
+            Remember(ref _quick, ImGui.GetItemRectSize().Y);
         }
         ImGui.EndGroup();
         ImGui.SameLine();
@@ -99,7 +99,7 @@ internal sealed partial class Yume2kkiTab
             ControlColumn("Where", PlaceWidth, stretch: true, weight: 2f, flags: ImGuiTableColumnFlags.NoResize);
         }
         if (marks) ControlColumn("##buttons", Unlocking ? Toggle(named: true) : Glyphs.Available ? Glyphs.MarkWidth : TextWidth("Done"));
-        HeadersRow("yume2kki_entries", shown, fresh, column => EntryOrder(game, column));
+        HeadersRow("yume2kki_entries", shown, fresh, EntryOrder);
         if (shown.Count == 0)
         {
             ImGui.TableNextRow();
@@ -174,7 +174,7 @@ internal sealed partial class Yume2kkiTab
     private void DrawPlace(Game game, Row row)
     {
         ImGui.TableNextColumn();
-        TextFitted(NeedsText(game, row));
+        TextFitted(NeedsText(row));
         ImGui.TableNextColumn();
         string at = WhereText(row);
         if (row.Entry.Place is not { } place)
@@ -369,9 +369,13 @@ internal sealed partial class Yume2kkiTab
         if (_building.TryTake(out var completion, out var failed))
         {
             work.EndProgress(_building);
-            _builtFor = _buildingFor;
-            if (completion != null) _completion = completion;
-            else work.Log.LogError("Could not count Yume 2kki's progress: " + failed?.Message);
+            (_builtFor, _completion) = (_buildingFor, completion);
+            if (completion == null)
+            {
+                _counting.Cancel();
+                Forget();
+                work.Log.LogError("Could not count Yume 2kki's progress: " + failed?.Message);
+            }
         }
         else if (_building.Progress is var (done, total)) work.ShowProgress(_building, done, total, "Counting progress");
         if (_counting.TryTake(out var tally, out failed))

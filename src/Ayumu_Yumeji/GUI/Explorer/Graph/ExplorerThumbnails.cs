@@ -321,7 +321,7 @@ internal sealed class ExplorerThumbnails : IDisposable
                     if (_wanted.TryGetValue(map, out var now) && now == key) _have[map] = (drawn, made?.Shows ?? "");
                 _made.Enqueue(new Made(map, made?.Small, made?.Large, Asked: false));
             }
-            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { }
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException) { }
             finally { Finished(1); }
         }
         return true;

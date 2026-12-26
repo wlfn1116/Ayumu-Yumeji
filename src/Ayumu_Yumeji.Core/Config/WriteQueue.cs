@@ -16,6 +16,14 @@ internal sealed class WriteQueue(Action<string, string> write)
         }
     }
 
+    public bool Idle
+    {
+        get
+        {
+            lock (_unwritten) return _unwritten.Count == 0;
+        }
+    }
+
     public bool Finish()
     {
         Task writing;

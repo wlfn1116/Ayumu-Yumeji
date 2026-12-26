@@ -19,7 +19,7 @@ public sealed partial class NpcEvents
         Alarm = Database.Find(DbSections.Switches, NpcMarks.AlarmOn(map)) is > 0 and var named ? named
             : Map.Events.Values.FirstOrDefault(ev => ev.Name == Calms) is { Pages: [{ Commands: [{ TurnsOff: true } calms, ..] }, ..] } ? calms.Arg(1) : 0;
         var chosen = events.Select(id => Map.Events.GetValueOrDefault(id)).OfType<MapEvent>().ToArray();
-        _answering = [.. chosen.SelectMany(ev => ev.Pages.Select(page => RarePage.Answering(ev, page))).OfType<RarePage>().Where(page => page.AnswersWithAll)];
+        _answering = [.. chosen.SelectMany(ev => ev.Pages.SelectMany(page => RarePage.Answering(ev, page))).Where(page => page.AnswersWithAll)];
         foreach (var answering in _answering)
         {
             _change.Edit(answering.Event);
@@ -47,6 +47,8 @@ public sealed partial class NpcEvents
     }
 
     public static int WatchedBy(Map map, MapEvent ev, Database db) => Watcher.In(map, ev, db.Encoding)?.Owner ?? 0;
+
+    public static bool PlayerUses(EventPage page) => page.Trigger < EventPage.Autorun;
 
     internal static int RaisedAt(EventCommand[] commands, int id)
     {

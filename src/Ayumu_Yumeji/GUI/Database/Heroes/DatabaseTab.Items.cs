@@ -323,7 +323,7 @@ internal sealed partial class DatabaseTab
     private void DrawItemRecovery(Bound item, string rate, string points, string between)
     {
         float gap = InnerGap, text = MathF.Max(TextWidth("% of HP +"), TextWidth("% of MP +"));
-        float box = MathF.Max(Em(2.5f), MathF.Floor((Inner - text - gap * 2f) * 0.5f)), from = ImGui.GetCursorPosX();
+        float box = MathF.Max(Whole(Em(2.5f)), MathF.Floor((Inner - text - gap * 2f) * 0.5f)), from = ImGui.GetCursorPosX();
         item.Number(rate, 0, 100, box);
         Unit(between);
         ImGui.SameLine(from + box + gap + text + gap);

@@ -5,10 +5,12 @@ namespace Ayumu_Yumeji.Lcf;
 
 internal static partial class TextCodes
 {
-    [GeneratedRegex(@"\\[VvNnTt]\[(\d+)\]")]
+    private const string Unescaped = @"(?<=(?<!\\)(?:\\\\)*)";
+
+    [GeneratedRegex(Unescaped + @"\\[VvNnTt]\[([0-9]+)((?:[^0-9\\\]][^\]]*)?(?:\]|\z))")]
     public static partial Regex Number();
 
-    [GeneratedRegex(@"\\[VvNnTt]\[\\[Vv]\[")]
+    [GeneratedRegex(Unescaped + @"\\[VvNnTt]\[\\[Vv]\[")]
     public static partial Regex Nested();
 
     public static bool Says(int code) => code is Cmd.ShowMessage or Cmd.MessageLine or Cmd.ShowChoice or Cmd.ChoiceCase;

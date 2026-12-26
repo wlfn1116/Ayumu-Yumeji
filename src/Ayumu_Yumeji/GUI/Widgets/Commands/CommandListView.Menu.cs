@@ -111,7 +111,7 @@ internal sealed partial class CommandListView
             }
             if (ImGui.MenuItem("Copy line as text")) ImGui.SetClipboardText(_lines[_menuLine]);
             if (ImGui.MenuItem("Copy all lines as text"))
-                ImGui.SetClipboardText(string.Join("\n", _commands.Select((cmd, i) => new string(' ', cmd.Indent * 2) + _lines[i])));
+                ImGui.SetClipboardText(string.Join("\n", _commands.Select((cmd, i) => new string(' ', cmd.DepthAt(i) * 2) + _lines[i])));
             if (Follows(c) && ImGui.MenuItem("Follow")) Follow(c, work, mapId);
             int sw = c.Code == Cmd.Switch && c.Arg(0) == 0 ? c.Arg(1) : c.Code == Cmd.Branch && c.Arg(0) == 0 ? c.Arg(1) : 0;
             int variable = c.Code == Cmd.Variable && c.Arg(0) == 0 ? c.Arg(1) : c.Code == Cmd.Branch && c.Arg(0) == 1 ? c.Arg(1) : 0;

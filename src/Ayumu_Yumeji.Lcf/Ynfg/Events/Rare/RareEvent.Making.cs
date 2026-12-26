@@ -5,10 +5,11 @@ public sealed partial class RareEvent
     internal void Make(NewRecords records, MapChange change, EffectSystem system, IReadOnlySet<int>? only, bool again)
     {
         if (again) Plan = _start;
+        Pages = Array.ConvertAll(Pages, page => page.Now(_rolling == null ? null : _roll));
         var db = records.Database;
         bool responds = To.Kind == RareKind.Responds, rolls = Chosen.Any();
         if (rolls && !again && db.VariableName(To.Variable).Length == 0) records.Name(switches: false, To.Variable, $"Roll for {Label}");
-        var made = new RareRoll(To.Variable, Highest) { Grows = To.Grows, BetterChance = To.BetterChance, PerDream = To.PerDream && !responds, Tells = !To.EndsWhenUsed };
+        var made = new RareRoll(To.Variable, Highest) { Grows = To.Grows, BetterChance = To.BetterChance, PerDream = To.PerDream && !responds, Tells = !To.EndsWhenUsed, HidesOnEntering = again && _roll!.HidesOnEntering };
         if (rolls && !To.Weighs)
         {
             if (To.Grows > 0) made.Misses = _roll is { Misses: > 0 } ? _roll.Misses : records.OwnVariable($"Misses for {Label}");
@@ -21,7 +22,7 @@ public sealed partial class RareEvent
             bool on = page.On && Takes(page);
             if (!on && page.Roll == null) continue;
             change.Edit(page.Event);
-            (page.Page.Condition, page.Page.Commands) = (page.Condition, page.Own);
+            (page.Page.Condition, page.Page.Commands) = (page.Condition, page.Whole(page.Own));
             if (on) Put(records, page, made, again);
         }
         Reset(db, change, made, rolls && !responds, only, again);
@@ -44,7 +45,8 @@ public sealed partial class RareEvent
         var (db, own) = (records.Database, page.Page);
         if (To.Kind == RareKind.Responds)
         {
-            own.Commands = [.. page.Own[..page.From], .. made.OnUse(db, page.Own[page.From..page.To], To.Runs), .. page.Own[page.To..]];
+            int start = page.Roll != null && AsBefore ? page.From : Math.Max(page.From, new SetOffs(_map, db).In(page.Own));
+            own.Commands = page.Whole([.. page.Own[..start], .. made.OnUse(db, page.Own[start..page.To], To.Runs), .. page.Own[page.To..]]);
             return;
         }
         var (from, to) = Shows(page);

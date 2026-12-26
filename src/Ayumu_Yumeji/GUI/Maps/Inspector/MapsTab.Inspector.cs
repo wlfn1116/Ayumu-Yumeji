@@ -54,8 +54,7 @@ internal sealed partial class MapsTab
             ColoredText(Gray, "No map open.");
             return;
         }
-        float bar = ImGui.GetContentRegionAvail().X;
-        if (!ImGui.BeginTabBar("##inspector_tabs")) return;
+        if (!BeginGappedTabBar("##inspector_tabs")) return;
         string? asked = _tabAsked;
         _tabAsked = null;
         string shown = _tabShown;
@@ -91,7 +90,7 @@ internal sealed partial class MapsTab
             else DrawMapInfo(game, map);
             ImGui.EndTabItem();
         }
-        TabGap(bar, EventTab, _eventsLabel, TilesTab, mapLabel, ConditionsTab);
+        TabGap(EventTab, _eventsLabel, TilesTab, mapLabel, ConditionsTab);
         if (Tab(ConditionsTab, ConditionsTab, asked))
         {
             shown = ConditionsTab;

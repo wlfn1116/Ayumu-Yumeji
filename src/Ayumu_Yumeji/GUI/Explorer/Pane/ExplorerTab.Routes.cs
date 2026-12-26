@@ -20,6 +20,7 @@ internal sealed partial class ExplorerTab
     private int _linksVersion;
     private readonly List<FoundRoute> _allRoutes = [], _routes = [], _shownRoutes = [];
     private int _routesVersion, _searchedAt = -1;
+    private double _searchedSince;
     private bool _onlyRoutes, _onlyConnections, _connectionsOut = true, _connectionsIn = true;
     private FoundRoute? _previewRoute;
     private bool _findFocus;
@@ -68,6 +69,7 @@ internal sealed partial class ExplorerTab
         state != null && graph.Holds(teleport, state) ? OpenDash(teleport.Kind(graph.Guards)) : ExportWay.DashOf(teleport.Kind(graph.Guards), state != null);
 
     private static readonly TimeSpan SearchTime = TimeSpan.FromMilliseconds(6);
+    private const double SearchShownAfter = 0.3;
 
     private int RouteStart(MapGraph graph) => _routeFrom == 0 ? graph.Center : graph.NodeOf(_routeFrom);
 
@@ -87,6 +89,7 @@ internal sealed partial class ExplorerTab
             _unticked = _links != graph && between && _links.Route(from, to) == null && graph.Route(from, to) != null;
             if (_closed) open = null;
             _search = to < 0 || from < 0 || from == to || IsHidden(to) || IsHidden(from) || (_closed && wanted.Item6) ? null : new RouteSearch(_links, from, to, WantedRoutes, open);
+            _searchedSince = ImGui.GetTime();
             _allRoutes.Clear();
             _routes.Clear();
             ListRoutes();
@@ -254,7 +257,7 @@ internal sealed partial class ExplorerTab
         var chances = new List<string>();
         for (int step = 0; step + 1 < nodes.Length; step++)
         {
-            var (teleport, guard, ev, several) = StepTeleport(game, graph, nodes[step], nodes[step + 1]);
+            var (teleport, guard, ev, several) = StepTeleport(graph, nodes[step], nodes[step + 1]);
             all = Guard.Both(all, new Guard(guard.Needs, guard.Unless));
             if (guard.Odds.Chance) chances.Add($"chance in {Name(graph, nodes[step])}, {guard.Odds.Text}");
             string needs = guard.Text(game.Database, work.Translation) is { Length: > 0 } text ? "; " + text : "";
@@ -270,15 +273,15 @@ internal sealed partial class ExplorerTab
         return steps;
     }
 
-    private (WayTeleport Teleport, Guard Guard, string Event, string Several) StepTeleport(Game game, MapGraph graph, int from, int to)
+    private (WayTeleport Teleport, Guard Guard, string Event, string Several) StepTeleport(MapGraph graph, int from, int to)
     {
         var teleport = graph.Easiest(_links.Way(from, to), UsedState);
-        return (teleport, graph.Guards[teleport.Guard], EventLabel(game, teleport), Elsewhere(teleport));
+        return (teleport, graph.Guards[teleport.Guard], EventLabel(teleport), Elsewhere(teleport));
     }
 
-    private string EventLabel(Game game, WayTeleport teleport)
+    private string EventLabel(WayTeleport teleport)
     {
-        string through = teleport.Through > 0 ? $", calling common event {work.Label(teleport.Through, game.Database.CommonEventName(teleport.Through))}" : "";
+        string through = teleport.Through > 0 ? $", calling common event {work.Label(DbSections.CommonEvents, teleport.Through)}" : "";
         return $"EV{teleport.At.Event:0000}{through}";
     }
 
@@ -297,8 +300,7 @@ internal sealed partial class ExplorerTab
 
     private void DrawSteps(List<(MapTarget Target, string Label, string Detail)> steps, float indent)
     {
-        var style = ImGui.GetStyle();
-        float line = ImGui.GetTextLineHeight(), tall = line * 2f + style.ItemSpacing.Y * 0.5f, under = Em(1.4f);
+        float line = ImGui.GetTextLineHeight(), second = line + Whole(ImGui.GetStyle().ItemSpacing.Y * 0.5f), tall = second + line, under = Whole(Em(1.4f));
         var dl = ImGui.GetWindowDrawList();
         for (int i = 0; i < steps.Count; i++)
         {
@@ -311,7 +313,7 @@ internal sealed partial class ExplorerTab
             }
             float wide = ImGui.GetContentRegionAvail().X - indent;
             dl.AddText(at, ImGui.GetColorU32(ImGuiCol.Text), Fit(label, wide));
-            dl.AddText(at + new Vector2(under, line + style.ItemSpacing.Y * 0.5f), ImGui.GetColorU32(Gray), Fit(detail, wide - under));
+            dl.AddText(at + new Vector2(under, second), ImGui.GetColorU32(Gray), Fit(detail, wide - under));
             if (ImGui.IsItemHovered() && (ImGui.CalcTextSize(label).X > wide || ImGui.CalcTextSize(detail).X > wide - under)) WrappedTooltip(label + "\n" + detail);
             ImGui.PopID();
         }

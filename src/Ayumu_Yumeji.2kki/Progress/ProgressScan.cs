@@ -30,6 +30,7 @@ public sealed partial class ProgressScan
     public List<EffectFinding> Effects { get; } = [];
     public List<VisitFinding> Visits { get; } = [];
     public int Recorder { get; private set; }
+    public bool Whole { get; private set; } = true;
     public Dictionary<int, CommandPlace> FirstOn { get; } = [];
     public Dictionary<int, CommandPlace> Learned { get; } = [];
     public Dictionary<int, CommandPlace> FirstWrite { get; } = [];
@@ -88,7 +89,7 @@ public sealed partial class ProgressScan
                         each?.Invoke(map);
                         own.Part.Scan(id, map);
                     }
-                    catch (Exception ex) when (LcfIO.Failed(ex)) { }
+                    catch (Exception ex) when (LcfIO.Failed(ex)) { own.Part.Whole = false; }
                     own.Part.End(id, 0);
                     int n = Interlocked.Increment(ref done);
                     if (n % 64 == 0 || n == files.Length) progress?.Invoke(n, files.Length);
@@ -130,6 +131,7 @@ public sealed partial class ProgressScan
 
     private void Take(Part part)
     {
+        Whole &= part.Whole;
         foreach (var (map, ev, x, y) in part.Squares) Squares[(map, ev)] = (x, y);
         Replays.UnionWith(part.Replays);
         foreach (var (variable, at) in part.FirstWrite) FirstWrite[variable] = FirstWrite.TryGetValue(variable, out var known) ? Earlier(known, at) : at;
@@ -142,7 +144,7 @@ public sealed partial class ProgressScan
         {
             if (seen.Gained == 0) continue;
             FirstOn[id] = seen.First;
-            if (seen.Lost == 0 && id != options.DebugSwitch && !uses.Resets(id))
+            if (seen.Lost == 0 && id != options.DebugSwitch && !Temporary.Contains(id) && !uses.Resets(id))
                 Flags.Add(new FlagFinding(id, db.SwitchName(id), seen.First, reach.TurnsOn(id), reach.AskedElsewhere(id, uses.Setters[id])));
         }
         foreach (var (id, seen) in uses.Items.OrderBy(i => i.Key))

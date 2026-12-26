@@ -11,6 +11,8 @@ internal sealed partial class MapsTab
     private EventPage? _factsOf;
     private string _showsWhen = "", _startsBy = "", _graphic = "";
     private (Map Map, MapEvent Event, EventPage Page)? _commandsOn;
+    private (int Map, int Event, int Page) _commandsAt;
+    private readonly Dictionary<(int Map, int Event, int Page), ListPlace> _commandPlaces = [];
     private (int Map, int Event, int Page) _settingsInto;
 
     private readonly List<(int Id, string Name)> _eventNames = [];
@@ -21,6 +23,14 @@ internal sealed partial class MapsTab
         if (Map is { } map)
             foreach (var ev in map.Events.Values) _eventNames.Add((ev.Id, ev.Name));
         return _eventNames;
+    }
+
+    private void TurnCommandsTo((int Map, int Event, int Page) page)
+    {
+        if (page == _commandsAt) return;
+        _commandPlaces[_commandsAt] = _commands.Place;
+        _commands.Place = _commandPlaces.GetValueOrDefault(page, ListPlace.Top);
+        _commandsAt = page;
     }
 
     private void ApplyCommands(EventCommand[] list)
@@ -265,7 +275,7 @@ internal sealed partial class MapsTab
         ImGui.BeginDisabled(Locked);
         bool apply = Theme.PrimaryButton("OK", DialogButton);
         ImGui.EndDisabled();
-        if (apply)
+        if (apply || !Locked && EnterInBox())
         {
             var before = ev.Clone();
             page.SetRoute(draft, game.Encoding);

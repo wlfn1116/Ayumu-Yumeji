@@ -3,6 +3,7 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed class RarePage
 {
     private EventCommand[] _before = [], _after = [];
+    private RarePage? _around;
 
     internal RarePage(MapEvent ev, EventPage page)
     {
@@ -39,6 +40,17 @@ public sealed class RarePage
     internal int From { get; private init; }
     internal int To { get; private init; }
 
+    internal RarePage Now(RareRoll? shownBy)
+    {
+        var now = shownBy != null ? new RarePage(Event, Page, shownBy) : Roll != null ? Answering(Event, Page).First(AnswersLike) : new RarePage(Event, Page);
+        (now.On, now.Weight) = (On, Weight);
+        return now;
+    }
+
+    internal bool AnswersLike(RarePage other) => Roll is { } roll && other.Roll is { } its && Runs == other.Runs && its with { Shown = roll.Shown } == roll;
+
+    internal EventCommand[] Whole(EventCommand[] own) => _around == null ? own : _around.Whole(_around.Answer(own));
+
     internal bool AnswersWithAll => To == EventCommand.Body(Own).Count && Array.TrueForAll(Own[..From], c => c.Code == Cmd.Switch);
 
     internal EventCommand[] Answer(EventCommand[] with)
@@ -47,9 +59,13 @@ public sealed class RarePage
         return [.. with[..first], .. _before, .. EventCommand.Body(with)[first..].Select(c => c.Moved(1)), .. _after];
     }
 
-    internal static RarePage? Answering(MapEvent ev, EventPage page)
+    internal static IEnumerable<RarePage> Answering(MapEvent ev, EventPage page)
     {
-        var list = page.Commands;
+        for (var found = Answering(ev, page, page.Commands, null); found != null; found = found.AnswersWithAll ? Answering(ev, page, found.Own, found) : null) yield return found;
+    }
+
+    private static RarePage? Answering(MapEvent ev, EventPage page, EventCommand[] list, RarePage? around)
+    {
         foreach (var (roll, from, to) in RareRoll.In(list))
         {
             if (list[from].Indent > 0 || roll.PerDream) continue;
@@ -60,7 +76,7 @@ public sealed class RarePage
             var own = list[inside..otherwise.To];
             return new(ev, page)
             {
-                _before = list[start..inside], _after = list[otherwise.To..],
+                _before = list[start..inside], _after = list[otherwise.To..], _around = around,
                 Roll = roll, Runs = Array.Find(then.In(list).ToArray(), c => c.Code == Cmd.CallEvent && c.Arg(0) == 0)?.Arg(1) ?? 0,
                 Own = [.. list[..start], .. own.Select(c => c.Moved(-1)), .. list[CommandEdit.End(list, told)..]], From = start, To = start + own.Length,
             };

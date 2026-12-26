@@ -33,7 +33,7 @@ internal sealed partial class DatabaseTab
         bool fresh = RefreshRows(db, names, save, kind);
         string key = _section.Key;
         int picked = _picked.GetValueOrDefault(key);
-        if (!db.Table(_section).ContainsKey(picked) && _rows.Count > 0) _picked[key] = picked = _rows[0];
+        if ((picked < 1 || !db.Table(_section).ContainsKey(picked)) && _rows.Count > 0) _picked[key] = picked = _rows[0];
         StepRecord(ref picked);
         if (_chosenIn != _section || !_chosen.All(db.Table(_section).ContainsKey))
         {

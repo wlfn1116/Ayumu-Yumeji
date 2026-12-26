@@ -17,6 +17,7 @@ internal sealed class PlanPreview(Workspace work, Map map)
     private readonly CommandListView _alone = new() { Tools = false };
     private readonly List<(string Name, string Before, string After)> _facts = [];
     private readonly List<Planned> _rows = [];
+    private PlanPlace[] _order = [];
     private Planned? _selected;
     private EventPlan _plan = null!;
     private CommandText _after = null!;
@@ -28,7 +29,7 @@ internal sealed class PlanPreview(Workspace work, Map map)
     public bool Draw(Game game, Func<EventPlan> plan, HashSet<PlanPlace> dropped)
     {
         bool fresh = OpenAsked(Title, ref _open);
-        if (fresh) (_selected, _hands) = (null, false);
+        if (fresh) (_selected, _hands, _order) = (null, false, []);
         if (fresh) Take(game, plan());
         if (!BeginResizable(Title, "plan_preview", DialogAround(new Vector2(Em(72f), Em(42f))), DialogAround(new Vector2(Em(44f), Em(22f))))) return false;
         float foot = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.Y * 2f;
@@ -47,8 +48,9 @@ internal sealed class PlanPreview(Workspace work, Map map)
     {
         plan.After.Refresh();
         (_plan, _after) = (plan, new CommandText(plan.After, game.Tree, game.Encoding, work.Translation));
+        if (_order.Length == 0) _order = [.. plan.Places.Select(row => row.Place)];
         _rows.Clear();
-        _rows.AddRange(plan.Places);
+        _rows.AddRange(plan.Places.OrderBy(row => Array.IndexOf(_order, row.Place)));
         var place = _selected?.Place;
         if ((_rows.Find(row => place != null && row.Place == place) ?? _rows.Find(row => row.Clashes) ?? _rows.Find(row => row.Step != PlanStep.None) ?? _rows.FirstOrDefault()) is { } next) Select(next);
     }
@@ -57,7 +59,7 @@ internal sealed class PlanPreview(Workspace work, Map map)
     {
         var (section, on, id, _) = row.Place;
         return row is PlannedPage page ? $"{MapsTab.EventLabel(id, page.Event)}, page {page.Page}{(on == map.Id ? "" : $", {work.Text!.MapName(on)}")}"
-            : $"{Words.Capital(row.Label)} {work.Term((row.Step == PlanStep.Removed ? work.Game!.Database : _plan.After).Name(section!, id))}".TrimEnd();
+            : $"{Words.Capital(row.Label)} {work.Translated(section!.Struct, (row.Step == PlanStep.Removed ? work.Game!.Database : _plan.After).Name(section, id))}".TrimEnd();
     }
 
     private bool DrawList(bool fresh, HashSet<PlanPlace> dropped)
@@ -70,6 +72,7 @@ internal sealed class PlanPreview(Workspace work, Map map)
         TextColumn("Change", Steps.Max(TextWidth));
         if (hands) TextColumn(ByHand, ImGui.GetFrameHeight() + InnerGap + TextWidth("Keep"));
         HeadersRow("plan", _rows, fresh, Order);
+        if (fresh) ImGui.SetScrollY(MathF.Max(0f, _rows.IndexOf(_selected!) * GridRow - ImGui.GetWindowHeight() * 0.3f));
         foreach (int at in VisibleRows(_rows.Count))
         {
             var row = _rows[at];
@@ -119,7 +122,7 @@ internal sealed class PlanPreview(Workspace work, Map map)
 
     private void Select(Planned row)
     {
-        if (row != _selected) _hands = row is { ByHand: true, Step: PlanStep.None };
+        if (row != _selected) (_hands, _alone.Place) = (row is { ByHand: true, Step: PlanStep.None }, ListPlace.Top);
         _selected = row;
         _facts.Clear();
         (_single, _paired) = (null, false);

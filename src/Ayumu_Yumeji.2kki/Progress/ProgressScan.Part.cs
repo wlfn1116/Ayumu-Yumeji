@@ -31,6 +31,7 @@ public sealed partial class ProgressScan
         public readonly List<(int Map, int Event, int X, int Y)> Squares = [];
         public readonly Dictionary<int, CommandPlace> FirstWrite = [];
         public readonly HashSet<int> Replays = [];
+        public bool Whole = true;
 
         private static readonly int[] NoGuard = [];
         private readonly List<Frame> _stack = [];
@@ -42,9 +43,13 @@ public sealed partial class ProgressScan
         private readonly List<int> _atoms = [];
         private int _events;
 
+        private static int SwitchAtom(int id) => Math.Max(id, 0);
+
+        private static int ItemAtom(int id) => -Math.Max(id, 0);
+
         public void Scan(CommonEvent ce)
         {
-            Scan(ce.Commands, 0, ce.Id, 0, ce.UsesSwitch && ce.Trigger != 5 ? [ce.SwitchId] : []);
+            Scan(ce.Commands, 0, ce.Id, 0, ce.UsesSwitch && ce.Trigger != 5 ? [SwitchAtom(ce.SwitchId)] : []);
             End(0, ce.Id);
         }
 
@@ -74,7 +79,7 @@ public sealed partial class ProgressScan
             if ((a && cond.SwitchA == options.DebugSwitch) || (b && cond.SwitchB == options.DebugSwitch) || (item && cond.Item == options.DebugItem)) return null;
             if (!a && !b && !item) return NoGuard;
             _atoms.Clear();
-            foreach (int atom in (ReadOnlySpan<int>)[a ? cond.SwitchA : 0, b ? cond.SwitchB : 0, item ? -cond.Item : 0])
+            foreach (int atom in (ReadOnlySpan<int>)[a ? SwitchAtom(cond.SwitchA) : 0, b ? SwitchAtom(cond.SwitchB) : 0, item ? ItemAtom(cond.Item) : 0])
                 if (atom != 0 && !_atoms.Contains(atom)) _atoms.Add(atom);
             return [.. _atoms];
         }
@@ -104,12 +109,12 @@ public sealed partial class ProgressScan
                     else frame.ElseDead = true;
                     break;
                 case 0:
-                    if (first) frame.Then = c.Arg(1);
-                    else frame.Else = c.Arg(1);
+                    if (first) frame.Then = SwitchAtom(c.Arg(1));
+                    else frame.Else = SwitchAtom(c.Arg(1));
                     break;
                 case 4:
-                    if (first) frame.Then = -c.Arg(1);
-                    else frame.Else = -c.Arg(1);
+                    if (first) frame.Then = ItemAtom(c.Arg(1));
+                    else frame.Else = ItemAtom(c.Arg(1));
                     break;
                 case 1 when c.Arg(2) == 0 && c.Arg(4) == 0:
                     (frame.Var, frame.Value) = (c.Arg(1), c.Arg(3));

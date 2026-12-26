@@ -20,6 +20,7 @@ internal sealed partial class TranslationTab
         var e = po.Entries[_entry];
         if (_editFor != _entry)
         {
+            StopTyping();
             _editFor = _entry;
             _edit = e.Text;
             _faced = Faced(e);
@@ -45,10 +46,9 @@ internal sealed partial class TranslationTab
         if (next && Next()) _focusText = true;
     }
 
-    private void SetText(PoFile po, PoEntry e, string text)
+    private void SetText(PoFile po, PoEntry e)
     {
-        _edit = text;
-        e.SetText(text);
+        e.SetText(_edit);
         Edited(po);
     }
 
@@ -78,25 +78,23 @@ internal sealed partial class TranslationTab
     {
         bool previous = e.Fuzzy && e.Previous.Length > 0;
         string[] heads = previous ? ["Previous original", "Original", "Translation"] : ["Original", "Translation"];
-        float gap = ImGui.GetStyle().ItemSpacing.X, part = (ImGui.GetContentRegionAvail().X - gap * (heads.Length - 1)) / heads.Length, left = ImGui.GetCursorPosX();
+        float gap = ImGui.GetStyle().ItemSpacing.X, step = (ImGui.GetContentRegionAvail().X + gap) / heads.Length, left = ImGui.GetCursorPosX();
         for (int i = 0; i < heads.Length; i++)
         {
             if (i > 0) ImGui.SameLine(0, 0);
-            ImGui.SetCursorPosX(left + (part + gap) * i);
+            ImGui.SetCursorPosX(left + Whole(step * i));
             ColoredText(Gray, heads[i]);
         }
-        var size = new Vector2(part, height);
-        if (previous) ReadOnlyText("##tr_previous", e.Previous, guides, size);
-        ReadOnlyText("##tr_original", e.Original, guides, size);
+        Vector2 Size(int box) => new(Whole(step * (box + 1)) - Whole(step * box) - gap, height);
+        if (previous) ReadOnlyText("##tr_previous", e.Previous, guides, Size(0));
+        ReadOnlyText("##tr_original", e.Original, guides, Size(heads.Length - 2));
         if (_focusText) ImGui.SetKeyboardFocusHere();
         _focusText = false;
+        if (WasTyping("##tr_text")) KeepTypedOnEscape();
         var textGuides = TextGuides.Begin(_edit, guides);
-        bool typed = InputLines("##tr_text", ref _edit, size, work.ReadOnly ? ImGuiInputTextFlags.ReadOnly : ImGuiInputTextFlags.None);
+        bool typed = InputLines("##tr_text", ref _edit, Size(heads.Length - 1), work.ReadOnly ? ImGuiInputTextFlags.ReadOnly : ImGuiInputTextFlags.None);
         textGuides.End("##tr_text");
-        if (typed) SetText(po, e, _edit);
-        // ImGui puts the old text back on Escape. Keep what was typed instead.
-        if (!work.ReadOnly && ImGui.IsItemDeactivated() && ImGui.IsKeyPressed(ImGuiKey.Escape, false) && _edit != _kept) SetText(po, e, _kept);
-        else if (ImGui.IsItemActive()) _kept = _edit;
+        if (typed) SetText(po, e);
         return ImGui.IsItemDeactivated() && ImGui.GetIO().KeyCtrl && EnterKey();
     }
 
@@ -107,7 +105,11 @@ internal sealed partial class TranslationTab
         ImGui.BeginDisabled(work.ReadOnly);
         bool copyOriginal = ImGui.Button("Copy original");
         ImGui.EndDisabled();
-        if (copyOriginal) SetText(po, e, e.Original);
+        if (copyOriginal)
+        {
+            ReplaceLines("##tr_text", ref _edit, e.Original);
+            SetText(po, e);
+        }
         Tip("Copies the original text into the translation, useful for lines with only control codes.");
         buttons.Place(ButtonWidth("Next untranslated"));
         bool next = ImGui.Button("Next untranslated");

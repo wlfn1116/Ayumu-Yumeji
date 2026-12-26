@@ -6,52 +6,46 @@ public sealed partial class GameIndex
 {
     private sealed partial class Part
     {
-        public void Scan(EventCommand[] commands, int map, int ev, int page, int x, int y, bool root)
+        public void Scan(EventCommand[] commands, CommandPlace place, int x, int y, bool root)
         {
             Commands += commands.Length;
             Begin(commands);
-            _branches.Clear();
-            _guardIds.Clear();
-            _version++;
-            (_moved, _away, _followed) = (false, 0, 0);
+            (_player, _followed, _carries, _frame, _place) = (Whereabouts.AtHome, 0, false, null, place);
             for (int line = 0; line < commands.Length; line++)
             {
-                var at = new CommandPlace(map, ev, page, line);
-                var c = Entered(commands, line);
+                var at = place with { Line = line };
+                var c = commands[line];
+                Land(line);
                 if (c.RawText.Length > 0)
                 {
-                    texts.Add(at, c.Code, c.RawText);
+                    tables.Texts.Add(at, c.Code, c.RawText);
                     CommandTexts++;
                 }
                 Uses(c, at);
-                if (c.PartyTarget is { } to) Links.Add(new MapLink(at, x, y, to.Map, to.X, to.Y, GuardId(to.Map)));
+                if (c.PartyTarget is { } to) Links.Add(new MapLink(at, x, y, to.Map, to.X, to.Y, GuardId(line, to.Map)));
                 else if (c.PartyMapVariable > 0)
                 {
-                    VariableLinks.Add(at);
-                    var (variable, maps, toX, toY) = Destination(c);
-                    VariableTeleports.Add(new VariableTeleport(at, variable, maps, toX, toY, GuardId(maps != null && maps.Single(out int one) ? one : 0, Picks(c.PartyMapVariable))));
+                    var (variable, maps, toX, toY, picked) = Destination(c, line);
+                    VariableTeleports.Add(new VariableTeleport(at, variable, maps, toX, toY, GuardId(line, maps != null && maps.Single(out int one) ? one : 0, picked)));
                 }
-                else if (root && c.Code == Cmd.CallEvent) Call(c, at, 1);
+                else if (root && c.Code == Cmd.CallEvent) Call(c, line, at);
                 if (c.Code == Cmd.BreakLoop && CommandRules.BreakExit(commands, line) is var exit && exit.Misses(false)) LoopBreaks.Add(new LoopBreak(at, exit));
                 if (c.Code == Cmd.Weather) Weathers.Add(new WeatherUse(at, Weather.Of(c), Need.SetBeside(commands, line)));
                 Track(c, at);
             }
+            if (_carries && Page is { } page) Enter(page);
         }
 
-        private EventCommand Entered(EventCommand[] commands, int line)
-        {
-            var c = commands[line];
-            Land(line);
-            if (_branches.Count > 0 || c.Code == Cmd.Branch) Nest(c);
-            return c;
-        }
-
-        private (int Variable, Numbers? Maps, int X, int Y) Destination(EventCommand c)
+        private (int Variable, Numbers? Maps, int X, int Y, Picked Picked) Destination(EventCommand c, int line)
         {
             var (maps, variable) = Held(c.PartyMapVariable);
             bool recall = c.Code == Cmd.RecallLocation;
             int Fixed(int held) => held > 0 && Held(held).Maps is { } numbers && numbers.Single(out int number) ? number : -1;
-            return (variable, maps?.Copy(), Fixed(recall ? c.Arg(1) : c.Arg(3)), Fixed(recall ? c.Arg(2) : c.Arg(4)));
+            (int X, int Y) to = (Fixed(recall ? c.Arg(1) : c.Arg(3)), Fixed(recall ? c.Arg(2) : c.Arg(4)));
+            if (Drawn(maps, c.PartyMapVariable) is not { } draw) return (variable, maps?.Copy(), to.X, to.Y, default);
+            var picks = new Own(false, draw.Variable);
+            var rolled = Fit([draw, .. About(draw, Current.AskedAt(line, picks))]);
+            return (variable, rolled, to.X, to.Y, new Picked(picks, rolled.Size > 1 ? new Odds(1, rolled.Size) : default));
         }
 
         private const int Equips = 2, Reads = 2, Sets = 3;
@@ -62,7 +56,7 @@ public sealed partial class GameIndex
             {
                 case Cmd.Switch:
                     if (c.Arg(0) == 0) Add(Switches, c.Arg(1), at, UseKind.Write, c.Arg(3));
-                    else if (c.Arg(0) == 1) SwitchRanges.Add(new RangeUse(at, c.Arg(1), c.Arg(2), UseKind.Write, (byte)c.Arg(3)));
+                    else if (c.Arg(0) == 1) SwitchRanges.Add(RangeUse.Of(at, c.Arg(1), c.Arg(2), UseKind.Write, (byte)c.Arg(3)));
                     else Add(Variables, c.Arg(1), at, UseKind.Pointer);
                     break;
                 case Cmd.Variable: VariableUses(c, at); break;
@@ -71,7 +65,14 @@ public sealed partial class GameIndex
                 case Cmd.OpenShop:
                     for (int i = 4; i < c.Args.Length; i++) Add(Items, c.Arg(i), at, UseKind.Sale);
                     break;
-                case Cmd.MoveEvent: RouteUses(MoveRoute.Switches(c), at); break;
+                case Cmd.MoveEvent:
+                    ValueRead(Mode(c, 2, 2), c.Arg(0), at);
+                    RouteUses(MoveRoute.Switches(c), at);
+                    break;
+                case Cmd.CallCommand:
+                    FormUses(c, at);
+                    GivenUses(c, at);
+                    break;
                 default: FormUses(c, at); break;
             }
             if (c.Code == Cmd.EscapeTarget) PointMaps.Add(c.Arg(0));
@@ -79,6 +80,7 @@ public sealed partial class GameIndex
             else if (c.Code == Cmd.ShowStringPicture) StringPictureUses(c, at);
             else if (c.Code == Cmd.Script) ScriptResultUses(c, at);
             else if (c.Code == Cmd.ControlStrings) NameUses(c, at);
+            else if (PickedCall.Of(c, at) is { } picked) PickedCalls.Add(picked);
             if (at.Map > 0 && c.ShownPictureNumber is > 0 and var picture) MapPictures.Add(picture);
             TextUses(c, at);
             foreach (var uses in CommandExpressions.Of(c)) Expression(uses, at);
@@ -95,7 +97,7 @@ public sealed partial class GameIndex
             switch (c.Arg(0))
             {
                 case 0: Add(Variables, c.Arg(1), at, UseKind.Write, c.Arg(3), value); break;
-                case 1: VariableRanges.Add(new RangeUse(at, c.Arg(1), c.Arg(2), UseKind.Write, (byte)c.Arg(3), value)); break;
+                case 1: VariableRanges.Add(RangeUse.Of(at, c.Arg(1), c.Arg(2), UseKind.Write, (byte)c.Arg(3), value)); break;
                 case 2: Add(Variables, c.Arg(1), at, UseKind.Pointer); break;
                 case 3:
                     Add(Variables, c.Arg(1), at, UseKind.Pointer);
@@ -156,6 +158,8 @@ public sealed partial class GameIndex
             foreach (int id in uses.ReadItems) Add(Items, id, at, UseKind.Read);
             foreach (int id in uses.ReadActors) Add(Actors, id, at, UseKind.Read);
             foreach (int id in uses.WriteSwitches) Add(Switches, id, at, UseKind.Write, Sets);
+            foreach (var run in uses.Runs)
+                (run.Kind == ExpressionKind.Switch ? SwitchRanges : VariableRanges).Add(new RangeUse(at, run.First, run.Last, run.Written ? UseKind.Write : UseKind.Read, (byte)(run.Kind != ExpressionKind.Switch ? 0 : run.Written ? Sets : Reads)));
         }
 
         private void VariableOperand(EventCommand c, CommandPlace at)
@@ -185,8 +189,9 @@ public sealed partial class GameIndex
                 case 20: Nibbles(10, 6, 7, 8, 9); break;
                 case 22: Nibbles(5, 6, 7, 8, 9); break;
                 case 23 or 24 or 25:
-                    Named(Variables, A(5) & 15, A(6), at);
-                    ValueRead(A(5) >> 4 & 15, A(7), at);
+                    if (Mode(c, 5, 0) == 0) ArrayUses(Variables, VariableRanges, A(6), Constant(c, 5, 1, 7), at, UseKind.Read);
+                    else Add(Variables, A(6), at, UseKind.Pointer);
+                    ValueRead(Mode(c, 5, 1), A(7), at);
                     break;
             }
         }
@@ -205,7 +210,7 @@ public sealed partial class GameIndex
                     case ParamKind.State: Add(States, id, at, UseKind.Write, c.Arg(c.Code == Cmd.ChangeEnemyState ? 1 : 2)); break;
                     case ParamKind.Actor when c.Code is Cmd.GetBattleInfo or Cmd.GetGameInfo or Cmd.BattleBranch: Add(Actors, id, at, UseKind.Read); break;
                     case ParamKind.Actor: Add(Actors, id, at, UseKind.Write, c.Code == Cmd.Party ? c.Arg(0) + 1 : 0); break;
-                    case ParamKind.CommonEvent: Add(Calls, id, at, UseKind.Read, 0, !at.InBattle && shared.Transfers(id) ? GuardId(-id) : int.MinValue); break;
+                    case ParamKind.CommonEvent: Add(Calls, id, at, UseKind.Read, !at.InBattle && shared.Transfers(id) && Skips(at.Line) ? Use.Skipped : 0); break;
                     case ParamKind.Switch: NumberUses(c, at, param, id, Switches, SwitchRanges); break;
                     case ParamKind.Variable: NumberUses(c, at, param, id, Variables, VariableRanges); break;
                     case ParamKind.StringVariable: NumberUses(c, at, param, id, Strings, StringRanges); break;
@@ -216,10 +221,9 @@ public sealed partial class GameIndex
         private void NumberUses(EventCommand c, CommandPlace at, ParamDef param, int id, List<Entry> table, List<RangeUse> ranges)
         {
             if (param.Points || param.Through) Add(table, id, at, UseKind.Pointer);
-            else if (!param.Writes) Add(table, id, at, UseKind.Read, param.Kind == ParamKind.Switch ? Reads : 0);
-            else if (param.Until >= 0 && id > 0) ranges.Add(new RangeUse(at, Math.Min(id, c.Arg(param.Until)), Math.Max(id, c.Arg(param.Until)), UseKind.Write));
-            else if (param.Run > 1 && id > 0) ranges.Add(new RangeUse(at, id, id + param.Run - 1, UseKind.Write));
-            else Add(table, id, at, UseKind.Write, param.Kind == ParamKind.Switch ? Turned(c) : 0);
+            else if (param.Until >= 0 && id > 0) ranges.Add(RangeUse.Of(at, id, c.Arg(param.Until), param.Writes ? UseKind.Write : UseKind.Read));
+            else if (!param.Writes) ArrayUses(table, ranges, id, Count(c, param), at, UseKind.Read, param.Kind == ParamKind.Switch ? Reads : 0);
+            else ArrayUses(table, ranges, id, Count(c, param), at, UseKind.Write, param.Kind == ParamKind.Switch ? Turned(c) : 0);
         }
 
         private static int Turned(EventCommand c) => c.Code switch

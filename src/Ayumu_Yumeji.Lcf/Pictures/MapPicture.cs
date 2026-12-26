@@ -96,7 +96,7 @@ public static class MapPicture
                     {
                         int column = Column(x);
                         if (column < 0) continue;
-                        int lower = _map.LowerAt(column, row), upper = _map.UpperAt(column, row);
+                        int lower = TileId.InLower(_map.LowerAt(column, row)), upper = TileId.InUpper(_map.UpperAt(column, row));
                         if (tiles.LowerAbove(lower) == above) tiles.Draw(canvas, wide, x * size, y * size, lower, 0, 0);
                         if (tiles.UpperAbove(upper) == above) tiles.Draw(canvas, wide, x * size, y * size, upper, 0, 0);
                     }

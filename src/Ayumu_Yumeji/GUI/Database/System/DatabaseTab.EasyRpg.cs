@@ -183,6 +183,7 @@ internal sealed partial class DatabaseTab
         ImGui.BeginDisabled(work.ReadOnly);
         bool apply = Theme.PrimaryButton("OK", DialogButton);
         ImGui.EndDisabled();
+        apply |= !work.ReadOnly && EnterInBox();
         ImGui.SameLine();
         if (apply) EasyApply(of);
         if (apply | CancelButton()) ImGui.CloseCurrentPopup();

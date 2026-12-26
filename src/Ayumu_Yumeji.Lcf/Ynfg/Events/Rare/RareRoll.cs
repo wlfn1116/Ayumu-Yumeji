@@ -6,13 +6,13 @@ internal sealed record RareRoll(int Variable, int Highest)
 {
     public int Misses, Grows, Done, BetterChance;
     public Test? Better;
-    public bool PerDream, Tells;
+    public bool PerDream, Tells, HidesOnEntering;
     public List<RareShown> Shown = [];
 
     public static IEnumerable<(RareRoll Roll, int From, int To)> In(EventCommand[] list)
     {
         for (int i = 0; i < list.Length; i++)
-            if (Rolls(list[i]) && list[i].Arg(5) == 1 && !Lucky(list, i)) yield return Read(list, i);
+            if (Rolls(list[i]) && (list[i].Arg(5), list[i].Arg(6)) is (1, > 0) && !Lucky(list, i)) yield return Read(list, i);
     }
 
     public static IEnumerable<(MapEvent Event, EventPage Page, RareRoll Roll)> On(Map map)
@@ -31,9 +31,16 @@ internal sealed record RareRoll(int Variable, int Highest)
     {
         var to = new CommandWriter(db);
         to.Set(Variable, 0);
-        foreach (var shown in Shown) to.Turn(shown.Switch, false);
+        Hide(to);
         return to.Lines;
     }
+
+    private void Hide(CommandWriter to)
+    {
+        foreach (var shown in Shown) to.Turn(shown.Switch, false);
+    }
+
+    public static EventCommand[][] ResetsOn(Map map, Database db) => [.. On(map).Where(rolling => !rolling.Roll.PerDream).Select(rolling => rolling.Roll.Resets(db))];
 
     public EventCommand[] OnEntering(Database db)
     {
@@ -48,11 +55,15 @@ internal sealed record RareRoll(int Variable, int Highest)
             if (Done > 0) to.If(Test.Off(Done), Once, PerDream ? null : () => to.Set(Variable, 0));
             else Once();
         }
-        if (PerDream) to.If(Test.Is(Variable, 0), Unless);
+        if (PerDream) to.If(Test.Is(Variable, 0), () =>
+        {
+            if (!HidesOnEntering) Hide(to);
+            Unless();
+        });
         else Unless();
         foreach (var (shown, from, upTo) in Shown)
         {
-            to.Turn(shown, false);
+            if (!PerDream || HidesOnEntering) to.Turn(shown, false);
             to.If(Test.AtLeast(Variable, from), () =>
             {
                 if (upTo < Highest) to.If(Test.AtMost(Variable, upTo), () => to.Turn(shown, true));
@@ -129,6 +140,7 @@ internal sealed record RareRoll(int Variable, int Highest)
                 if (Test.Of(list[branch]) is { } test && test.Variable == roll.Variable) (least, most) = (test.Least?.Value ?? least, test.Most?.Value ?? most);
             if (least > 0 && turned.Arg(1) != roll.Done) roll.Shown.Add(new(turned.Arg(1), least, most));
         }
+        roll.HidesOnEntering = roll.PerDream && Array.Exists(list, c => c.Indent == 0 && roll.Shown.Exists(shown => EffectParts.Switches(c, shown.Switch, on: false)));
         return (roll, from, Math.Max(told, CommandEdit.End(list, from)));
     }
 }

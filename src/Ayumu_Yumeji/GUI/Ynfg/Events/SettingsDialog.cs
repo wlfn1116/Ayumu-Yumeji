@@ -127,7 +127,9 @@ internal abstract class SettingsDialog<T, TOf>(Workspace workspace, Map map, New
         ImGui.BeginGroup();
         if (Differs(setting))
         {
-            if (FieldButton(Id(Different, "##", text), MathF.Max(width > 0f ? width : Field, ButtonWidth(Different)))) Give(setting);
+            ImGui.PushID(Array.IndexOf(All, setting));
+            if (FieldButton(Different, MathF.Max(width > 0f ? width : Field, ButtonWidth(Different)))) Give(setting);
+            ImGui.PopID();
             help = "Click it to give all of them the same.";
         }
         else

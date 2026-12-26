@@ -12,15 +12,13 @@ public sealed partial class MapGraph
         private readonly Dictionary<int, int> _nodes;
         private readonly int _mostTargets = AnalysisLimits.Current.Targets;
         private readonly GuardTable _guards = new();
-        private readonly Dictionary<(int, int), int> _joined = [];
         private readonly Dictionary<int, (int Variable, CommandPlace Set)[]> _setOnce = [];
+        private readonly Dictionary<int, CommandPlace?> _onlySets = [];
         private readonly Dictionary<int, (int Low, int High)?> _rolls = [];
-        private readonly Dictionary<int, Callers> _callers = [];
+        private readonly HashSet<(CommandPlace At, int From, int Guard)> _called = [];
         private readonly Dictionary<(int From, int To), List<WayTeleport>> _ways = [];
-        private readonly Dictionary<(int Node, int X, int Y), int> _landings = [];
+        private readonly HashSet<(int Node, int X, int Y, CommandPlace By, int Caller)> _landings = [];
         public readonly List<Lead>?[] From, Into;
-
-        private sealed record Callers(List<(CommandPlace Call, int Guard)> OncePerMap, List<(CommandPlace Call, int Guard)> All);
 
         public Guard[] Guards => _guards.ToArray();
 
@@ -31,12 +29,11 @@ public sealed partial class MapGraph
             foreach (var link in index.Links)
                 if (link.At.Map > 0 && nodes.TryGetValue(link.At.Map, out int from)) AddOnMap(link, from);
             foreach (var teleport in index.VariableTeleports)
-                if (!teleport.At.InCommonEvent && Drawn(teleport.Maps)) Spread(teleport.At, 0, teleport.Maps, teleport.Guard, teleport.X, teleport.Y);
-            foreach (var link in index.Links)
-                if (link.At.Map == 0 && nodes.TryGetValue(link.ToMap, out int to)) AddCalled(link, to);
+                if (!teleport.At.InCommonEvent && Drawn(teleport.Maps)) Spread(teleport.At, teleport.At, 0, teleport.Maps, teleport.Guard, teleport.X, teleport.Y);
             foreach (var called in index.CalledTeleports)
-                if (called.Call.Map > 0 && Drawn(called.Maps))
-                    Spread(called.Call, called.At.InCommonEvent ? called.At.Event : 0, called.Maps, called.Guard, called.X, called.Y);
+                if (called.Call.Map <= 0) continue;
+                else if (called.Fixed) AddCalled(called);
+                else if (Drawn(called.Maps)) Spread(called.Call, called.OnMap, called.Through, called.Maps, called.Guard, called.X, called.Y);
         }
 
         private bool Drawn([NotNullWhen(true)] Numbers? maps) => maps is { Anything: false } && maps.Size <= _mostTargets;
@@ -45,19 +42,19 @@ public sealed partial class MapGraph
         {
             int to = _nodes.GetValueOrDefault(link.ToMap, -1), guard = Visit(link.Guard, link.At.Map);
             AddLead(to, new Lead(link.At, link.ToMap, link.ToX, link.ToY, guard, false, link.X, link.Y));
-            if (link.At.Map != link.ToMap && to >= 0) Add(from, to, new WayTeleport(link.At, link.X, link.Y, 0, guard, false), link.ToX, link.ToY);
+            if (link.At.Map != link.ToMap && to >= 0) Add(from, to, new WayTeleport(link.At, link.X, link.Y, 0, guard, false), link.ToX, link.ToY, link.At);
         }
 
-        private void AddCalled(MapLink link, int to)
+        private void AddCalled(CalledTeleport called)
         {
-            var callers = CallersOf(link.At.Event);
-            foreach (var (call, guard) in callers.OncePerMap)
-                if (call.Map != link.ToMap) Add(_nodes[call.Map], to, new WayTeleport(call, -1, -1, link.At.Event, Visit(Join(guard, link.Guard), call.Map), false), link.ToX, link.ToY);
-            foreach (var (call, guard) in callers.All)
-                AddLead(to, new Lead(call, link.ToMap, link.ToX, link.ToY, Visit(Join(guard, link.Guard), call.Map), false));
+            if (!called.Maps!.Single(out int map) || !_nodes.TryGetValue(map, out int to) || !_nodes.TryGetValue(called.Call.Map, out int from)) return;
+            int guard = Visit(called.Guard, called.Call.Map);
+            AddLead(to, new Lead(called.Call, map, called.X, called.Y, guard, false));
+            if (from != to && _called.Add((called.At, from, guard)))
+                Add(from, to, new WayTeleport(called.Call, -1, -1, called.Through, guard, false), called.X, called.Y, called.OnMap);
         }
 
-        private void Spread(CommandPlace at, int through, Numbers maps, int way, int toX, int toY)
+        private void Spread(CommandPlace at, CommandPlace onMap, int through, Numbers maps, int way, int toX, int toY)
         {
             if (!_nodes.TryGetValue(at.Map, out int from)) return;
             int guard = Visit(way, at.Map);
@@ -65,7 +62,7 @@ public sealed partial class MapGraph
             foreach (int map in maps.All())
             {
                 if (map == at.Map || !_nodes.TryGetValue(map, out int to)) continue;
-                Add(from, to, new WayTeleport(at, -1, -1, through, guard, several), toX, toY);
+                Add(from, to, new WayTeleport(at, -1, -1, through, guard, several), toX, toY, onMap, at.Event);
                 AddLead(to, new Lead(at, map, toX, toY, guard, several));
             }
         }
@@ -73,12 +70,13 @@ public sealed partial class MapGraph
         private void AddLead(int to, Lead lead)
         {
             if (_nodes.TryGetValue(lead.At.Map, out int from)) (From[from] ??= []).Add(lead);
-            if (to >= 0) (Into[to] ??= []).Add(lead);
+            if (to >= 0 && !_guards[lead.Guard].OnlyCalled) (Into[to] ??= []).Add(lead);
         }
 
-        private void Add(int from, int to, WayTeleport teleport, int toX, int toY)
+        private void Add(int from, int to, WayTeleport teleport, int toX, int toY, CommandPlace onMap, int caller = 0)
         {
-            if (toX >= 0 && toY >= 0) _landings[(to, toX, toY)] = _landings.GetValueOrDefault((to, toX, toY)) + 1;
+            if (_guards[teleport.Guard].Never) return;
+            if (toX >= 0 && toY >= 0) _landings.Add((to, toX, toY, onMap, caller));
             if (!_ways.TryGetValue((from, to), out var way)) _ways[(from, to)] = way = [];
             foreach (ref var known in CollectionsMarshal.AsSpan(way))
             {
@@ -88,10 +86,6 @@ public sealed partial class MapGraph
             }
             way.Add(teleport);
         }
-
-        private int Join(int a, int b) =>
-            a == 0 ? b : b == 0 || a == b ? a
-            : _joined.TryGetValue((a, b), out int id) ? id : _joined[(a, b)] = _guards.Id(Guard.Both(_guards[a], _guards[b]));
 
         private int Visit(int guard, int map)
         {
@@ -110,48 +104,19 @@ public sealed partial class MapGraph
         {
             var found = new List<(int Variable, CommandPlace Set)>();
             foreach (var need in guard.Needs)
-                if (need.Kind == NeedKind.Variable && !found.Exists(known => known.Variable == need.Id) && _index.OnlySet(need.Id) is { } set) found.Add((need.Id, set));
+                if (need.Kind == NeedKind.Variable && !found.Exists(known => known.Variable == need.Id) && OnlySet(need.Id) is { } set) found.Add((need.Id, set));
             return [.. found];
         }
+
+        private CommandPlace? OnlySet(int variable) =>
+            _onlySets.TryGetValue(variable, out var set) ? set : _onlySets[variable] = _index.OnlySet(variable);
 
         private (int Low, int High)? VisitRoll(CommandPlace set, int variable) =>
             LcfIO.Readable(() => _game.LoadMap(set.Map))?.Events.GetValueOrDefault(set.Event) is { Pages: [{ Trigger: EventPage.Parallel, Condition.Flags: 0 } page] }
             && page.Commands is [{ Code: Cmd.Variable } roll, .. var others]
             && Array.Find(others, c => !c.TurnsOrTests) is { Code: Cmd.EraseEvent, Indent: 0 }
-            && roll.Arg(0) == 0 && roll.Arg(1) == variable && roll.Arg(3) == 0 && roll.Arg(4) == 3 && roll.Arg(6) > roll.Arg(5)
+            && roll.Arg(0) == 0 && roll.Arg(1) == variable && roll.Arg(3) == 0 && Assignment.OperandOf(roll) == Assignment.Rolled && roll.Arg(6) > roll.Arg(5)
                 ? (roll.Arg(5), roll.Arg(6)) : null;
-
-        private Callers CallersOf(int commonEvent)
-        {
-            if (_callers.TryGetValue(commonEvent, out var known)) return known;
-            var calls = new Dictionary<CommandPlace, List<int>>();
-            var reached = new Dictionary<int, List<int>> { [commonEvent] = [0] };
-            var queue = new Queue<(int Common, int Guard)>([(commonEvent, 0)]);
-            while (queue.TryDequeue(out var next))
-            {
-                if (!_index.CommonEventCalls.TryGetValue(next.Common, out var uses)) continue;
-                foreach (var use in uses)
-                {
-                    int guard = Join(Math.Max(0, use.Value), next.Guard);
-                    if (use.At.InCommonEvent)
-                    {
-                        if (Adds(reached, use.At.Event, guard)) queue.Enqueue((use.At.Event, guard));
-                    }
-                    else if (_nodes.ContainsKey(use.At.Map)) Adds(calls, use.At, guard);
-                }
-            }
-            List<(CommandPlace Call, int Guard)> all = [.. calls.SelectMany(call => call.Value, (call, guard) => (call.Key, guard))];
-            return _callers[commonEvent] = new Callers([.. all.DistinctBy(way => (way.Call.Map, way.Guard)).OrderBy(way => way.Call)], all);
-        }
-
-        private bool Adds<T>(Dictionary<T, List<int>> ways, T to, int guard) where T : notnull
-        {
-            if (!ways.TryGetValue(to, out var known)) ways[to] = known = [];
-            if (known.Exists(way => _guards[way].Covers(_guards[guard]))) return false;
-            known.RemoveAll(way => _guards[guard].Covers(_guards[way]));
-            known.Add(guard);
-            return true;
-        }
 
         public MapPair[] Pairs(Guard[] guards)
         {
@@ -170,14 +135,14 @@ public sealed partial class MapGraph
         {
             int[] counts = new int[_nodes.Count];
             foreach (var teleport in _index.VariableTeleports)
-                if (!teleport.At.InCommonEvent && !Drawn(teleport.Maps)) Count(teleport.At.Map);
+                if (!teleport.At.InCommonEvent && !Drawn(teleport.Maps)) Count(teleport.At.Map, teleport.Guard);
             foreach (var called in _index.CalledTeleports)
-                if (called.Call.Map > 0 && !Drawn(called.Maps)) Count(called.Call.Map);
+                if (called.Call.Map > 0 && !called.Fixed && !Drawn(called.Maps)) Count(called.Call.Map, called.Guard);
             return counts;
 
-            void Count(int map)
+            void Count(int map, int guard)
             {
-                if (_nodes.TryGetValue(map, out int node)) counts[node]++;
+                if (_nodes.TryGetValue(map, out int node) && !_index.Guards[guard].Never) counts[node]++;
             }
         }
 
@@ -186,7 +151,7 @@ public sealed partial class MapGraph
             var arrivals = new (int X, int Y)[_nodes.Count];
             Array.Fill(arrivals, (-1, -1));
             int[] most = new int[_nodes.Count];
-            TakeMost(_landings);
+            TakeMost(_landings.CountBy(landing => (landing.Node, landing.X, landing.Y)));
             var own = new Dictionary<(int Node, int X, int Y), int>();
             foreach (var link in _index.Links)
                 if (link.At.Map == link.ToMap && _nodes.TryGetValue(link.ToMap, out int node) && most[node] == 0)
@@ -195,7 +160,7 @@ public sealed partial class MapGraph
             if (start >= 0) arrivals[start] = (tree.StartX, tree.StartY);
             return arrivals;
 
-            void TakeMost(Dictionary<(int Node, int X, int Y), int> landings)
+            void TakeMost(IEnumerable<KeyValuePair<(int Node, int X, int Y), int>> landings)
             {
                 foreach (var ((node, x, y), landed) in landings.OrderBy(l => l.Key))
                     if (landed > most[node]) (most[node], arrivals[node]) = (landed, (x, y));

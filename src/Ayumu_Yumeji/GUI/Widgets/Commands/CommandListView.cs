@@ -16,6 +16,8 @@ internal sealed partial class CommandListView
     private int _menuLine = -1;
     private int _mark = -1;
     private bool _scrollToMark;
+    private Vector2 _scroll;
+    private bool _placed;
     private int _picked = -1;
     private readonly HashSet<int> _chosen = [];
     private int _anchor = -1;
@@ -64,6 +66,18 @@ internal sealed partial class CommandListView
         _litStale = true;
     }
 
+    public ListPlace Place
+    {
+        get => new(_picked, _scroll, _box.Scroll);
+        set
+        {
+            Deselect();
+            (_commands, _picked, _scroll, _placed, _box.Scroll) = ([], value.Line, value.Scroll, true, value.Script);
+        }
+    }
+
+    public void ForgetGame() => (_text, _preview) = (null, null);
+
     private static Vector4 MarkColor(LineMark mark) => mark switch { LineMark.Added => Theme.Added, LineMark.Removed => Theme.Removed, _ => Theme.Changed };
 
     private static CommandContext Rules(Workspace work, Game game, int mapId)
@@ -84,6 +98,7 @@ internal sealed partial class CommandListView
         if (ReferenceEquals(commands, _commands) && ReferenceEquals(text, _text) && _versions == versions && ReferenceEquals(runtime, _runtime)) return;
         bool same = ReferenceEquals(commands, _commands) || ReferenceEquals(commands, _replacedWith);
         _replacedWith = null;
+        int up = _takeKeys ? 0 : MovedUp(_commands, commands);
         (_commands, _text, _versions, _runtime) = (commands, text, versions, runtime);
         _lines = text.Describe(commands, mapId, Battle);
         _kinds = new CommandKind[commands.Length];
@@ -97,7 +112,14 @@ internal sealed partial class CommandListView
         }
         if (same) return;
         _mark = -1;
+        if (up > 0) (_picked, _takeKeys) = (_picked - up, Focused);
         Choose(_picked < commands.Length ? _picked : -1);
+    }
+
+    private int MovedUp(EventCommand[] before, EventCommand[] now)
+    {
+        int gone = before.Length - now.Length;
+        return gone > 0 && _picked >= gone && _picked < before.Length && CommandEdit.Same(before[_picked..], now[(_picked - gone)..]) ? gone : 0;
     }
 
     private void Choose(int line)
@@ -172,9 +194,8 @@ internal sealed partial class CommandListView
 
     public void Mark(int line)
     {
-        _mark = line;
-        _scrollToMark = line >= 0;
-        if (line >= 0) (_picked, _anchor, _takeKeys) = (line, line, true);
+        Focus(line);
+        (_mark, _scrollToMark) = (line, true);
     }
 
     private static readonly Dictionary<CommandKind, ThemeColor> KindColors = new()
@@ -220,6 +241,13 @@ internal sealed partial class CommandListView
         ImGui.BeginChild(id, new Vector2(0, height), ImGuiChildFlags.Borders, ImGuiWindowFlags.HorizontalScrollbar | (_aligned != null ? paired : ImGuiWindowFlags.None));
         if (_commands.Length == 0) ColoredText(Gray, "No commands.");
         float rowHeight = ImGui.GetTextLineHeightWithSpacing();
+        if (_placed)
+        {
+            ImGui.SetScrollX(_scroll.X);
+            ImGui.SetScrollY(_scroll.Y);
+            _placed = false;
+        }
+        else _scroll = new Vector2(ImGui.GetScrollX(), ImGui.GetScrollY());
         if (_scrollToMark && _mark >= 0)
         {
             ImGui.SetScrollY(MathF.Max(0f, _mark * rowHeight - ImGui.GetWindowHeight() * 0.35f));
@@ -231,9 +259,9 @@ internal sealed partial class CommandListView
             _takeKeys = false;
             if (_picked < 0 || _picked >= _commands.Length) ImGui.SetWindowFocus();
         }
-        if (_editNext >= 0 && _editNext < _commands.Length)
+        if (_editNext >= 0)
         {
-            BeginEdit(work, _editNext);
+            if (_editNext < _commands.Length) BeginEdit(work, _editNext);
             _editNext = -1;
         }
 
@@ -382,7 +410,7 @@ internal sealed partial class CommandListView
         ColoredText(PrefixGray, _numbers[i]);
         ImGui.SameLine(0, 0);
         float further = c.Code switch { Cmd.MessageLine => look.Text, Cmd.CommentLine => look.Comment, Cmd.ScriptLine => look.Script, _ => 0f };
-        ImGui.SetCursorPosX(start + look.Numbers + ImGui.GetStyle().ItemSpacing.X + c.Indent * look.Indent + further);
+        ImGui.SetCursorPosX(start + look.Numbers + ImGui.GetStyle().ItemSpacing.X + c.DepthAt(i) * look.Indent + further);
         if (Editable && c.Code is Cmd.EmptyLine or Cmd.End)
         {
             ColoredText(PrefixGray, "@>");

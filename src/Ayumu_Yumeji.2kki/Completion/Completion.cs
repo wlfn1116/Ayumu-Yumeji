@@ -50,7 +50,8 @@ public sealed partial class Completion
     {
         var tally = new Tally();
         Group walls = Add(tally, GroupKind.Wallpapers), sounds = Add(tally, GroupKind.SoundRoom), puzzles = Add(tally, GroupKind.Puzzles);
-        Guard(state, () => CountPc(state, tally, walls, sounds, puzzles, cancel), walls, sounds, puzzles);
+        var counted = state;
+        Guard(state, () => counted = CountPc(state, tally, walls, sounds, puzzles, cancel), walls, sounds, puzzles);
         cancel.ThrowIfCancellationRequested();
         var worlds = Add(tally, GroupKind.Worlds);
         Guard(state, () => CountWorlds(state, tally, worlds), worlds);
@@ -59,7 +60,12 @@ public sealed partial class Completion
         CountLists(state, tally);
         var other = Add(tally, GroupKind.Other);
         Guard(state, () => CountOther(state, tally, other), other);
-        foreach (var group in tally.Groups) Guard(state, () => Locate(group, state, tally), group);
+        tally.Usage = Usage(tally);
+        foreach (var group in tally.Groups)
+        {
+            var seen = group == walls || group == sounds ? counted : state;
+            Guard(seen, () => Locate(group, seen, tally), group);
+        }
         foreach (var group in tally.Groups.Where(g => g.Broken)) group.Entries.Clear();
         return tally;
     }
@@ -87,10 +93,10 @@ public sealed partial class Completion
 
     private static bool Sane(int got, int total) => total > 0 && got >= 0 && got <= total;
 
-    private void CountPc(RunState state, Tally tally, Group walls, Group sounds, Group puzzles, CancellationToken cancel)
+    private RunState CountPc(RunState state, Tally tally, Group walls, Group sounds, Group puzzles, CancellationToken cancel)
     {
         var s = _scheme;
-        if (walls.Broken && sounds.Broken && puzzles.Broken) return;
+        if (walls.Broken && sounds.Broken && puzzles.Broken) return state;
         int mark = state.Mark;
         try
         {
@@ -116,6 +122,7 @@ public sealed partial class Completion
             if (!puzzles.Broken) Guard(state, () => Puzzles(state, puzzles), puzzles);
             if (!walls.Broken) Guard(state, () => Wallpapers(state, walls, cancel), walls);
             if (!sounds.Broken) Guard(state, () => SoundRoom(state, sounds, cancel), sounds);
+            return state.Clone();
         }
         finally { state.Undo(mark); }
     }

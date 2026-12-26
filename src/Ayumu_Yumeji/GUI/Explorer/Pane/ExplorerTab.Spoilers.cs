@@ -39,7 +39,7 @@ internal sealed partial class ExplorerTab
         (_labels, _captions) = (new string[graph.Count], new string[graph.Count]);
         for (int node = 0; node < graph.Count; node++)
         {
-            string name = work.MapName(graph.Names[node]);
+            string name = UI.OneLine(work.MapName(graph.Names[node]));
             _labels[node] = Words.Numbered(graph.Ids[node], name);
             _captions[node] = name.Length > 0 ? name : _labels[node];
         }

@@ -30,7 +30,7 @@ internal sealed class RecordNames(Workspace work, string table)
             float font = ImGui.GetFontSize();
             if (_widestAt == font) return _widest;
             (_widest, _widestAt) = (0f, font);
-            for (int id = 1; id <= Count; id++) _widest = MathF.Max(_widest, ImGui.CalcTextSize(Name(id)).X);
+            for (int id = 1; id <= Count; id++) _widest = MathF.Max(_widest, ImGui.CalcTextSize(UI.OneLine(Name(id))).X);
             return _widest;
         }
     }

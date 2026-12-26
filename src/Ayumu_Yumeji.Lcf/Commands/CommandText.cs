@@ -146,7 +146,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
         while (end < commands.Length && commands[end].Code == Cmd.MessageLine) end++;
         if (found(string.Join('\n', commands[head..end].Select(line => line.Text(encoding)))) is { } text)
         {
-            string[] lines = [.. text.Split('\n').Select(GameText.Shown)];
+            string[] lines = GameText.Shown(text);
             for (int k = head; k < end; k++)
             {
                 int n = k - head;
@@ -163,7 +163,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
         for (int k = head + 1; k < commands.Length && !(commands[k].Code == Cmd.ChoiceEnd && commands[k].Indent == indent); k++)
             if (commands[k].Code == Cmd.ChoiceCase && commands[k].Indent == indent && commands[k].Arg(0) < 4) cases.Add(k);
         if (cases.Count == 0 || found(string.Join('\n', cases.Select(k => commands[k].Text(encoding)))) is not { } text) return;
-        string[] options = [.. GameText.Boxes(text).LastOrDefault() ?? []];
+        string[] options = [.. GameText.Boxes(text, message: false)[^1].DefaultIfEmpty("")];
         for (int n = 0; n < cases.Count && n < options.Length; n++) shown[cases[n]] = options[n];
         shown[head] = string.Join("/", cases.Select(k => shown[k] ?? commands[k].Text(encoding)));
     }

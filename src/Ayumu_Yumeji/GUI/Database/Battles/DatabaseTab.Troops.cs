@@ -16,7 +16,7 @@ internal sealed partial class DatabaseTab
     private (long Path, int Number) _troopMember, _troopPage, _troopPageShown;
     private int _troopEnemy = 1;
     private (long Path, int Member, Vector2 Grip, int X, int Y) _troopDrag;
-    private (Game? Game, string Name) _troopBackdrop;
+    private string? _troopBackdrop;
     private (int Version, int Files, string Name) _troopBackdropOwn;
     private readonly ButtonStrip _troopPageStrip = new();
     private readonly List<string> _troopPageLabels = [];
@@ -120,7 +120,7 @@ internal sealed partial class DatabaseTab
 
     private string TroopBackdrop(Game game, Database db)
     {
-        if (ReferenceEquals(_troopBackdrop.Game, game)) return _troopBackdrop.Name;
+        if (_troopBackdrop != null) return _troopBackdrop;
         if ((_troopBackdropOwn.Version, _troopBackdropOwn.Files) == (db.Version, game.FilesVersion)) return _troopBackdropOwn.Name;
         string name = _form.Str(LcfSchema.Struct("System"), db.Single(DbSections.System), "battletest_background");
         if (game.Asset("Backdrop", name) == null)
@@ -217,7 +217,7 @@ internal sealed partial class DatabaseTab
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         TextFitted(Gray, name.Length == 0 ? Words.None : name);
-        if (_graphics.Took(field, out string picked, out _)) _troopBackdrop = (game, picked);
+        if (_graphics.Took(field, out string picked, out _)) _troopBackdrop = picked;
         DrawBattleTest(game, db, test);
     }
 
@@ -267,7 +267,7 @@ internal sealed partial class DatabaseTab
         }
     }
 
-    private static float PairedNumber(float room, long least, long most) => Math.Clamp(MathF.Floor(room * 0.5f), Em(2.6f), NumberFits(ShortNumberWidth, least, most));
+    private static float PairedNumber(float room, long least, long most) => Math.Clamp(MathF.Floor(room * 0.5f), Whole(Em(2.6f)), NumberFits(ShortNumberWidth, least, most));
 
     private bool DrawTroopRows(StructDef def, SortedDictionary<int, ChunkList> members, ref int picked)
     {

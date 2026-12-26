@@ -50,7 +50,8 @@ public sealed class NpcPage : IHasSettings<Npc>
             EventPage? Reacting(Ability ability) => abilities.Known(ability).Select(id => Found(NpcRole.Reacting, id)).FirstOrDefault(found => found != null);
             var (hides, stops) = (Reacting(Ability.Hide), Reacting(Ability.Stop));
             var held = ((EventPage?[])[hides, stops]).OfType<EventPage>().Select(After).ToArray();
-            (Settings.Chase, Own) = Settings.Chase.Read(db, commands, Array.Find(held, own => own.Length > 1), 0);
+            Settings.Chase.Frequency = page.MoveFrequency;
+            (Settings.Chase, Own) = Settings.Chase.Read(all.System, commands, Array.Find(held, own => own.Length > 1 && !Calls(own, At.Event, page)), 0);
             Calm = page.Clone();
             bool silent = held is [{ Length: <= 1 }, ..] && Own.Length > 1;
             (Calm.Trigger, Calm.MoveType, Calm.MoveFrequency) = (silent ? EventPage.PlayerTouch : EventPage.ActionButton, EventPage.Wandering, stops?.MoveFrequency ?? CalmFrequency);
@@ -60,16 +61,17 @@ public sealed class NpcPage : IHasSettings<Npc>
                 (Calm.MoveType, Calm.MoveFrequency) = (hides.MoveType, hides.MoveFrequency);
                 Calm.TakeRoute(hides);
             }
-            (Settings.Chase.Speed, Settings.Chase.Frequency) = (page.MoveSpeed == Calm.MoveSpeed ? 0 : page.MoveSpeed, page.MoveFrequency);
+            Settings.Chase.Speed = page.MoveSpeed == Calm.MoveSpeed ? 0 : page.MoveSpeed;
         }
         else
         {
-            (Settings.Talk, Own) = NpcTalk.In(db, commands);
+            (Settings.Talk, Own) = NpcTalk.In(all.System, commands);
             Calm = page.Clone();
             if (chasing != null)
             {
-                (Settings.Chase, _) = Settings.Chase.Read(db, After(chasing), Own, marks.Hostile);
-                (Settings.Chase.Speed, Settings.Chase.Frequency) = (chasing.MoveSpeed == page.MoveSpeed ? 0 : chasing.MoveSpeed, chasing.MoveFrequency);
+                Settings.Chase.Frequency = chasing.MoveFrequency;
+                (Settings.Chase, _) = Settings.Chase.Read(all.System, After(chasing), Own, marks.Hostile);
+                Settings.Chase.Speed = chasing.MoveSpeed == page.MoveSpeed ? 0 : chasing.MoveSpeed;
             }
         }
         var sees = Found(NpcRole.Alarmed);
@@ -92,6 +94,8 @@ public sealed class NpcPage : IHasSettings<Npc>
     internal bool Provokes => _killings.Values.Any(killing => killing.Provokes);
     internal IEnumerable<EventPage> Recognized => _found.Where(found => !_killings.TryGetValue(found.Key, out var killing) || killing.Kills || killing.Provokes).Select(found => found.Value);
 
+    internal static bool Calls(EventCommand[] commands, int ev, EventPage page) => MapChange.Calling(commands, ev, ev, called => called == page.Number ? 0 : called) != null;
+
     internal EventPage? Found(NpcRole role, int key = 0) => _found.GetValueOrDefault((role, key));
 
     internal EventCommand[] SettingOff(EventPage page) => page.Commands[.._setsOff.GetValueOrDefault(page)];
@@ -108,20 +112,7 @@ public sealed class NpcPage : IHasSettings<Npc>
 
     public bool Holds(Setting<Npc> setting) => Made || NpcSettings.Talking.Contains(setting);
 
-    public Npc Wanted(Npc shown, Predicate<Setting<Npc>> touched)
-    {
-        var wanted = Settings.Copy();
-        void Take(IEnumerable<Setting<Npc>> settings)
-        {
-            foreach (var setting in settings) setting.Take(wanted, shown);
-        }
-        Take(NpcSettings.All.Where(setting => touched(setting) || !Holds(setting)));
-        if (!Made) return wanted;
-        if (wanted.Chases && !Settings.Chases) Take([NpcSettings.Start, NpcSettings.After, .. NpcSettings.Chased, .. NpcSettings.Caught]);
-        if (wanted.Dies && !Settings.Dies) Take(NpcSettings.Dying);
-        if (wanted.Struck && !Settings.Struck) Take(NpcSettings.Struck);
-        return wanted;
-    }
+    public Npc Wanted(Npc shown, Predicate<Setting<Npc>> touched) => ShownSettings.Wanted(this, NpcSettings.All, shown, touched);
 
     private static Chase Watched(NpcEvents all, NpcEvent npc, Chase usual)
     {

@@ -37,11 +37,11 @@ public static class NpcSettings
 
     public static readonly Setting<Npc>[]
         Talking = [Voice, Answer, TalkRuns],
-        Struck = [Animation, Scream],
-        Dying = [Money, MoneyAnimation, DeathRuns, Stays, Revives, Body],
-        Chased = [Notices, Distance, Facing, Keeps, Stops, Speed, Noticing],
-        Caught = [Catching, Holds, OwnCommands, CaughtRuns, Catch, Wakes, Place],
-        All = [Kind, Seeing, FearsWeapons, Kill, Scare, Call, Stop, Hide, .. Talking, .. Struck, .. Dying, Start, After, .. Chased, .. Caught];
+        All =
+        [
+            Kind, Seeing, FearsWeapons, Kill, Scare, Call, Stop, Hide, .. Talking, Animation, Scream, Money, MoneyAnimation, DeathRuns, Stays, Revives, Body, Start, After,
+            Notices, Distance, Facing, Keeps, Stops, Speed, Noticing, Catching, Holds, OwnCommands, CaughtRuns, Catch, Wakes, Place,
+        ];
 
     internal static readonly Setting<Npc>[]
         Lying = [Stays, Revives, Body],

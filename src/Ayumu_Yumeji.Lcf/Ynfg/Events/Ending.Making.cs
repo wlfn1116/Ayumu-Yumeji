@@ -2,8 +2,12 @@ namespace Ayumu_Yumeji.Lcf;
 
 public sealed partial class Ending
 {
-    private const int Second = 10, ScreenHeight = 240, ScreenMiddle = 160, RollingPerTenth = 3, FirstPicture = 19;
+    private const int Second = 10, ScreenHeight = 240, ScreenMiddle = 160, RollingPerTenth = 3, FirstPicture = 19, FarthestJump = 2;
     private const string Seen = " seen";
+
+    private int Jump => Enumerable.Range(1, FarthestJump).TakeWhile(far => Holds(x - far, y) && Holds(x + far, y) && Holds(x, y - far) && Holds(x, y + far)).Count();
+
+    private bool Holds(int x, int y) => map.Square(x, y) is var (column, line) && map.Holds(column, line);
 
     public void Make(NewRecords records)
     {
@@ -24,7 +28,7 @@ public sealed partial class Ending
         }
         if (on == null) Show(ending);
         int seen = After == AfterEnding.Title ? 0 : records.Switch(Name + Seen);
-        (ending.Trigger, ending.Commands) = (Trigger, Write(records, ending, seen));
+        (ending.Trigger, ending.Commands) = (Trigger, LeavingMap.Resetting(Write(records, ending, seen), map.Id, RareRoll.ResetsOn(change.Map, records.Database)));
         if (seen > 0)
         {
             afterwards.Condition = afterwards.Condition.WithSwitch(seen);
@@ -78,7 +82,7 @@ public sealed partial class Ending
         {
             to.Climb(MoveStep.Forward);
             to.Wait(Second);
-            to.Move(MoveStep.ThroughOn, MoveStep.Jump, JumpsTo, JumpsTo, MoveStep.Land, MoveStep.ThroughOff);
+            to.Route(MapEvent.Player, CommandWriter.Quickest, skips: true, [MoveStep.ThroughOn, MoveStep.Jump, .. Enumerable.Repeat(JumpsTo, Jump), MoveStep.Land, MoveStep.ThroughOff]);
         }
         if (Scene != EndingScene.Own) to.Tint(CommandWriter.Dark, Second);
         Written = (page.Number, to.Count);
@@ -120,17 +124,17 @@ public sealed partial class Ending
         if (Music.Plays) to.Add(Cmd.PlayMemorizedBgm);
         if (After == AfterEnding.WakeUp) to.Call(Wakes);
         if (After == AfterEnding.Transfer) to.Teleport(To.Map, To.X, To.Y);
-        if (LosesEffects)
+        var effects = new EffectSystem(records.Database);
+        if (LosesEffects || (Look.Length > 0 || Face.Length > 0) && effects.Effects.Count > 0)
         {
-            var effects = new EffectSystem(records.Database);
             to.Call(effects.UnequipEvent(records));
-            to.Call(effects.LoseEvent(records));
+            if (LosesEffects) to.Call(effects.LoseEvent(records));
             to.FinishMoving();
         }
         if (Look.Length > 0) to.Look(Look, LookPlace);
         if (Face.Length > 0) to.Face(Face, FacePlace);
         if (After == AfterEnding.Here && Scene == EndingScene.Door) to.Climb(MoveStep.TurnAround, MoveStep.Forward);
-        if (After == AfterEnding.Here && Scene == EndingScene.Jump) to.Climb(MoveStep.TurnAround, MoveStep.Forward, MoveStep.Forward, MoveStep.Forward);
+        if (After == AfterEnding.Here && Scene == EndingScene.Jump) to.Climb([MoveStep.TurnAround, MoveStep.Forward, .. Enumerable.Repeat(MoveStep.Forward, Jump)]);
         to.Tint(CommandWriter.Bright, Second);
     }
 

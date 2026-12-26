@@ -116,7 +116,9 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
 
     public void Face(string faceset, int place) => Add(Cmd.HeroFace, faceset, leader, place);
 
-    internal void Route(int ev, int frequency, params ReadOnlySpan<int> steps) => Add(Cmd.MoveEvent, [ev, frequency, 0, 0, .. steps]);
+    internal void Route(int ev, int frequency, params ReadOnlySpan<int> steps) => Route(ev, frequency, skips: false, steps);
+
+    internal void Route(int ev, int frequency, bool skips, params ReadOnlySpan<int> steps) => Add(Cmd.MoveEvent, [ev, frequency, 0, skips ? 1 : 0, .. steps]);
 
     internal void Move(params ReadOnlySpan<int> steps) => Route(MapEvent.Player, Quickest, steps);
 
@@ -129,7 +131,7 @@ public sealed class CommandWriter(Encoding encoding, bool is2003, int leader = 1
 
     internal void Climb(params ReadOnlySpan<int> steps)
     {
-        Move([MoveStep.ThroughOn, MoveStep.Slower, .. steps, MoveStep.Faster, MoveStep.ThroughOff]);
+        Route(MapEvent.Player, Quickest, skips: true, [MoveStep.ThroughOn, MoveStep.Slower, .. steps, MoveStep.Faster, MoveStep.ThroughOff]);
         FinishMoving();
     }
 

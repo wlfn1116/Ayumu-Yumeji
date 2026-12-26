@@ -103,6 +103,7 @@ internal sealed partial class MapsTab
             else parts.Add((DocOf(change.Map) ?? new Doc(change.Map), [edit]));
         }
         if (Map is { } shown && parts.Exists(part => ReferenceEquals(part.Doc.Map, shown))) EventsChanged(shown);
+        if (parts.Count == 0 && records is { Count: > 0 } && _doc is { } open) parts.Add((open, []));
         static IEdit One(List<EventEdit> edits) => edits.Count == 1 ? edits[0] : new GroupEdit(edits);
         if (parts.Count == 1 && records is not { Count: > 0 })
         {
@@ -188,7 +189,7 @@ internal sealed partial class MapsTab
         while (most > 0 && doc.Undo.Count > most)
         {
             if (ReferenceEquals(doc.Undo[0], doc.SavedAt)) doc.SavedAt = null;
-            else if (doc.SavedAt == null) doc.SavedLost = true;
+            else if (doc.SavedAt == null && Doc.Touches(doc.Undo[0])) doc.SavedLost = true;
             if (doc.Undo[0] is LinkedEdit part) part.Change.Exclude(doc);
             doc.Undo.RemoveAt(0);
         }
@@ -366,9 +367,7 @@ internal sealed partial class MapsTab
 
     private void TakeBackRecords(Database db, Doc doc)
     {
-        bool again = doc.SavedAt != null && doc.Redo.Contains(doc.SavedAt);
-        if (!again && doc.SavedAt != null && !doc.Undo.Contains(doc.SavedAt)) return;
-        var steps = again ? doc.Redo[doc.Redo.IndexOf(doc.SavedAt!)..] : doc.Undo[(doc.Undo.IndexOf(doc.SavedAt!) + 1)..];
+        if (doc.SinceSaved(out bool again) is not { } steps) return;
         bool changed = false;
         foreach (var change in steps.OfType<LinkedEdit>().Reverse().Select(part => part.Change).Where(change => change is { Records.Count: > 0, Maps.Count: 1, Without.Count: 0 }))
             if (ApplyRecords(db, change, again)) changed = true;

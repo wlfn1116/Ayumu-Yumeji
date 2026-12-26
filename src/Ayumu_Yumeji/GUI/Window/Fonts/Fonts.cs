@@ -99,6 +99,7 @@ internal static unsafe class Fonts
             var merged = ImGui.ImFontConfig();
             merged.MergeMode = true;
             merged.GlyphMinAdvanceX = merged.GlyphMaxAdvanceX = Size * 0.5f;
+            merged.PixelSnapH = true;
             io.Fonts.AddFontFromFileTTF(supplied.Path, Size, merged);
             ImGui.Destroy(merged);
         }

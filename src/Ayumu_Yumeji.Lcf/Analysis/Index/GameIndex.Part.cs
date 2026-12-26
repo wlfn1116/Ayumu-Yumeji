@@ -6,18 +6,32 @@ public sealed partial class GameIndex
 {
     private readonly record struct Entry(int Id, Use Use);
 
-    private sealed partial class Part(Encoding encoding, bool is2003, Shared shared, TextPart.Collector texts)
+    private sealed class Tables(TextPart.Collector? texts = null)
     {
+        public readonly TextPart.Collector Texts = texts ?? new();
         public readonly List<Entry> Switches = [], Variables = [], Strings = [], Items = [], Actors = [], Skills = [], States = [], Calls = [];
+        public readonly List<Assignment> Assignments = [];
+    }
+
+    private sealed record Findings(PartInfo Info, Entry[] Switches, Entry[] Variables, Entry[] Strings, Entry[] Items, Entry[] Actors, Entry[] Skills, Entry[] States, Entry[] Calls,
+                                   List<Assignment> Assignments, List<RangeUse> SwitchRanges, List<RangeUse> VariableRanges, List<RangeUse> StringRanges,
+                                   List<MapLink> Links, List<PickedCall> PickedCalls, List<LoopBreak> LoopBreaks, List<WeatherUse> Weathers,
+                                   List<VariableTeleport> VariableTeleports, List<CalledTeleport> Called,
+                                   List<(int Map, int Events, int Width, int Height)> Sizes, List<(int Map, int Chipset)> Chipsets);
+
+    private sealed partial class Part(Encoding encoding, bool is2003, Shared shared, Tables tables)
+    {
+        public readonly List<Entry> Switches = tables.Switches, Variables = tables.Variables, Strings = tables.Strings, Items = tables.Items,
+                                    Actors = tables.Actors, Skills = tables.Skills, States = tables.States, Calls = tables.Calls;
         public readonly List<RangeUse> SwitchRanges = [], VariableRanges = [], StringRanges = [];
         public readonly List<MapLink> Links = [];
-        public readonly List<CommandPlace> VariableLinks = [];
+        public readonly List<PickedCall> PickedCalls = [];
         public readonly List<LoopBreak> LoopBreaks = [];
         public readonly List<WeatherUse> Weathers = [];
         public readonly List<VariableTeleport> VariableTeleports = [];
         public readonly List<CalledTeleport> Called = [];
         public readonly GuardTable Guards = new();
-        public readonly List<Assignment> Assignments = [];
+        public readonly List<Assignment> Assignments = tables.Assignments;
         public readonly List<int> BattleCalls = [];
         public readonly List<int> PointMaps = [];
         public readonly HashSet<int> MapPictures = [];
@@ -26,19 +40,24 @@ public sealed partial class GameIndex
         public int Events, Commands, CommandTexts;
         public bool Failed;
         public HashSet<int>? ArrivedIds;
-        private TextPart? _text;
 
-        public void Finish()
+        public Findings Finish(int map)
         {
-            foreach (var table in Tables) InOrder(table, entry => entry.Use.At);
+            foreach (var table in UseLists) InOrder(table, entry => entry.Use.At);
             InOrder(SwitchRanges, range => range.At);
             InOrder(VariableRanges, range => range.At);
             InOrder(StringRanges, range => range.At);
             InOrder(Links, link => link.At);
-            InOrder(VariableLinks, at => at);
+            InOrder(PickedCalls, call => call.At);
             InOrder(LoopBreaks, loop => loop.At);
             InOrder(Weathers, weather => weather.At);
-            _text = texts.Take();
+            var info = new PartInfo(map, Failed, VariableTeleports.Count, Called.Count, Assignments.Count, CommandTexts, tables.Texts.Take(), Events, Commands, Guards.ToArray(),
+                                    ArrivedIds == null ? [] : [.. ArrivedIds.Order()], [.. PointMaps.Distinct()], [.. BattleCalls.Distinct()], [.. MapPictures]);
+            var found = new Findings(info, [.. Switches], [.. Variables], [.. Strings], [.. Items], [.. Actors], [.. Skills], [.. States], [.. Calls], [.. Assignments],
+                                     SwitchRanges, VariableRanges, StringRanges, Links, PickedCalls, LoopBreaks, Weathers, VariableTeleports, Called, Sizes, Chipsets);
+            foreach (var table in UseLists) table.Clear();
+            Assignments.Clear();
+            return found;
         }
 
         private static void InOrder<T>(List<T> list, Func<T, CommandPlace> placeOf)
@@ -51,23 +70,20 @@ public sealed partial class GameIndex
             list.AddRange(sorted);
         }
 
-        public PartInfo Info(int map) =>
-            new(map, Failed, VariableTeleports.Count, Called.Count, Assignments.Count, CommandTexts, _text, Events, Commands, Guards.ToArray(),
-                ArrivedIds == null ? [] : [.. ArrivedIds.Order()], [.. PointMaps.Distinct()], [.. BattleCalls.Distinct()], [.. MapPictures]);
-
         public void Name(int map, int ev, string name)
         {
-            if (name.Length > 0) texts.Add(new CommandPlace(map, ev, 0, -1), EventName, encoding.GetBytes(name));
+            if (name.Length > 0) tables.Texts.Add(new CommandPlace(map, ev, 0, -1), EventName, encoding.GetBytes(name));
         }
 
-        private List<Entry>[] Tables => [Switches, Variables, Strings, Items, Actors, Skills, States, Calls];
+        private List<Entry>[] UseLists => [Switches, Variables, Strings, Items, Actors, Skills, States, Calls];
 
         public void Take(Part from)
         {
-            foreach (var (held, into) in from.Tables.Zip(Tables)) into.AddRange(held);
+            foreach (var (held, into) in from.UseLists.Zip(UseLists)) into.AddRange(held);
             SwitchRanges.AddRange(from.SwitchRanges);
             VariableRanges.AddRange(from.VariableRanges);
             StringRanges.AddRange(from.StringRanges);
+            PickedCalls.AddRange(from.PickedCalls);
             LoopBreaks.AddRange(from.LoopBreaks);
             CommandTexts += from.CommandTexts;
         }
@@ -82,31 +98,34 @@ public sealed partial class GameIndex
             Sizes.Add((map.Id, map.Events.Count, map.Width, map.Height));
             Chipsets.Add((map.Id, map.ChipsetId));
             Events += map.Events.Count;
-            _map = map;
+            (_map, _pageCalls) = (map, null);
             Alongside(map);
             _callWrites.Clear();
             foreach (var ev in map.Events.Values)
             {
                 Name(map.Id, ev.Id, ev.Name);
-                (_event, _eventPages) = (ev.Id, null);
-                for (int i = 0; i < ev.Pages.Count; i++)
+                (_ev, _event, _pages) = (ev, ev.Id, []);
+                for (_page = 0; _page < ev.Pages.Count; _page++)
                 {
-                    var page = ev.Pages[i];
+                    var page = ev.Pages[_page];
                     var at = new CommandPlace(map.Id, ev.Id, page.Number, -1);
                     PageUses(page, at);
                     _along = page.Trigger != 4;
                     Array.Clear(_on);
-                    Page(ev.Pages, i);
-                    Scan(page.Commands, map.Id, ev.Id, page.Number, ev.X, ev.Y, root: true);
+                    Scan(page.Commands, at, ev.X, ev.Y, root: true);
                 }
             }
-            (_along, _map) = (false, null);
+            AddLandings();
+            (_along, _map, _ev, _pages, _pageCalls, _frame, _switchesBeside) = (false, null, null, [], null, null, null);
             _switched.Clear();
             _always.Clear();
             _starts.Clear();
             _startsBy.Clear();
             _callWrites.Clear();
-            Page(null, 0);
+            _pageWrites.Clear();
+            _switchesBy.Clear();
+            _scenes.Clear();
+            _unrun.Clear();
         }
 
         public void Uses(Map map)

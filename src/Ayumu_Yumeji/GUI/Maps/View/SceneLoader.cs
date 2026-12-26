@@ -65,6 +65,7 @@ internal sealed class SceneLoader : IDisposable
             _scene?.Dispose();
             (_scene, _problem, _shown) = (read?.Scene, read?.Problem ?? error?.Message, null);
         }
+        else if (Loading) UI.DrawAgain();
         return _scene;
     }
 

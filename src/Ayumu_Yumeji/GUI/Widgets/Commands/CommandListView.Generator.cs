@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using System.Text.Unicode;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -12,7 +13,6 @@ internal sealed partial class CommandListView
 {
     private const string GeneratorTitle = "Add from TKcode", Messages = "Messages", Question = "Messages###question", Saved = "TKcode.txt";
     private const int MostRepeat = 999;
-    private static readonly UTF8Encoding Strict = new(false, true);
     private static readonly ScriptBox Memo = new();
     private static string _memo = "", _example = "";
     private static string? _memoFile;
@@ -179,8 +179,14 @@ internal sealed partial class CommandListView
     {
         try
         {
-            string text = Decode(File.ReadAllBytes(path), encoding).ReplaceLineEndings("\n");
-            Memo.Splice(ref _memo, 0, Memo.Count(_memo) - 1, text.EndsWith('\n') ? text[..^1] : text);
+            byte[] bytes = File.ReadAllBytes(path);
+            if (!IsText(bytes))
+            {
+                _made.Tell($"{Path.GetFileName(path)} is not a text file.");
+                return;
+            }
+            string text = Decode(bytes, encoding).ReplaceLineEndings("\n");
+            Memo.Set(ref _memo, text.EndsWith('\n') ? text[..^1] : text);
             _memoFile = path;
             settings.ScriptFolder = Path.GetDirectoryName(path) ?? "";
         }
@@ -224,16 +230,12 @@ internal sealed partial class CommandListView
         return null;
     }
 
+    private static bool IsText(ReadOnlySpan<byte> bytes) =>
+        !bytes.Contains((byte)0) || bytes.StartsWith(Encoding.Unicode.Preamble) || bytes.StartsWith(Encoding.BigEndianUnicode.Preamble);
+
     private static string Decode(byte[] bytes, Encoding encoding)
     {
-        try
-        {
-            var bom = Encoding.UTF8.Preamble;
-            return Strict.GetString(bytes.AsSpan(bytes.AsSpan().StartsWith(bom) ? bom.Length : 0));
-        }
-        catch (DecoderFallbackException)
-        {
-            return encoding.GetString(bytes);
-        }
+        using var reader = new StreamReader(new MemoryStream(bytes), Utf8.IsValid(bytes) ? Encoding.UTF8 : encoding, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
     }
 }

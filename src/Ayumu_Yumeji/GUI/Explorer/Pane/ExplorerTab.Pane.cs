@@ -31,14 +31,14 @@ internal sealed partial class ExplorerTab
 
     private void DrawTabs(Game game, MapGraph graph)
     {
-        float bar = ImGui.GetContentRegionAvail().X;
-        if (!ImGui.BeginTabBar("##explorer_tabs")) return;
+        _previewRoute = null;
+        if (!BeginGappedTabBar("##explorer_tabs")) return;
         if (Tab("Details", "Details", _findFocus ? "Details" : null))
         {
             DrawPane(game, graph);
             ImGui.EndTabItem();
         }
-        TabGap(bar, "Details", "Conditions");
+        TabGap("Details", "Conditions");
         if (Tab("Conditions", "Conditions", null))
         {
             DrawConditions(game, graph);
@@ -50,7 +50,6 @@ internal sealed partial class ExplorerTab
     private void DrawPane(Game game, MapGraph graph)
     {
         var style = ImGui.GetStyle();
-        _previewRoute = null;
         if (_focusPane)
         {
             _focusPane = false;
@@ -139,13 +138,13 @@ internal sealed partial class ExplorerTab
         var shown = (graph, node, from, graph.Center, _closed, _linksVersion, _namesVersion, work.Settings.ExplorerSkipClosed);
         if (_paneOf == shown) return;
         _paneOf = shown;
-        WhyNoWayIn(game, graph, node);
+        WhyNoWayIn(graph, node);
         _paneTitle = Name(graph, node);
         _paneAbove = Above(game, graph, graph.Ids[node]);
         var (events, width, height) = graph.Sizes[node];
         (_paneSize, _paneEvents) = ($"{width} x {height}", events.ToString());
         int chipset = graph.Chipsets[node];
-        _paneTileset = game.Database.Chipsets.TryGetValue(chipset, out var set) ? work.Label(chipset, set.Name) : chipset.ToString("0000");
+        _paneTileset = work.Label(DbSections.Tilesets, chipset);
         _paneDistance = node == graph.Center ? "This is the Start/Center" : graph.Distances[node] < 0 ? "No way found" : Words.Counted(graph.Distances[node], "teleport");
         _paneTo.Clear();
         _paneFrom.Clear();
@@ -221,7 +220,7 @@ internal sealed partial class ExplorerTab
         {
             WrappedText(Gray, "No route is open now. Each route below says what stops it.");
         }
-        if (_search is { Done: false } search) ColoredText(Gray, $"Finding routes: {search.Found.Count} so far");
+        if (_search is { Done: false } search && ImGui.GetTime() - _searchedSince > SearchShownAfter) ColoredText(Gray, $"Finding routes: {search.Found.Count} so far");
         DrawRoutes(game, graph);
     }
 
@@ -271,13 +270,13 @@ internal sealed partial class ExplorerTab
             var guard = graph.Guards[teleport.Guard];
             string needs = guard.Text(game.Database, work.Translation) is { Length: > 0 } text ? text : "no conditions";
             if (state != null && guard.Any) needs = WayWords.Marked(needs, MapLeads.Open(guard, teleport.Several, state));
-            lines.Add($"{(lines.Count == 0 ? "" : "Or ")}{EventLabel(game, teleport)}{Elsewhere(teleport)}; {needs}");
+            lines.Add($"{(lines.Count == 0 ? "" : "Or ")}{EventLabel(teleport)}{Elsewhere(teleport)}; {needs}");
         }
         if (ways.Count > MostWays) lines.Add($"Or {Words.Counted(ways.Count - MostWays, "other way")}");
         return lines;
     }
 
-    private void WhyNoWayIn(Game game, MapGraph graph, int node)
+    private void WhyNoWayIn(MapGraph graph, int node)
     {
         (_whyNoWayIn, _unsureHereFold.Filter) = ("", "");
         _leadsFromUnreached.Clear();
@@ -289,7 +288,7 @@ internal sealed partial class ExplorerTab
             if (at.InCommonEvent)
             {
                 if (!_leadsFromCommon.Exists(known => known.At.Event == at.Event))
-                    _leadsFromCommon.Add((at, work.Label(at.Event, game.Database.CommonEventName(at.Event))));
+                    _leadsFromCommon.Add((at, work.Label(DbSections.CommonEvents, at.Event)));
             }
             else if (graph.NodeOf(at.Map) is >= 0 and int from && maps.Add(from)) _leadsFromUnreached.Add((from, Name(graph, from)));
         }

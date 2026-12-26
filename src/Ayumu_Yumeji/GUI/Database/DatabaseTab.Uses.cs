@@ -39,7 +39,7 @@ internal sealed partial class DatabaseTab
         _referencesFor = (_section, id, ShownVersion(db));
         _references.Clear();
         foreach (var (section, record, what) in RecordUses.Of(db, _section, id))
-            _references.Add((section, record, section.IsTable ? $"{section.Struct} {work.Label(record, db.Name(section, record))}" : section.Label, what));
+            _references.Add((section, record, section.IsTable ? $"{section.Struct} {work.Label(section, record)}" : section.Label, what));
     }
 
     private void DrawUses(Game game, int id)

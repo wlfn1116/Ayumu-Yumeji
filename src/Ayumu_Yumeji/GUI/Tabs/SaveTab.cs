@@ -34,6 +34,8 @@ internal sealed class SaveTab(Workspace work) : ITab
         if (work.Save is { Dirty: true } save) work.OpenSave(save.File.Path);
     }
 
+    public void ForgetGame() => (_actorsFor, _itemsFor) = (default, default);
+
     public void Draw()
     {
         var game = work.Game;
@@ -62,7 +64,7 @@ internal sealed class SaveTab(Workspace work) : ITab
     {
         BeginCard("##save_file", width, save.File.Name, height);
         TextFitted(Gray, save.File.Path);
-        ImGui.TextUnformatted($"{work.Term(save.HeroName)}, level {save.HeroLevel}");
+        ImGui.TextUnformatted($"{work.Term(save.HeroName, "actors.name")}, level {save.HeroLevel}");
         ImGui.SameLine();
         TextFitted(Gray, $"saved {Words.Counted(save.SaveCount, "time")}" + (save.Written is { } at ? $", last on {at:yyyy-MM-dd HH:mm}" : "") +
                           $"; {save.Switches.Count(on => on)} of {save.SwitchCount} switches on");
@@ -150,7 +152,7 @@ internal sealed class SaveTab(Workspace work) : ITab
     private static readonly string MostMoney = $"Up to {PlayerLimits.MostInt}.", MostHeld = $"A save holds at most {PlayerLimits.MostByte} of each item.";
 
     private string ActorName(Game game, SaveFile save, int id) =>
-        work.Term(save.Actors.TryGetValue(id, out var actor) && actor.Name != null ? actor.Name : game.Database.ActorName(id));
+        work.Term(save.Actors.TryGetValue(id, out var actor) && actor.Name != null ? actor.Name : game.Database.ActorName(id), "actors.name");
 
     private Comparison<int>? ActorOrder(Game game, SaveFile save, string column) => column switch
     {
@@ -161,12 +163,14 @@ internal sealed class SaveTab(Workspace work) : ITab
         _ => null,
     };
 
+    private string Described(ItemInfo item) => work.Term(item.Description, "items.description");
+
     private Comparison<int>? ItemOrder(Game game, SaveFile save, string column) => column switch
     {
         "No." => (a, b) => a.CompareTo(b),
         "Name" => (a, b) => Natural.Compare(work.Records(DbSections.Items).Name(a), work.Records(DbSections.Items).Name(b)),
         "Held" => (a, b) => save.ItemCount(a).CompareTo(save.ItemCount(b)),
-        "Description" => (a, b) => Natural.Compare(work.Term(game.Database.Items[a].Description), work.Term(game.Database.Items[b].Description)),
+        "Description" => (a, b) => Natural.Compare(Described(game.Database.Items[a]), Described(game.Database.Items[b])),
         _ => null,
     };
 
@@ -243,7 +247,7 @@ internal sealed class SaveTab(Workspace work) : ITab
             foreach (var item in game.Database.Items.Values)
             {
                 if (_onlyHeld && save.ItemCount(item.Id) == 0) continue;
-                if (ListFilter.Matches(filter, item.Id, item.Name, work.Term(item.Name))) _itemRows.Add(item.Id);
+                if (ListFilter.Matches(filter, item.Id, item.Name, work.Term(item.Name, "items.name"))) _itemRows.Add(item.Id);
             }
         }
         int widest = game.Database.Count(DbSections.Items);
@@ -260,7 +264,7 @@ internal sealed class SaveTab(Workspace work) : ITab
             {
                 if (!game.Database.Items.TryGetValue(id, out var item)) continue;
                 int count = save.ItemCount(id);
-                string name = work.Term(item.Name);
+                string name = work.Term(item.Name, "items.name");
                 ImGui.PushID(id);
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
@@ -279,7 +283,7 @@ internal sealed class SaveTab(Workspace work) : ITab
                     work.SaveChanged();
                 }
                 ImGui.TableNextColumn();
-                TextFitted(Gray, work.Term(item.Description));
+                TextFitted(Gray, Described(item));
                 ImGui.PopID();
             }
             EndGrid();

@@ -70,7 +70,7 @@ internal sealed partial class DatabaseTab
             skill.Number(cost, 0, PlayerLimits.MostInt, Fill);
             return;
         }
-        float inner = InnerGap, unit = Em(3.5f);
+        float inner = InnerGap, unit = Whole(Em(3.5f));
         bool share = skill.Int(type) != 0;
         skill.Number(share ? percent : cost, share ? 1 : 0, share ? 100 : PlayerLimits.MostInt, -(unit + inner));
         ImGui.SameLine(0, inner);
@@ -214,7 +214,7 @@ internal sealed partial class DatabaseTab
         var set = db.Single(DbSections.Terms);
         for (int i = 0; i < _skillFailures.Length; i++)
         {
-            string text = work.Term(_form.Str(terms, set, SkillFailureTerms[i])).Trim();
+            string text = work.Term(_form.Str(terms, set, SkillFailureTerms[i]), $"terms.{SkillFailureTerms[i]}").Trim();
             _skillFailures[i] = text.Length > 0 ? text : SkillFailureNames[i];
         }
         return _skillFailures;

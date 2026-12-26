@@ -48,7 +48,7 @@ internal sealed partial class ResourceManager
         dl.AddImage(_shown!.Ref, at, at + size);
         Sampling.Smooth(dl);
         Vector2 mouse = (io.MousePos - at) / _zoom;
-        bool clicked = MouseActivated();
+        bool clicked = MouseActivated(), done = pixel.Enter || DoubleClicked();
         if (clicked || pixel.Space || pixel.Enter)
         {
             int x = clicked ? (int)mouse.X : pixel.X, y = clicked ? (int)mouse.Y : pixel.Y;
@@ -72,7 +72,7 @@ internal sealed partial class ResourceManager
         ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.SetCursorPosX(left + view.X - DialogButton.X * 2f - style.ItemSpacing.X);
-        bool accept = Theme.PrimaryButton("OK", DialogButton);
+        bool accept = Theme.PrimaryButton("OK", DialogButton) || done;
         ImGui.SameLine();
         if (CancelButton())
         {

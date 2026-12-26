@@ -84,7 +84,9 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
         _fits = _size.X >= style.WindowMinSize.X && _size.Y >= MathF.Max(style.WindowMinSize.Y, ImGui.GetFrameHeight() + MathF.Max(0f, style.WindowRounding - 1f));
     }
 
-    private PanePlace First() => PanePlace.Freed(pane.OnRight, Width, _min, _max, Em(1f));
+    private float Beside => _beyond is { Pane.Stuck: true } other && other.Pane.OnRight == pane.OnRight ? other.Docked : 0f;
+
+    private PanePlace First() => PanePlace.Freed(pane.OnRight, Beside, Width, _min, _max, Em(1f));
 
     public void PlaceHere(Vector2 inside, float most)
     {

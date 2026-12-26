@@ -20,6 +20,7 @@ internal static partial class UI
         if (active != 0 && active == context.InputTextState.ID &&
             ImGuiP.IsWindowChildOf(context.ActiveIdWindow, ImGuiP.GetCurrentWindow(), popupHierarchy: false, dockHierarchy: false)) ImGuiP.ClearActiveID();
         context.InputTextDeactivatedState.ID = 0;
+        LongHistory.Clear();
     }
 
     public static void TypeInto<T>(ref T shown, T now) where T : struct, IEquatable<T>
@@ -46,7 +47,7 @@ internal static partial class UI
         if (left) take(false);
     }
 
-    private static unsafe void KeepTypedOnEscape()
+    public static unsafe void KeepTypedOnEscape()
     {
         var context = ImGui.GetCurrentContext();
         ref var box = ref context.InputTextState;

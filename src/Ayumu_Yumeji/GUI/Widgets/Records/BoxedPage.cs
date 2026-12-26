@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -156,12 +157,15 @@ internal abstract class BoxedPage(Workspace workspace)
 
     protected void EndPage()
     {
+        if (!Flat(_needs).SequenceEqual(Flat(_needed)) || !_panelNeeds.AsSpan().SequenceEqual(_panelNeeded) || !_panelGaps.AsSpan().SequenceEqual(_panelGapsNeeded)) DrawAgain();
         Array.Copy(_needs, _needed, _needs.Length);
         _panelNeeds.CopyTo(_panelNeeded, 0);
         _panelGaps.CopyTo(_panelGapsNeeded, 0);
         ImGui.SetCursorPos(_pageAt + new Vector2(0f, _pageHeight));
         ImGui.Dummy(Vector2.Zero);
     }
+
+    private static ReadOnlySpan<float> Flat(float[,] sizes) => MemoryMarshal.CreateReadOnlySpan(ref sizes[0, 0], sizes.Length);
 
     protected static float Inner => ImGui.GetContentRegionAvail().X;
 

@@ -30,6 +30,7 @@ public sealed partial class EffectPart
             first.Turn(ability, true);
             last.Wait(lasts);
             last.Turn(ability, false);
+            look?.Invoke(last);
         }
         else if (ability > 0) first.Toggle(ability);
         look?.Invoke(first);
@@ -48,11 +49,15 @@ public sealed partial class EffectPart
         {
             var (map, x, y) = value;
             int line = Line(Slot.Teleport);
-            if (line < 0) Put(Slot.Teleport, _ => map > 0, to => to.FadeTo(map, x, y, resets: true));
+            if (line < 0)
+            {
+                Put(Slot.Teleport, _ => map > 0, to => to.FadeTo(map, x, y, resets: true));
+                _db.SetCommands(CommonEvent, GameWeather.Kept(_system, _db.Commands(CommonEvent), 0).List);
+            }
             else if (map > 0) _db.SetCommand(CommonEvent, line, _list[line].With([map, x, y, .. _list[line].Args.Skip(3)]));
             else
             {
-                int shows = Array.FindIndex(_list, line + 1, c => c.Code is not (Cmd.Weather or Cmd.TintScreen or Cmd.PanScreen));
+                int shows = Array.FindIndex(_list, line + 1, c => c.Code is not (Cmd.Weather or Cmd.TintScreen or Cmd.PanScreen) && _system.Weather?.Notes([c]) != true);
                 bool fades = line > 0 && shows > 0 && _list[line - 1].Code == Cmd.EraseScreen && _list[shows].Code == Cmd.ShowScreen;
                 _db.SetCommands(CommonEvent, fades ? [.. _list[..(line - 1)], .. _list[(shows + 1)..]] : CommandEdit.Remove(_list, line));
             }

@@ -24,7 +24,7 @@ internal sealed partial class CommandListView
         {
             FormLabel("JSON text", label);
             ImGui.SetNextItemWidth(_field);
-            typed |= Input("##json", ref json, more: LongText);
+            typed |= InputLongLine("##json", ref json);
         }
         if (!typed) return;
         _editText = path + json;
@@ -47,7 +47,7 @@ internal sealed partial class CommandListView
         {
             bool face = folder == "FaceSet";
             uint field = ImGui.GetID("##graphic");
-            Vector2 size = face ? new Vector2(Em(6f)) : new Vector2(Em(4.5f), Em(6f));
+            Vector2 size = face ? new Vector2(Em(6f)) : new Vector2(Whole(Em(4.5f)), Em(6f));
             Vector2 at = GameArt.Box("##graphic", size);
             bool ask = DoubleClicked();
             int index = _editArgs[def.TextIndex];

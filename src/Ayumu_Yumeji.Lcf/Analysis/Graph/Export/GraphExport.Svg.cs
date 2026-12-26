@@ -8,7 +8,8 @@ public static partial class GraphExport
 {
     private const float NodeWide = MapArrangement.NodeWidth, NodeTall = MapArrangement.NodeHeight, Frame = 2f, Arrow = 10f, Lane = 5f, RouteWide = 3f;
     private const int NameLimit = 22;
-    private const string Ground = "#0c0d11", LineColour = "#8c95a6", NameColour = "#d0d5de", EmptyColour = "#1a1c23", XLink = "http://www.w3.org/1999/xlink";
+    private const float ClosedOpacity = 0.8f;
+    private const string Ground = "#0c0d11", LineColour = "#8c95a6", ClosedColour = "#e5484d", NameColour = "#d0d5de", EmptyColour = "#1a1c23", XLink = "http://www.w3.org/1999/xlink";
 
     public static byte[] Svg(ExportGraph graph, IReadOnlyDictionary<int, Picture>? pictures = null) => Xml(xml => new SvgDrawing(graph, pictures, xml).Write());
 
@@ -21,6 +22,7 @@ public static partial class GraphExport
         private readonly Dictionary<int, int> _nodeOf;
         private readonly (float X, float Y)[] _half;
         private readonly int[] _frames;
+        private readonly List<(int Node, int Before, int Colour)> _marks = [];
 
         public SvgDrawing(ExportGraph graph, IReadOnlyDictionary<int, Picture>? pictures, XmlWriter xml)
         {
@@ -36,8 +38,9 @@ public static partial class GraphExport
                 (_pictures[i], _half[i]) = (picture, (picture.Width * scale * 0.5f + Frame, picture.Height * scale * 0.5f + Frame));
             }
             foreach (var route in graph.Routes)
-                foreach (int id in route.Maps.Distinct())
-                    if (_nodeOf.TryGetValue(id, out int node)) _frames[node]++;
+                for (int i = 0; i < route.Maps.Length; i++)
+                    if (_nodeOf.TryGetValue(route.Maps[i], out int node) && (_frames[node] == 0 || (graph.DrawLinks && i > 0 && i < route.Maps.Length - 1)))
+                        _marks.Add((node, _frames[node]++, route.Colour));
         }
 
         public void Write()
@@ -93,7 +96,7 @@ public static partial class GraphExport
             {
                 if (!_nodeOf.TryGetValue(link.A, out int a) || !_nodeOf.TryGetValue(link.B, out int b) || Between(a, b, (0f, 0f), 3f, 3f) is not var (tail, head)) continue;
                 if (!link.ArrowForth && link.ArrowBack) (tail, head) = (head, tail);
-                Line(tail, head, 1f, LineColour, link.Opacity * (link.Dim ? 0.45f : 1f), link.Dash, link.ArrowForth != link.ArrowBack ? Arrow : 0f);
+                Way(tail, head, 1f, LineColour, link.Opacity, link.Dim, link.Dash, link.ArrowForth != link.ArrowBack ? Arrow : 0f);
             }
             _xml.WriteEndElement();
         }
@@ -135,7 +138,7 @@ public static partial class GraphExport
             }
             foreach (var (tail, head, _, _, _, width) in drawn)
                 if (width >= RouteWide) Line(tail, head, width + 2f, Ground, 1f, ExportDash.Solid, 0f);
-            foreach (var (tail, head, colour, dim, dash, width) in drawn) Line(tail, head, width, colour, dim ? 0.45f : 1f, dash, Arrow);
+            foreach (var (tail, head, colour, dim, dash, width) in drawn) Way(tail, head, width, colour, 1f, dim, dash, Arrow);
             _xml.WriteEndElement();
 
             static (int, int) Both(int a, int b) => a < b ? (a, b) : (b, a);
@@ -167,19 +170,7 @@ public static partial class GraphExport
         private void WriteMarks()
         {
             Open("g", ("id", "marks"), ("fill", "none"), ("stroke-width", "2"));
-            var marked = new int[_maps.Count];
-            foreach (var route in _graph.Routes)
-            {
-                string colour = Colour(route.Colour);
-                for (int i = 0; i < route.Maps.Length; i++)
-                {
-                    if (!_nodeOf.TryGetValue(route.Maps[i], out int node)) continue;
-                    int before = marked[node];
-                    if (before > 0 && (i == 0 || i == route.Maps.Length - 1 || route.Maps.AsSpan(0, i).Contains(route.Maps[i]))) continue;
-                    marked[node] = before + 1;
-                    Box(node, -3f - before * 3f, ("stroke", colour));
-                }
-            }
+            foreach (var (node, before, colour) in _marks) Box(node, -3f - before * 3f, ("stroke", Colour(colour)));
             _xml.WriteEndElement();
         }
 
@@ -192,7 +183,7 @@ public static partial class GraphExport
                 float y = _maps[i].Y + _half[i].Y + 3f * _frames[i] + 12f;
                 foreach (string line in Wrap(Clean(_maps[i].Caption)))
                 {
-                    Text(Number(_maps[i].X), y, line);
+                    Text(Number(_maps[i].X), y, line, _maps[i].Faint);
                     y += 12f;
                 }
             }
@@ -222,6 +213,9 @@ public static partial class GraphExport
             float t = MathF.Min(1f, MathF.Min(reachX, reachY));
             return (fromX + dx * t, fromY + dy * t);
         }
+
+        private void Way((float X, float Y) from, (float X, float Y) to, float width, string colour, float opacity, bool closed, ExportDash dash, float arrow) =>
+            Line(from, to, width, closed ? ClosedColour : colour, closed ? opacity * ClosedOpacity : opacity, dash, arrow);
 
         private void Line((float X, float Y) from, (float X, float Y) to, float width, string colour, float opacity, ExportDash dash, float arrow)
         {
@@ -258,9 +252,10 @@ public static partial class GraphExport
             return points.ToString().TrimEnd();
         }
 
-        private void Text(string x, float y, string text)
+        private void Text(string x, float y, string text, bool faint = false)
         {
             Open("text", ("x", x), ("y", Number(y)));
+            if (faint) _xml.WriteAttributeString("opacity", "0.35");
             _xml.WriteString(text);
             _xml.WriteEndElement();
         }
@@ -295,7 +290,7 @@ public static partial class GraphExport
     private static List<string> Wrap(string text)
     {
         int fits = GameText.Fits(text, NameLimit);
-        if (fits == text.Length) return [text];
+        if (fits == text.Length) return text.Length == 0 ? [] : [text];
         var (first, rest) = Words.Broken(text, fits);
         if (GameText.Fits(rest, NameLimit) < rest.Length) rest = rest[..GameText.Fits(rest, NameLimit - 3)].TrimEnd(Words.Blanks) + "...";
         return rest.Length == 0 ? [first] : [first, rest];

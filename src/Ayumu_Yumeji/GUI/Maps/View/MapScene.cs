@@ -63,11 +63,12 @@ internal sealed partial class MapScene : IDisposable
 
     private string? Find(string folder, string name) => _game.Asset(folder, name) ?? _beside?.Asset(folder, name);
 
-    private string? Asset(string folder, string name)
+    private SeenFile? Asset(string folder, string name)
     {
         string? path = Find(folder, name);
-        _files.Add((folder, name, new SeenFile(_game, path)));
-        return path;
+        var file = new SeenFile(_game, path);
+        _files.Add((folder, name, file));
+        return path == null ? null : file;
     }
 
     public bool UpToDate()
@@ -300,6 +301,7 @@ internal sealed partial class MapScene : IDisposable
 
     private int Square(int lower, int upper, int waterFrame, int animatedFrame)
     {
+        (lower, upper) = (TileId.InLower(lower), TileId.InUpper(upper));
         long key = (long)lower << 32 | (long)(ushort)upper << 8 | (long)(waterFrame << 4 | animatedFrame) | (SeeThrough ? 1L << 24 : 0L);
         if (_squares.TryGetValue(key, out int slot)) return slot;
         slot = _squares.Count;

@@ -58,8 +58,14 @@ internal static class ConfigToml
         try { text = OwnFile.Read(path) ?? ""; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (null, ex.Message, true); }
         if (string.IsNullOrWhiteSpace(text) && File.Exists(path + ".bak")) return (null, "the file is empty", false);
-        try { return (Toml.ToModel(text), "", false); }
-        catch (Exception ex) { return (null, FirstError(ex.Message), false); }
+        var (model, problem) = Model(text);
+        return (model, problem, false);
+    }
+
+    internal static (TomlTable? Held, string Problem) Model(string text)
+    {
+        try { return (Toml.ToModel(text), ""); }
+        catch (Exception ex) { return (null, FirstError(ex.Message)); }
     }
 
     private static string FirstError(string message)
@@ -67,6 +73,14 @@ internal static class ConfigToml
         string first = message.Split('\n')[0].Trim();
         var at = Regex.Match(first, @"^\((\d+),\d+\)\s*:\s*error\s*:\s*(.*)$");
         return at.Success ? $"line {at.Groups[1].Value}: {at.Groups[2].Value}" : first;
+    }
+
+    internal static TomlTable Section(TomlTable file, string name)
+    {
+        if (file.TryGetValue(name, out var held) && held is TomlTable table) return table;
+        var made = new TomlTable();
+        file[name] = made;
+        return made;
     }
 
     internal static TomlArray StringArray(IEnumerable<string>? values)

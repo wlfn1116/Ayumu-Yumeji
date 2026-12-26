@@ -7,6 +7,9 @@ public sealed record Effect(int[] Items, int Switch, int CommonEvent, EffectLook
     internal Effect? OtherWay => (MadeOf ?? With) is { With: not null } way ? way : null;
 
     public IEnumerable<int> EquippedBy => [CommonEvent, .. OtherWay?.EquippedBy ?? []];
+
+    public bool LooksLike(Effect other) =>
+        Key == other.Key && Look.Shows(other.Look) && (Face?.Graphic, Face?.Place) == (other.Face?.Graphic, other.Face?.Place);
 }
 
 internal static class Effects

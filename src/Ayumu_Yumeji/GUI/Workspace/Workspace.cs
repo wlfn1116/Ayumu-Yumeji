@@ -38,7 +38,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
 
     public void TranslationChanged() => TranslationVersion++;
 
-    public string Term(string original) => Translation?.Term(original) ?? original;
+    public string Term(string original, string context = "") => Translation?.Term(original, context) ?? original;
 
     public string MapName(string original) => Translation?.MapName(original) ?? original;
 
@@ -55,7 +55,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
 
     public string MapLabel(int id) => Words.Numbered(id, MapName(Game!.Tree.Name(id)));
 
-    public string Label(int id, string name) => Words.Numbered(id, Term(name));
+    public string Label(DbSection section, int id) => Words.Numbered(id, Records(section).Name(id));
 
     private void MakeText(Game game) => Text = new CommandText(game.Database, game.Tree, game.Encoding, Translation);
 
@@ -89,8 +89,8 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
     {
         string line = at.Line >= 0 ? $", line {at.Line + 1}" : "";
         return at.InCommonEvent
-            ? $"Common event {Label(at.Event, Game!.Database.CommonEventName(at.Event))}{line}"
-            : at.InBattle ? $"Troop {Label(at.Event, Game!.Database.Name(DbSections.Troops, at.Event))}, page {at.Page}{line}"
+            ? $"Common event {Label(DbSections.CommonEvents, at.Event)}{line}"
+            : at.InBattle ? $"Troop {Label(DbSections.Troops, at.Event)}, page {at.Page}{line}"
             : $"{map ?? Text!.MapName(at.Map)}  EV{at.Event:0000} page {at.Page}{line}";
     }
 
@@ -239,7 +239,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
             if (game.Delta != null)
                 try { PlayFolder.Seed(game, data.Play(game.Folder)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.LogWarning($"Could not copy the saves to play with: {ex.Message}"); }
-            if (!string.Equals(Settings.GameFolder, game.Folder, OnDisk.PathCase))
+            if (!string.Equals(OnDisk.Typed(Settings.GameFolder, Environment.CurrentDirectory), game.Folder, OnDisk.PathCase))
             {
                 Playtest.Forget(Settings);
                 MapsTab.Forget(Settings);

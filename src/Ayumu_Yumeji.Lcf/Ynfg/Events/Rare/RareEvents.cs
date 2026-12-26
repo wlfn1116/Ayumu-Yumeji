@@ -39,6 +39,8 @@ public sealed class RareEvents
             if (events.Count == 0 || !chosen.Contains(ev) && !events.Exists(chosen.Contains)) continue;
             var pages = events.SelectMany(other => other.Pages.Select(own => new RarePage(other, own, roll))).ToList();
             int[] starts = [.. pages.Where(own => own.Roll != null).Select(own => own.Shows.From).Distinct().Order()];
+            bool CanRead(PageCondition asks) => asks.Operator == 1 || asks.Operator == 0 && (asks.Value == roll.Highest || starts.Contains(asks.Value + 1));
+            if (pages.Exists(own => own is { Roll: not null, Switch: 0 } && !CanRead(own.Page.Condition))) continue;
             bool appears = starts is [> 1];
             int[] byVariable = [.. pages.Where(own => own is { Roll: not null, Switch: 0 }).Select(own => own.Shows.From)];
             if (!appears && (starts[0] != 1 || byVariable.Length > 0 && events.Count > 1 || byVariable.Zip(byVariable.Skip(1)).Any(pair => pair.First >= pair.Second))) continue;
@@ -46,7 +48,7 @@ public sealed class RareEvents
                 own.Weight = Math.Max(1, (own.Switch > 0 ? own.Shows.To + 1 : Array.Find(starts, start => start > own.Shows.From) is > 0 and var next ? next : roll.Highest + 1) - own.Shows.From);
             var settings = Read(roll, new Rare
             {
-                Kind = appears ? RareKind.Appears : RareKind.Variants, PerDream = roll.PerDream, Wakes = roll.PerDream ? Clearing(roll.Variable) is var clearing && clearing.Contains(Waking) ? Waking : clearing.FirstOrDefault() : Waking,
+                Kind = appears ? RareKind.Appears : RareKind.Variants, PerDream = roll.PerDream, Wakes = roll.PerDream ? WakesUp(roll) : Waking,
                 Chance = Math.Max(2, (int)Math.Round((double)roll.Highest / Math.Max(1, roll.Highest - starts[^1] + 1))),
             });
             yield return new(Map, settings, appears ? pages : pages.GroupBy(own => own.Event).OrderBy(group => group.Min(own => own.Roll == null ? int.MaxValue : own.Shows.From)).SelectMany(group => group), roll, (ev, page));
@@ -55,10 +57,10 @@ public sealed class RareEvents
 
     private IEnumerable<RareEvent> Answering(List<MapEvent> chosen)
     {
-        var pages = Map.Events.Values.SelectMany(ev => ev.Pages.Select(page => RarePage.Answering(ev, page))).OfType<RarePage>().ToList();
+        var pages = Map.Events.Values.SelectMany(ev => ev.Pages.SelectMany(page => RarePage.Answering(ev, page))).ToList();
         while (pages.Find(page => chosen.Contains(page.Event)) is { Roll: { } roll } first)
         {
-            var together = pages.FindAll(page => page.Roll is { } other && page.Runs == first.Runs && other with { Shown = roll.Shown } == roll && (chosen.Contains(page.Event) || roll.Done > 0 || roll.Misses > 0));
+            var together = pages.FindAll(page => page.AnswersLike(first) && (chosen.Contains(page.Event) || roll.Done > 0 || roll.Misses > 0));
             pages.RemoveAll(together.Contains);
             var all = together.Select(page => page.Event).Distinct().SelectMany(ev => ev.Pages.Select(page => together.Find(own => own.Page == page) ?? new RarePage(ev, page) { On = false }));
             yield return new(Map, Read(roll, new Rare { Kind = RareKind.Responds, Runs = first.Runs, Wakes = Waking, Chance = roll.Highest }), all, roll);
@@ -72,7 +74,16 @@ public sealed class RareEvents
         rare.Grows = roll.Grows;
         rare.End = roll.Done == 0 ? RareEnd.Never : roll.Tells || rare.Kind == RareKind.Responds ? RareEnd.Appeared : RareEnd.Used;
         if (roll.Better is { } better) (rare.Better, rare.BetterChance) = (EventCondition.In(_system, _records.Database, better), roll.BetterChance);
+        else rare.BetterChance = Math.Min(rare.BetterChance, rare.Chance);
         return rare;
+    }
+
+    private int WakesUp(RareRoll roll)
+    {
+        var db = _records.Database;
+        var reset = roll.Resets(db);
+        bool ClearsAll(int id) => Array.TrueForAll(reset, line => Array.Exists(db.Commands(id), c => c.Same(line.Moved(c.Indent))));
+        return Clearing(roll.Variable).OrderByDescending(ClearsAll).ThenByDescending(id => id == Waking).ThenByDescending(id => DreamEvents.Wakes(db, id)).FirstOrDefault();
     }
 
     private int[] Clearing(int variable) =>

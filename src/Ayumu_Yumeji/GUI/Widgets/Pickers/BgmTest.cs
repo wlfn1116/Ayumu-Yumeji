@@ -38,7 +38,7 @@ internal sealed class BgmTest
         var least = DialogAround(new Vector2(listWidth + style.ItemSpacing.X + side, sideHeight + under));
         if (!BeginResizable(Title, "bgm_test", least, least, work.Settings.DialogSizes)) return;
         var space = ImGui.GetContentRegionAvail();
-        side = MathF.Max(side, (space.X - style.ItemSpacing.X) * 0.4f);
+        side = MathF.Max(side, MathF.Floor((space.X - style.ItemSpacing.X) * 0.4f));
         listWidth = space.X - side - style.ItemSpacing.X;
         bool play = DrawMusic(new Vector2(listWidth, space.Y - under));
         ImGui.SameLine();
@@ -99,11 +99,11 @@ internal sealed class BgmTest
         Slider("Volume", "##bgm_volume", ref _volume, 0, 100, 50, "%d%%", "0%", "50%", "100%", width);
         Slider("Tempo", "##bgm_tempo", ref _tempo, PlayerLimits.LeastTempo, PlayerLimits.MostTempo, 100, "%d%%", $"{PlayerLimits.LeastTempo}%", "100%", $"{PlayerLimits.MostTempo}%", width);
         Slider("Balance", "##bgm_balance", ref _balance, 0, 100, 50, "%d", "Left", "Center", "Right", width);
-        var button = new Vector2((width - OptionRow.ControlWidth("Loop", null) - InnerGap * 2f) * 0.5f, 0f);
-        bool play = Glyphs.Button("Play", Glyph.Play, width: button.X);
+        float room = width - OptionRow.ControlWidth("Loop", null) - InnerGap * 2f, half = MathF.Floor(room * 0.5f);
+        bool play = Glyphs.Button("Play", Glyph.Play, width: half);
         ImGui.SameLine(0, InnerGap);
         ImGui.BeginDisabled(!work.Sounds.Playing);
-        if (ImGui.Button("Stop", button)) work.Sounds.Stop();
+        if (ImGui.Button("Stop", new Vector2(room - half, 0f))) work.Sounds.Stop();
         ImGui.EndDisabled();
         ImGui.SameLine(0, InnerGap);
         if (ImGui.Checkbox("Loop", ref work.Settings.LoopMusic)) work.Sounds.SetLoop(work.Settings.LoopMusic);

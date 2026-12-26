@@ -9,7 +9,7 @@ internal static partial class UI
 {
     public static float NumberWidth => Em(7f);
 
-    public static float ShortNumberWidth => Em(4.5f);
+    public static float ShortNumberWidth => MathF.Floor(Em(4.5f));
 
     private static uint _typeInto, _pressed;
     private static double _pressedFrom;
@@ -54,29 +54,77 @@ internal static partial class UI
 
     public const int LongText = 1 << 16;
 
+    private static readonly TextHistory LongHistory = new();
+
     public static nuint Room(string label, string value, int more = 1024)
     {
-        // ImGui takes the size of a box when it becomes active and must see the same size until it isn't any more.
+        // ImGui takes the size of a box when it becomes active or takes a new text, and must see the same size in between.
         var context = ImGui.GetCurrentContext();
-        return context.ActiveId != 0 && context.InputTextState.ID == context.ActiveId && ImGui.GetID(label) == context.ActiveId
+        return context.ActiveId != 0 && context.InputTextState.ID == context.ActiveId && ImGui.GetID(label) == context.ActiveId && context.InputTextState.WantReloadUserBuf == 0
             ? (nuint)context.InputTextState.BufCapacity : (nuint)(Encoding.UTF8.GetByteCount(value) + more);
     }
 
-    public static bool Input(string label, ref string value, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None, int more = 1024)
+    public static bool Input(string label, ref string value, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None)
     {
         value ??= "";
-        return ImGui.InputText(label, ref value, Room(label, value, more), flags);
+        return ImGui.InputText(label, ref value, Room(label, value), flags);
     }
 
+    public static bool InputLongLine(string label, ref string value) => InputLong(LongHistory, label, ref value, null, LongText, ImGuiInputTextFlags.None);
+
     public static bool InputLines(string label, ref string value, Vector2 size, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None) =>
-        ImGui.InputTextMultiline(label, ref value, Room(label, value, LongText), size, flags);
+        InputLong(LongHistory, label, ref value, size, LongText, flags);
+
+    public static bool InputLong(TextHistory history, string label, ref string value, Vector2? size, int more, ImGuiInputTextFlags flags, ImGuiInputTextCallback? callback = null)
+    {
+        var window = ImGuiP.GetCurrentWindow().RootWindow;
+        if (window.Appearing && window.Flags.HasFlag(ImGuiWindowFlags.Popup)) LongHistory.Clear();
+        uint id = ImGui.GetID(label);
+        bool writes = (flags & ImGuiInputTextFlags.ReadOnly) == 0, typing = writes && ImGui.GetCurrentContext().ActiveId == id;
+        bool moved = typing && StepBack(history, ref value);
+        string before = value;
+        nuint room = Room(label, value, more);
+        flags |= ImGuiInputTextFlags.NoUndoRedo;
+        bool typed = size is { } lines ? ImGui.InputTextMultiline(label, ref value, room, lines, flags, callback) : ImGui.InputText(label, ref value, room, flags, callback);
+        if (moved) ImGuiP.MarkItemEdited(id);
+        if (writes && !typing && ImGui.IsItemActive())
+        {
+            history.Start(id, before);
+            typing = true;
+        }
+        if (typing) history.Add(value);
+        return typed || moved;
+    }
+
+    public static void ReplaceLines(string label, ref string value, string now)
+    {
+        LongHistory.Start(ImGui.GetID(label), value);
+        LongHistory.Add(now);
+        value = now;
+    }
+
+    private static bool StepBack(TextHistory history, ref string value)
+    {
+        if (!CtrlNotAltGr) return false;
+        bool shift = ImGui.GetIO().KeyShift, back = ImGui.IsKeyPressed(ImGuiKey.Z);
+        int? cursor = back && !shift ? history.Undo(ref value) : back || !shift && ImGui.IsKeyPressed(ImGuiKey.Y) ? history.Redo(ref value) : null;
+        if (cursor is { } at) TakeText(value, at, at);
+        return cursor != null;
+    }
+
+    public static void TakeText(string text, int from, int to)
+    {
+        ref var box = ref ImGui.GetCurrentContext().InputTextState;
+        (box.WantReloadUserBuf, box.CursorFollow) = (1, 1);
+        (box.ReloadSelectionStart, box.ReloadSelectionEnd) = (Encoding.UTF8.GetByteCount(text.AsSpan(0, from)), Encoding.UTF8.GetByteCount(text.AsSpan(0, to)));
+    }
 
     public static float LinesTall(int lines) => ImGui.GetTextLineHeight() * lines + ImGui.GetStyle().FramePadding.Y * 2f;
 
     public static bool SliderBox(string id, ref int value, int least, int most, float width)
     {
         ImGui.SetNextItemWidth(width - NumberWidth - InnerGap);
-        bool moved = ImGui.SliderInt(Id("##slide", id), ref value, least, most, "");
+        bool moved = SliderInt(Id("##slide", id), ref value, least, most, "");
         ImGui.SameLine(0, InnerGap);
         ImGui.SetNextItemWidth(NumberWidth);
         return WholeNumber(id, ref value) || moved;
@@ -133,7 +181,7 @@ internal static partial class UI
     public static bool FittedCombo(string id, string preview, ImGuiComboFlags flags = ImGuiComboFlags.None)
     {
         float padding = ImGui.GetStyle().FramePadding.X, room = ImGui.CalcItemWidth() - ImGui.GetFrameHeight() - padding;
-        string shown = ImGui.CalcTextSize(preview).X <= room ? preview : Fit(preview, room - padding);
+        string shown = ImGui.CalcTextSize(OneLine(preview)).X <= room ? preview : Fit(preview, room - padding);
         if (ImGui.BeginCombo(id, AsLabel(shown), flags)) return true;
         if (!ReferenceEquals(shown, preview) && ImGui.IsItemHovered()) WrappedTooltip(preview);
         return false;

@@ -53,25 +53,23 @@ internal sealed class CommandWrites
     private void AddForm(EventCommand c)
     {
         if (c.Code == Cmd.Script) AddScriptResults(c);
-        foreach (var param in Naming(c))
+        if (CommandForms.Of(c.Code, c.Args, true) is not { } def) return;
+        foreach (var param in def.Naming)
         {
             if (param.Kind is not (ParamKind.Variable or ParamKind.Switch) || !param.Used(c.Args)) continue;
             int id = param.Read(c.Args);
             if (param.Kind == ParamKind.Switch)
             {
-                if (param.Writes) SwitchesOn.Add(id);
+                if (param.Writes && param.Run < 0) AnySwitch = true;
+                else if (param.Writes) SwitchesOn.Add(id);
             }
+            else if (param.Through && Array.Exists(def.Params, other => other.Kind == ParamKind.Switch && other.Alternative(param))) AnySwitch = true;
             else if (param.Through || param.Writes && param.Run < 0) Any = true;
             else if (!param.Writes) continue;
             else if (param.Run > 1) Runs.Add((id, id + param.Run - 1));
             else Variables.Add(id);
         }
     }
-
-    private static ParamDef[] Naming(EventCommand c) => CommandForms.Of(c.Code, c.Args, true)?.Naming ?? [];
-
-    public static IEnumerable<ParamDef> Written(EventCommand c) =>
-        Naming(c).Where(param => param.Kind == ParamKind.Variable && param.Writes && param.Used(c.Args));
 
     internal static IEnumerable<(int Type, int Id)> ScriptResults(EventCommand c)
     {
@@ -90,7 +88,7 @@ internal sealed class CommandWrites
             }
     }
 
-    public static bool Unknown(int code) => code is > 10 and < 10000 or >= 30000;
+    public static bool Unknown(int code) => code is > 10 and < Cmd.BattleCallCommonEvent or > Cmd.ChangeBattleCommands and < 10000 or >= 30000;
 
     public static bool Still(int code) => code is Cmd.EmptyLine or Cmd.End or Cmd.Switch or Cmd.Comment or Cmd.CommentLine
         or Cmd.Branch or Cmd.Else or Cmd.EndBranch or Cmd.Loop or Cmd.BreakLoop or Cmd.EndLoop or Cmd.Label or Cmd.JumpToLabel
@@ -108,6 +106,11 @@ internal sealed class CommandWrites
             {
                 writes.Variables.UnionWith(uses.WriteVariables);
                 writes.SwitchesOn.UnionWith(uses.WriteSwitches);
+                writes.Any |= uses.WrittenByNumber.Contains(ExpressionKind.Variable);
+                writes.AnySwitch |= uses.WrittenByNumber.Contains(ExpressionKind.Switch);
+                foreach (var run in uses.Runs)
+                    if (run is { Written: true, Kind: ExpressionKind.Variable }) writes.Runs.Add((run.First, run.Last));
+                    else if (run.Written) writes.AnySwitch = true;
             }
             switch (c.Code)
             {
@@ -119,7 +122,7 @@ internal sealed class CommandWrites
                 case Cmd.Switch:
                     TurnOn(c, writes.SwitchesOn, ref writes.AnySwitch);
                     break;
-                case Cmd.MemorizeLocation or Cmd.StoreTerrainId or Cmd.StoreEventId:
+                case Cmd.MemorizeLocation or Cmd.StoreTerrainId or Cmd.StoreEventId or Cmd.Loop:
                     writes.AddForm(c);
                     break;
                 case Cmd.InputNumber or Cmd.KeyInput or Cmd.SimulatedAttack:

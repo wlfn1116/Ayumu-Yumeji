@@ -20,7 +20,7 @@ public sealed partial class EffectSystem
         Effects = Lcf.Effects.Find(db);
         var known = Known;
         Shared = [.. known.SelectMany(effect => Calls([.. effect.On, .. effect.Off])).CountBy(id => id)
-                          .Where(called => called.Value == known.Count && known.Count >= FewestToShare || !IsEffect(called.Key) && EndsMost(known, db.Commands(called.Key))).Select(called => called.Key)];
+                          .Where(called => called.Value == known.Count && known.Count >= FewestToShare || called.Value * 2 > known.Count && !IsEffect(called.Key) && EndsMost(known, db.Commands(called.Key))).Select(called => called.Key)];
         Walking = SharedEvent.Walk.In(db);
         KnownSpeed = WalkingSpeed.After(Runs(db.Commands(Walking))) is > 0 and var set ? set : known.Select(SpeedAfter).Where(speed => speed > 0)
                            .CountBy(speed => speed).OrderByDescending(speed => speed.Value).ThenBy(speed => Math.Abs(speed.Key - UsualSpeed)).Select(speed => speed.Key).FirstOrDefault();
@@ -125,18 +125,27 @@ public sealed partial class EffectSystem
         return [.. called];
     }
 
-    internal IEnumerable<EventCommand> Runs(EventCommand[] lines, HashSet<int>? seen = null)
+    internal IEnumerable<EventCommand> Runs(EventCommand[] lines, HashSet<int>? seen = null, bool always = false)
     {
         seen ??= [];
         foreach (var c in lines)
         {
+            if (always && c.Indent > 0) continue;
             yield return c;
             if (c.Code == Cmd.CallEvent && c.Arg(0) == 0 && seen.Add(c.Arg(1)))
-                foreach (var called in Runs(Database.Commands(c.Arg(1)), seen)) yield return called;
+                foreach (var called in Runs(Database.Commands(c.Arg(1)), seen, always)) yield return called;
         }
     }
 
     internal bool Does(EventCommand[] lines, Func<EventCommand, bool> what) => Runs(lines).Any(what);
+
+    internal bool TakesBack(int commonEvent, EventCommand[] lines)
+    {
+        EventCommand[] Turning(EventCommand[] by) => [.. by.SelectMany(line => Runs([line], always: true)).Where(c => c.Code == Cmd.Switch)];
+        static bool? Left(EventCommand[] turning, int id) => Array.FindLast(turning, c => EffectParts.Switches(c, id, on: true) || EffectParts.Switches(c, id, on: false)) is { } last ? !last.TurnsOff : null;
+        var (before, after) = (Turning(lines), Turning(Database.Commands(commonEvent)));
+        return before.Where(c => c.Arg(0) == 0).Select(c => c.Arg(1)).Distinct().Any(id => Left(before, id) is { } was && Left(after, id) == !was);
+    }
 
     internal IEnumerable<int> Unequipping(EventCommand[] on, Test equipped) => Calls(on).Where(id => Does(Database.Commands(id), c => EffectParts.Sets(c, equipped, on: false)));
 }

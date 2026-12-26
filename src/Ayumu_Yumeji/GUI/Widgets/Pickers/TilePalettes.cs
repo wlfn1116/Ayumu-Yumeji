@@ -21,19 +21,19 @@ internal sealed class TilePalettes
         {
             Release();
             _source = new SeenFile(game, path);
-            _reading = path == null ? null : Read(path);
+            _reading = path == null ? null : Read(_source);
         }
-        if (_reading is { IsCompleted: true } done)
+        if (_reading is { } read && UI.Ready(read))
         {
-            _made = done.Result;
+            _made = read.Result;
             _reading = null;
         }
         return _made;
     }
 
-    private static Task<(Picture Lower, Picture Upper, Picture Water)?> Read(string path) => Task.Run(() =>
+    private static Task<(Picture Lower, Picture Upper, Picture Water)?> Read(SeenFile file) => Task.Run(() =>
     {
-        if (PictureFile.Load(path, keyed: true) is not { } picture) return ((Picture, Picture, Picture)?)null;
+        if (file.Load(keyed: true) is not { } picture) return ((Picture, Picture, Picture)?)null;
         var set = new TileSet(picture, new Chipset());
         return (set.Palette(false), set.Palette(true), set.WaterFrames());
     });

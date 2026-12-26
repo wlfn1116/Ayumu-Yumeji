@@ -54,7 +54,7 @@ public static class GameProblems
         return [.. problems.OrderBy(problem => problem.Kind)];
     }
 
-    private readonly record struct LinkResult(GameProblem? Early, GameProblem? Landing, bool Stuck, (ArrivalChange Kind, string Who)? Own, (ArrivalChange Kind, string Who)? There);
+    private readonly record struct LinkResult(GameProblem? Early, GameProblem? Landing, bool Stuck, (ArrivalChange Kind, string Who)? Changed);
 
     private static void Teleports(GameSnapshot game, GameIndex index, MapGraph graph, IEnumerable<int> debugRooms, List<GameProblem> problems, CancellationToken cancel)
     {
@@ -65,6 +65,7 @@ public static class GameProblems
         var firstOfPair = new bool[links.Count];
         var oneWay = new HashSet<(int, int)>();
         var arriving = new List<int>();
+        var callers = index.CalledTeleports.Where(teleport => !index.Guards[teleport.Guard].Never).ToLookup(teleport => teleport.At, teleport => teleport.Call);
         for (int i = 0; i < links.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -72,14 +73,15 @@ public static class GameProblems
             if (!game.MapFiles.ContainsKey(link.ToMap))
             {
                 string gone = game.Tree.Maps.TryGetValue(link.ToMap, out var node) && node.Type == 1 ? "has no file" : "doesn't exist";
-                results[i] = new LinkResult(new GameProblem(ProblemKind.MissingMap, _ => $"Leads to map {link.ToMap:0000}, which {gone}.", link.At), null, false, null, null);
+                results[i] = new LinkResult(new GameProblem(ProblemKind.MissingMap, _ => $"Leads to map {link.ToMap:0000}, which {gone}.", link.At), null, false, null);
                 continue;
             }
             if (index.MapSizes.TryGetValue(link.ToMap, out var size) && (link.ToX < 0 || link.ToY < 0 || link.ToX >= size.Width || link.ToY >= size.Height))
             {
-                results[i] = new LinkResult(new GameProblem(ProblemKind.OffMap, label => $"Leads to ({link.ToX}, {link.ToY}), outside {label(link.ToMap)} ({size.Width} x {size.Height}).", link.At), null, false, null, null);
+                results[i] = new LinkResult(new GameProblem(ProblemKind.OffMap, label => $"Leads to ({link.ToX}, {link.ToY}), outside {label(link.ToMap)} ({size.Width} x {size.Height}).", link.At), null, false, null);
                 continue;
             }
+            if (index.Guards[link.Guard].Never && !callers.Contains(link.At)) continue;
             arriving.Add(i);
             firstOfPair[i] = link.At.Map > 0 && link.ToMap != link.At.Map && oneWay.Add((link.At.Map, link.ToMap));
         }
@@ -88,40 +90,54 @@ public static class GameProblems
         {
             if (LcfIO.Readable(() => maps.Read(links[group[0]].ToMap)) is not { } target) return;
             bool known = game.Database.Chipsets.TryGetValue(target.ChipsetId, out var chipset);
-            var surface = known ? arrivals.SurfaceOf(target, chipset!) : null;
+            var tiles = known ? arrivals.TilesOf(target, chipset!) : null;
             foreach (int i in group)
             {
                 var link = links[i];
-                bool stuck = surface != null && link.ToX < target.Width && link.ToY < target.Height && arrivals.Stuck(target, chipset!, surface, link.ToX, link.ToY);
-                GameProblem? landing = target.Events.Values.FirstOrDefault(e => (e.X, e.Y) == (link.ToX, link.ToY) &&
-                        e.Pages.Any(p => p.Trigger == 2 && p.Commands.Any(c => c.PartyTarget != null || c.PartyMapVariable > 0))) is { Id: var there }
+                bool stuck = tiles != null && link.ToX < target.Width && link.ToY < target.Height && arrivals.Stuck(target, chipset!, tiles, link.ToX, link.ToY);
+                GameProblem? landing = arrivals.TeleportsOn(target, link.ToX, link.ToY) is { Id: var there }
                     ? new GameProblem(ProblemKind.LandsOnTeleport, label => $"Lands on EV{there:0000} of {label(link.ToMap)}, which teleports the player again right away.", link.At)
                     : null;
-                results[i] = new LinkResult(null, landing, stuck, null, stuck ? arrivals.There(target, link) : null);
+                results[i] = new LinkResult(null, landing, stuck, stuck ? arrivals.There(target, link) : null);
             }
         }
 
-        void Leave(int[] group, MapReader maps)
+        void Leave((int Link, CommandPlace At)[] group, MapReader maps)
         {
-            var source = links[group[0]].At.Map is > 0 and int from ? LcfIO.Readable(() => maps.Read(from)) : null;
-            foreach (int i in group) results[i] = results[i] with { Own = arrivals.Own(links[i], source) };
+            var source = group[0].At.Map is > 0 and int from ? LcfIO.Readable(() => maps.Read(from)) : null;
+            foreach (var (i, at) in group)
+            {
+                var link = links[i];
+                bool known = results[i].Changed != null, calls = at != link.At;
+                if (known && calls) continue;
+                var target = new Lazy<Map?>(() => known ? null : LcfIO.Readable(() => game.LoadMap(link.ToMap)));
+                if (arrivals.After(at, calls, source, target) is { } own) results[i] = results[i] with { Changed = own };
+            }
         }
 
+        static IEnumerable<(int Link, CommandPlace At)[]> ByMap(IEnumerable<(int Link, CommandPlace At)> places) => places.GroupBy(place => place.At.Map).OrderBy(group => group.Key).Select(group => group.ToArray());
+
         Each(game, arriving.GroupBy(i => links[i].ToMap).OrderBy(group => group.Key).Select(group => group.ToArray()), Arrive, cancel);
-        Each(game, arriving.Where(i => results[i].Stuck).GroupBy(i => links[i].At.Map).OrderBy(group => group.Key).Select(group => group.ToArray()), Leave, cancel);
+        Each(game, ByMap(arriving.Where(i => results[i].Stuck).Select(i => (i, links[i].At))), Leave, cancel);
+        var reader = new MapReader(game);
+        foreach (var group in ByMap(arriving.Where(i => results[i] is { Stuck: true, Changed: null }).SelectMany(i => callers[links[i].At].Select(call => (i, call)))))
+        {
+            cancel.ThrowIfCancellationRequested();
+            Leave(group, reader);
+        }
 
         for (int i = 0; i < links.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
             var (link, result) = (links[i], results[i]);
             if (result.Early is { } early) problems.Add(early);
-            if (result.Stuck) problems.Add(Blocked(link, result.Own ?? result.There ?? arrivals.Anywhere()));
+            if (result.Stuck) problems.Add(Blocked(link, result.Changed));
             if (result.Landing is { } landing) problems.Add(landing);
             if (firstOfPair[i] && wayBack.Judge(link.At.Map, link.ToMap) is { } judged) problems.Add(new GameProblem(judged.Kind, judged.What, link.At));
         }
     }
 
-    private static void Each(GameSnapshot game, IEnumerable<int[]> groups, Action<int[], MapReader> work, CancellationToken cancel) =>
+    private static void Each<T>(GameSnapshot game, IEnumerable<T[]> groups, Action<T[], MapReader> work, CancellationToken cancel) =>
         Parallel.ForEach(groups, Workers.Options(cancel), () => new MapReader(game), (group, _, maps) =>
         {
             Workers.Enter(cancel);

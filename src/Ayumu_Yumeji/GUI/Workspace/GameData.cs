@@ -18,6 +18,7 @@ internal sealed partial class GameDataJson : JsonSerializerContext { }
 internal sealed partial class GameData(string configDir, string key)
 {
     private readonly WriteQueue _writes = new(OwnFile.Write);
+    private readonly Dictionary<string, FileStamp> _stamps = [];
     private Game? _game;
     private List<NumberRange> _ranges = [];
     private string _collaborator = "";
@@ -42,14 +43,50 @@ internal sealed partial class GameData(string configDir, string key)
     public void Read()
     {
         Mode = Parsed(ModeFile, GameDataJson.Default.CollaborationMode, new(false, ""));
-        BroughtIn = (Parsed(BroughtInFile, GameDataJson.Default.DictionaryStringDictionaryStringPlaced, []) ?? []).Where(brought => brought.Value != null)
-            .ToDictionary(brought => brought.Key, brought => brought.Value.Where(placed => placed.Value is { Hash: not null }).ToDictionary());
-        _ranges = NumberRange.Sound(Parsed(RangesFile, GameDataJson.Default.ListNumberRange, []));
+        ReadBroughtIn();
+        ReadRanges();
         _collaborator = OwnFile.Read(CollaboratorFile)?.Trim() ?? "";
         _runsOn = PlayersOf(OwnFile.Read(PlayersFile) ?? "");
         Conditions = ConditionsOf(OwnFile.Read(ConditionsFile) ?? "");
         ReadExplorer();
     }
+
+    private void ReadBroughtIn()
+    {
+        if (Parsed(BroughtInFile, GameDataJson.Default.DictionaryStringDictionaryStringPlaced, BroughtIn) is not { } read) return;
+        BroughtIn = read.Where(brought => brought.Value != null)
+            .ToDictionary(brought => brought.Key, brought => brought.Value.Where(placed => placed.Value is { Hash: not null }).ToDictionary());
+    }
+
+    private void ReadRanges()
+    {
+        if (Parsed(RangesFile, GameDataJson.Default.ListNumberRange, _ranges) is { } read) _ranges = NumberRange.Sound(read);
+    }
+
+    public void Follow()
+    {
+        if (_game is not { } game || _marksWritten != Marks.NotesVersion || !_writes.Idle) return;
+        Follow(NotesFile, ReadNotes);
+        Follow(RangesFile, ReadRanges);
+        Follow(BroughtInFile, ReadBroughtIn);
+        bool shared = Follow(ProjectFile.Target(game), () => Reread(game)) | Follow(ProjectFile.InGame(game), () => Reread(game));
+        _marksWritten = _marksSeen = Marks.NotesVersion;
+        if (shared && _marksNotShared) WriteMarks();
+    }
+
+    private bool Follow(string file, Action read)
+    {
+        var now = FileStamp.Of(file);
+        if (now == _stamps.GetValueOrDefault(file, FileStamp.None) || !WasRead(read)) return false;
+        _stamps[file] = now;
+        return true;
+    }
+
+    private static bool WasRead(Action read) => LcfIO.Readable(() =>
+    {
+        read();
+        return "";
+    }) != null;
 
     private static T? Parsed<T>(string path, JsonTypeInfo<T> type, T otherwise) where T : class
     {
@@ -76,6 +113,7 @@ internal sealed partial class GameData(string configDir, string key)
 
     public void Remember(string delta, IEnumerable<KeyValuePair<string, Placed?>> placements)
     {
+        if (_writes.Finish()) WasRead(ReadBroughtIn);
         var placed = new Dictionary<string, Placed>(BroughtIn.GetValueOrDefault(delta) ?? []);
         foreach (var (what, at) in placements)
             if (at != null) placed[what] = at;
@@ -100,8 +138,9 @@ internal sealed partial class GameData(string configDir, string key)
 
     public void SetRanges(List<NumberRange> ranges)
     {
-        KeepRanges(ranges);
-        Update(data => data with { Ranges = ranges });
+        var known = Ranges;
+        KeepRanges(Shared == null ? ranges : [.. _ranges.Except(known.Except(ranges)).Union(ranges.Except(known))]);
+        Update(data => data with { Ranges = [.. ranges, .. data.Ranges.Except(known).Except(ranges)] });
     }
 
     private void KeepRanges(List<NumberRange> ranges)

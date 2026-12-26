@@ -29,7 +29,7 @@ internal sealed class EventRun(GameCode code, RunState state)
         0 => a,
         1 => state.Variable(a),
         2 => state.Variable(state.Variable(a)),
-        3 => _random.Next(Math.Min(a, b), Math.Max(a, b) + 1),
+        3 => (int)_random.NextInt64(Math.Min(a, b), Math.Max(a, b) + 1L),
         4 => b == 0 ? state.Item(a) : 0,
         5 => b == 0 ? state.Hero(a).Level : b == 2 ? state.Hero(a).Hp : 0,
         7 => a == 0 ? state.Gold : a == 2 ? state.Party.Count : 0,

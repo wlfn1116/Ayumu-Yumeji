@@ -170,8 +170,8 @@ internal sealed partial class CommandListView
             else
             {
                 string replaced = CommandScript.Replace(_replaceIn == ReplaceTarget.Memo ? _memo : _script, kind, settings.ScriptFind, settings.ScriptWith, is2003, out _, out _replaceProblem);
-                if (_replaceProblem.Length == 0 && _replaceIn == ReplaceTarget.Memo) _memo = replaced;
-                else if (_replaceProblem.Length == 0) _script = replaced;
+                if (_replaceProblem.Length == 0 && _replaceIn == ReplaceTarget.Memo) Memo.Set(ref _memo, replaced);
+                else if (_replaceProblem.Length == 0) _box.Set(ref _script, replaced);
             }
             if (_replaceProblem.Length == 0) ImGui.CloseCurrentPopup();
         }

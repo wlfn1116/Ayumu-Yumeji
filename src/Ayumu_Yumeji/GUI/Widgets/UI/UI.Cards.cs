@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
 
 namespace Ayumu_Yumeji.GUI;
@@ -59,7 +60,7 @@ internal static partial class UI
     public static void EndCard()
     {
         if (OpenCards.Count > 0)
-            CardContentHeights[OpenCards.Pop()] = ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y;
+            Remember(ref CollectionsMarshal.GetValueRefOrAddDefault(CardContentHeights, OpenCards.Pop(), out _), ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y);
         ImGui.EndChild();
         ImGui.PopStyleColor();
     }

@@ -51,6 +51,7 @@ public static class RecordUses
 
     private static IEnumerable<RecordUse> Marks(Database db, int id, bool element)
     {
+        if (id < 1) yield break;
         string set = element ? "attribute_set" : "state_set";
         bool Marked(ChunkList record, FieldDef? field) =>
             field != null && record.Get(field.Id) is { } marks && id - 1 < marks.Length && marks.Span[id - 1] != 0;

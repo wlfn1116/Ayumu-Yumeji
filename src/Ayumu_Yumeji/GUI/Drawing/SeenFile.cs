@@ -6,12 +6,24 @@ internal sealed class SeenFile(Game game, string? path)
 {
     private int _files = game.FilesVersion;
     private readonly FileStamp _stamp = StampOf(path);
+    private volatile bool _unread;
+
+    public Picture? Load(bool keyed, bool ownAlpha = false)
+    {
+        if (path == null) return null;
+        try { return PictureFile.Load(path, keyed, ownAlpha); }
+        catch (Exception ex) when (LcfIO.Failed(ex))
+        {
+            _unread = true;
+            return null;
+        }
+    }
 
     public bool Still(Game game, string? now)
     {
         if (now != path) return false;
         if (_files == game.FilesVersion) return true;
-        if (StampOf(path) != _stamp) return false;
+        if (_unread || StampOf(path) != _stamp) return false;
         _files = game.FilesVersion;
         return true;
     }

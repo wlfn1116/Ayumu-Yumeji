@@ -6,8 +6,13 @@ internal readonly record struct PanePlace(float Across, float Down, float Width,
 {
     public bool Placed => Width > 0f && Height > 0f;
 
-    public static PanePlace Freed(bool right, float width, Vector2 min, Vector2 max, float em) =>
-        new(right ? 0.85f : 0.15f, 0.5f, MathF.Max(width * 1.5f / em, 30f), Room(min, max).Room.Y * 0.5f / em);
+    public static PanePlace Freed(bool right, float beside, float width, Vector2 min, Vector2 max, float em)
+    {
+        Vector2 room = Room(min, max).Room;
+        float wide = MathF.Max(width * 1.5f / em, 30f), free = room.X - wide * em;
+        float inward = free > 0f ? 0.85f * MathF.Min(beside / free, 1f) : 0f;
+        return new(right ? 0.85f - inward : 0.15f + inward, 0.5f, wide, room.Y * 0.5f / em);
+    }
 
     public (Vector2 At, Vector2 Size) In(Vector2 min, Vector2 max, float em, Vector2 least)
     {

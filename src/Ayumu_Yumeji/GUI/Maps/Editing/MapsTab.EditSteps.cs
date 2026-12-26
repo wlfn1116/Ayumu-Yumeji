@@ -127,6 +127,8 @@ internal sealed partial class MapsTab
     {
         public readonly Linked Change = change;
 
+        public bool Touches => inner is not GroupEdit { Edits.Count: 0 };
+
         public void Apply(MapsTab tab, Map map, bool again) => inner.Apply(tab, map, again);
     }
 
@@ -138,7 +140,15 @@ internal sealed partial class MapsTab
         public bool SavedLost;
         public readonly List<(int X, int Y, int Width, int Height)> StartShifts = [];
 
-        public bool AtSaved => !SavedLost && (Undo.Count == 0 ? SavedAt == null : ReferenceEquals(Undo[^1], SavedAt));
+        public bool AtSaved => !SavedLost && SinceSaved(out _)?.Exists(Touches) == false;
+
+        public static bool Touches(IEdit edit) => edit is not LinkedEdit { Touches: false };
+
+        public List<IEdit>? SinceSaved(out bool undone)
+        {
+            undone = SavedAt != null && Redo.Contains(SavedAt);
+            return undone ? Redo[Redo.IndexOf(SavedAt!)..] : SavedAt == null || Undo.Contains(SavedAt) ? Undo[(Undo.IndexOf(SavedAt!) + 1)..] : null;
+        }
 
         public void ClearRedo()
         {

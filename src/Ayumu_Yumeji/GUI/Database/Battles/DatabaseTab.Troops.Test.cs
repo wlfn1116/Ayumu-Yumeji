@@ -44,7 +44,7 @@ internal sealed partial class DatabaseTab
         if (_testSize > 0) DrawTestMembers(db);
 
         ImGui.Spacing();
-        bool ok = Theme.PrimaryButton("OK", DialogButton);
+        bool ok = Theme.PrimaryButton("OK", DialogButton) | EnterInBox();
         ImGui.SameLine();
         bool cancel = ImGui.Button("Cancel", DialogButton) || EscapePressed();
         if (start || ok) StoreBattleTest(game, db, background: start);

@@ -41,7 +41,7 @@ public sealed partial class Completion
     {
         public readonly HashSet<GroupKind> Broken = [];
         public readonly Vars V = new();
-        public int CollectEvent, WallMap, SoundMap, MapEvent, PuzzleEvent, EffectEvent, EffectTotal, EffectActor = 1, NewActor, NamingEvent;
+        public int CollectEvent, WallMap, SoundMap, MapEvent, PuzzleEvent, EffectEvent, EffectTotal, EffectActor = 1, NewActor, NamingEvent, Asleep;
         public readonly List<(int Switch, int Amount)> EffectSwitches = [];
         public readonly HashSet<int> EffectFlags = [];
         public readonly Dictionary<int, Block> Walls = [];
@@ -70,10 +70,11 @@ public sealed partial class Completion
             }
         }
 
-        private int Variable(string name)
+        private int Variable(string name) => NumberOf(code.Db.VariableNames, name);
+
+        private static int NumberOf(string[] names, string name)
         {
             int found = 0;
-            var names = code.Db.VariableNames;
             for (int id = 1; id < names.Length; id++)
                 if (names[id] == name)
                 {
@@ -108,6 +109,7 @@ public sealed partial class Completion
             V.VariantNo = Variable("演出番号");
             V.VariantLocked = Variable("未解放演出数");
             V.Increment = Variable("increment");
+            Asleep = NumberOf(code.Db.SwitchNames, "睡眠中");
 
             foreach (var ce in code.Db.CommonEvents.Values)
             {

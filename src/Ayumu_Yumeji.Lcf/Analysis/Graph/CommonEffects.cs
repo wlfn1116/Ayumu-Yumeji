@@ -40,20 +40,25 @@ internal sealed class CommonEffects
 
     public static int? Called(EventCommand command) => command.Code == Cmd.CallEvent && command.Arg(0) == 0 ? command.Arg(1) : null;
 
-    public static string Label(IReadOnlyDictionary<int, CommonEvent> events, int id) => $"common event {Words.Numbered(id, events.GetValueOrDefault(id)?.Name)}";
+    public static bool Picks(EventCommand command) => command.Code == Cmd.CallCommand || command.Code == Cmd.CallEvent && command.Arg(0) is not (0 or 1);
 
-    public string Label(int id) => Label(_events, id);
+    public string Label(int id) => $"common event {Words.Numbered(id, _events.GetValueOrDefault(id)?.Name)}";
 
-    public (int Flags, int Common)? Find(EventCommand[] commands, int after = -1, int ignore = 0)
+    public bool Any(EventCommand[] commands)
+    {
+        foreach (var command in commands)
+            if (Of(command).Flags != 0) return true;
+        return false;
+    }
+
+    public IEnumerable<(EventCommand Command, int Flags, int Common)> In(EventCommand[] commands, int after = -1)
     {
         for (int line = after + 1; line < commands.Length; line++)
-        {
-            if (after >= 0 && Alternatives(commands, after, line)) continue;
-            if ((_of(commands[line]) & ~ignore) is int own and not 0) return (own, 0);
-            if (Called(commands[line]) is int callee && (_flags.GetValueOrDefault(callee) & ~ignore) is int inherited and not 0) return (inherited, callee);
-        }
-        return null;
+            if (Of(commands[line]) is (not 0 and var flags, var common) && (after < 0 || !Alternatives(commands, after, line))) yield return (commands[line], flags, common);
     }
+
+    private (int Flags, int Common) Of(EventCommand command) =>
+        _of(command) is not 0 and var own ? (own, 0) : Called(command) is int callee && _flags.TryGetValue(callee, out int inherited) ? (inherited, callee) : (0, 0);
 
     private static bool Alternatives(EventCommand[] commands, int a, int b)
     {
@@ -69,6 +74,4 @@ internal sealed class CommonEffects
     private static bool IsSeparator(int code) =>
         code is Cmd.Else or Cmd.ChoiceCase or Cmd.ShopTransaction or Cmd.ShopNoTransaction or Cmd.InnStay or Cmd.InnNoStay
             or Cmd.BattleVictory or Cmd.BattleEscape or Cmd.BattleDefeat or Cmd.BattleElse;
-
-    public bool Any(EventCommand[] commands) => Find(commands) != null;
 }

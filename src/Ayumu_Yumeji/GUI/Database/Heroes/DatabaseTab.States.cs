@@ -124,7 +124,7 @@ internal sealed partial class DatabaseTab
         {
             left = ImGui.GetCursorPosX();
             state.Radios("affect_type", StateAlterations);
-            var stats = new OptionRow(Em(0.7f));
+            var stats = new OptionRow(Whole(Em(0.7f)));
             foreach (var (key, name) in StateStats)
             {
                 stats.Place(OptionRow.ControlWidth(name, null));

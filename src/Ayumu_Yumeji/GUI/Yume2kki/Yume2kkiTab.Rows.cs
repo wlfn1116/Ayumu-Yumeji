@@ -150,16 +150,16 @@ internal sealed partial class Yume2kkiTab
         _ => null,
     };
 
-    private string NeedsText(Game game, Row row) => row.Needs ??= NeedsOf(game, row.Group, row.Entry);
+    private string NeedsText(Row row) => row.Needs ??= NeedsOf(row.Group, row.Entry);
 
     private string WhereText(Row row) => row.Where ??= WhereOf(row.Entry);
 
-    private Comparison<int>? EntryOrder(Game game, string column) => column switch
+    private Comparison<int>? EntryOrder(string column) => column switch
     {
         "Group" or "Kind" => (a, b) => Natural.Compare(_rows[a].Kind, _rows[b].Kind),
         "No." => (a, b) => Natural.Compare(_rows[a].Number, _rows[b].Number),
         "Name" => (a, b) => Natural.Compare(_rows[a].Name, _rows[b].Name),
-        "Needs" => (a, b) => Natural.Compare(NeedsText(game, _rows[a]), NeedsText(game, _rows[b])),
+        "Needs" => (a, b) => Natural.Compare(NeedsText(_rows[a]), NeedsText(_rows[b])),
         "Where" => (a, b) => Natural.Compare(WhereText(_rows[a]), WhereText(_rows[b])),
         _ => null,
     };
@@ -175,7 +175,8 @@ internal sealed partial class Yume2kkiTab
     {
         GroupKind.Wallpapers => Titled(group.TextMap, entry),
         GroupKind.SoundRoom => entry.Name.Length > 0 ? $"Variant {Letters(entry.Variant)}: {entry.Name}" : $"Variant {Letters(entry.Variant)}",
-        GroupKind.Puzzles or GroupKind.Effects => work.Term(entry.Name),
+        GroupKind.Puzzles => work.Term(entry.Name),
+        GroupKind.Effects => work.Term(entry.Name, "items.name"),
         GroupKind.Worlds => game.Tree.Name(entry.Number) is { Length: > 0 } map ? work.MapName(map) : entry.Name,
         GroupKind.Other => OtherName(entry),
         _ => entry.Name,
@@ -183,8 +184,8 @@ internal sealed partial class Yume2kkiTab
 
     private string Titled(int map, Entry entry)
     {
-        string title = Translated(map, entry.Name), author = Translated(map, entry.Detail);
-        return author.Length == 0 ? title : $"{title} by {author}";
+        string title = Translated(map, entry.Name).Trim(), author = Translated(map, entry.Detail).Trim();
+        return author.Length == 0 ? title : title.Length == 0 ? $"by {author}" : $"{title} by {author}";
     }
 
     private string Translated(int map, string text) => work.Translation?.Message(map, text) ?? text;
@@ -194,38 +195,34 @@ internal sealed partial class Yume2kkiTab
         var kind = entry.Needs.Count > 0 ? entry.Needs[0].Kind : NeedKind.Other;
         return kind switch
         {
-            NeedKind.Switch => $"Switch {work.Label(entry.Number, entry.Name)}",
-            NeedKind.Item => $"Item {work.Label(entry.Number, entry.Name)}",
+            NeedKind.Switch => $"Switch {work.Label(DbSections.Switches, entry.Number)}",
+            NeedKind.Item => $"Item {work.Label(DbSections.Items, entry.Number)}",
             _ when entry.Number > 0 => $"Map {work.MapLabel(entry.Number)}",
-            NeedKind.Skill => $"Record {work.Label(entry.Variant, entry.Name)}",
-            _ => $"Counter {work.Label(entry.Variant, entry.Name)}",
+            NeedKind.Skill => $"Record {work.Label(DbSections.Skills, entry.Variant)}",
+            _ => $"Counter {work.Label(DbSections.Variables, entry.Variant)}",
         };
     }
 
-    private string NeedsOf(Game game, Group group, Entry entry) =>
+    private string NeedsOf(Group group, Entry entry) =>
         group.Broken || group.Kind == GroupKind.Other ? ""
         : entry.Needs.Count == 0 ? "Unknown"
-        : string.Join(", ", entry.Needs.Select(need => Said(game, need)));
+        : string.Join(", ", entry.Needs.Select(Said));
 
-    private string Said(Game game, Need need)
+    private string Said(Need need) => need.Kind switch
     {
-        var db = game.Database;
-        return need.Kind switch
-        {
-            NeedKind.Switch => $"Switch {work.Label(need.Id, db.SwitchName(need.Id))}" + (need.On ? "" : " off"),
-            NeedKind.Variable => $"Variable {work.Label(need.Id, db.VariableName(need.Id))} {Compared(need)}",
-            NeedKind.Visit => $"Visit {work.MapLabel(need.Id)}" + (need.Value > 1 ? $" {need.Value} times" : ""),
-            NeedKind.Nights => Words.Counted(need.Value, "night") + " slept",
-            NeedKind.Skill => $"Skill {work.Label(need.Value, db.SkillName(need.Value))}",
-            NeedKind.Item => $"Item {work.Label(need.Id, db.ItemName(need.Id))}",
-            NeedKind.Hp => $"HP {need.Value} or more",
-            NeedKind.Effects => Words.Counted(need.Value, "effect"),
-            NeedKind.AllEffects => "All effects",
-            NeedKind.Puzzles => Words.Counted(need.Value, "Kura Puzzle"),
-            NeedKind.Nothing => "Nothing",
-            _ => "",
-        };
-    }
+        NeedKind.Switch => $"Switch {work.Label(DbSections.Switches, need.Id)}" + (need.On ? "" : " off"),
+        NeedKind.Variable => $"Variable {work.Label(DbSections.Variables, need.Id)} {Compared(need)}",
+        NeedKind.Visit => $"Visit {work.MapLabel(need.Id)}" + (need.Value > 1 ? $" {need.Value} times" : ""),
+        NeedKind.Nights => Words.Counted(need.Value, "night") + " slept",
+        NeedKind.Skill => $"Skill {work.Label(DbSections.Skills, need.Value)}",
+        NeedKind.Item => $"Item {work.Label(DbSections.Items, need.Id)}",
+        NeedKind.Hp => $"HP {need.Value} or more",
+        NeedKind.Effects => Words.Counted(need.Value, "effect"),
+        NeedKind.AllEffects => "All effects",
+        NeedKind.Puzzles => Words.Counted(need.Value, "Kura Puzzle"),
+        NeedKind.Nothing => "Nothing",
+        _ => "",
+    };
 
     private static string Compared(Need need) => need.Op switch
     {

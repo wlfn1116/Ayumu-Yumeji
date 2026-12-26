@@ -27,7 +27,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
     private (string File, string Search, string Show, int Version) _rowsFor = ("\0", "", "", -1);
     private int _entry = -1;
     private bool _filesTyped, _entriesTyped;
-    private string _edit = "", _kept = "";
+    private string _edit = "";
     private bool _focusText;
     private int _editFor = -1;
     private int _version;
@@ -119,6 +119,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
             DrawDialogs(game);
             return;
         }
+        ListFiles(_language);
         DrawTop(game);
         DrawDialogs(game);
         if (_language is not { } language) return;
@@ -225,7 +226,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
         Tip(work.ReadOnly ? "The game is open read-only." : "Adds the game's new text to every file, keeps the translations that still fit, flags the ones whose original changed, and moves the ones the game no longer has to .stale.po files.", disabled: true);
         if (update) work.Guard(Update, Title);
 
-        string progress = MapsRead ?? (_filesListed ? _totals : "");
+        string progress = MapsRead ?? _totals;
         if (progress.Length == 0) return;
         row.Place(TextWidth(progress));
         ImGui.AlignTextToFramePadding();

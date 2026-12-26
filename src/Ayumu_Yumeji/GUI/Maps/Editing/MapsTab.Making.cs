@@ -65,8 +65,7 @@ internal sealed partial class MapsTab
         List<RecordEdit> edits = [];
         try
         {
-            if (plan.Events.Count > 0) edits = work.Edits.Apart(db, () => making.Apply(plan));
-            else work.Edits.Do(db, () => making.Apply(plan));
+            edits = work.Edits.Apart(db, () => making.Apply(plan));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -78,7 +77,7 @@ internal sealed partial class MapsTab
             db.Refresh();
             work.GameChanged();
         }
-        if (plan.Events.Count > 0) Record(making.Making, plan.Events, edits);
+        Record(making.Making, plan.Events, edits);
         if (plan.Events.Where(change => ReferenceEquals(change.Map, map)).ToList() is [{ Before: null } made]) Select(made.Id);
         if (making.Opens is var (page, line)) (_selectedPage, _markLine) = (page, line);
         string Said(string what, PlanStep step) => plan.Places.Where(place => place.Step == step).Select(place => place.Label).ToList() is { Count: > 0 } places ? $" {what}: {Words.Listed(places)}." : "";

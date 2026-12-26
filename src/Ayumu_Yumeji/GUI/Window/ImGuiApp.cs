@@ -16,6 +16,8 @@ internal sealed unsafe class ImGuiApp
 {
     private const int SettleFrames = 40;
     private const double ScriptRest = 0.6;
+    private const int MostUnseen = 5;
+    private const double LongestUnseen = 0.01;
 
     private readonly StartOptions _options;
     private readonly UiScript? _script;
@@ -24,7 +26,8 @@ internal sealed unsafe class ImGuiApp
     private readonly MainWindow _main;
     private readonly FramePacer _pacer;
     private bool _exiting, _scaleChanged, _displayChanged;
-    private int _settled;
+    private int _settled, _unsettled;
+    private long _unsettledSince;
     private long _restedSince, _scriptEnded;
 
     private ImGuiApp(StartOptions options, AppSettings settings, UiScript? script, long started, AppWindow window, Logger log)
@@ -105,6 +108,9 @@ internal sealed unsafe class ImGuiApp
                 continue;
             }
             DrawFrame(times);
+            if (UI.Settled()) _unsettled = 0;
+            else if (_unsettled++ == 0) _unsettledSince = start;
+            if (_unsettled > 0 && (_unsettled <= MostUnseen || Stopwatch.GetElapsedTime(_unsettledSince).TotalSeconds < LongestUnseen)) continue;
             _pacer.Show(_window.Gl, start);
         }
     }

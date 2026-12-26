@@ -40,7 +40,10 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         _doc = null;
         _unsaved.Clear();
         _kept.Clear();
-        (_making, _asMade, _commandsOn) = (null, null, null);
+        (_making, _asMade, _commandsOn, _shownFor, _mapConditionsOf) = (null, null, null, default, default);
+        _commands.ForgetGame();
+        _commandPlaces.Clear();
+        _commandsAt = default;
         (_linksGraph, _leads, _guards) = (null, MapLeads.None, [Guard.None]);
         _stroking = false;
         _strokeOld.Clear();

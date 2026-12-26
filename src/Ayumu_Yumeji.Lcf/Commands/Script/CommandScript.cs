@@ -81,7 +81,7 @@ public static partial class CommandScript
         for (int i = 0; i < count; i++)
         {
             var c = commands[i];
-            bool blank = c is { Code: Cmd.End, RawText.Length: 0, Args.Length: 0 } && i + 1 < count;
+            bool blank = c is { Code: Cmd.End, Indent: >= 0, RawText.Length: 0, Args.Length: 0 } && i + 1 < count;
             if (blank && Fits(ref nesting, commands[i + 1], c, c.Indent, lines.Count + 1, encoding) is { } after)
             {
                 lines.Add((Tabs(c.Indent), i));
@@ -91,10 +91,10 @@ public static partial class CommandScript
             else
             {
                 nesting.Place(c.Code, c.Args, lines.Count, exact: true);
-                lines.Add((Spelled(c, encoding), i));
+                lines.Add((Spelled(c, i, encoding), i));
             }
         }
-        foreach (var (line, _, _) in nesting.Closing()) lines[line] = (Spelled(commands[lines[line].Command], encoding), lines[line].Command);
+        foreach (var (line, _, _) in nesting.Closing()) lines[line] = (Spelled(commands[lines[line].Command], lines[line].Command, encoding), lines[line].Command);
         return lines;
     }
 
@@ -111,9 +111,9 @@ public static partial class CommandScript
 
     private static string? Fits(ref Nesting nesting, EventCommand c, EventCommand? previous, int blank, int line, Encoding encoding)
     {
-        if (Line(c, previous, encoding) is not { } text) return null;
         var trial = nesting.Copy();
-        if (trial.Place(c.Code, c.Args, line, exact: false) is not var (depth, before) || depth != c.Indent || before != blank) return null;
+        if (trial.Place(c.Code, c.Args, line, exact: false) is not var (depth, before) || depth != c.Indent || before != blank ||
+            Line(c, previous, encoding) is not { } text) return null;
         nesting = trial;
         return text;
     }
@@ -146,18 +146,18 @@ public static partial class CommandScript
         return text.ToString();
     }
 
-    private static string Spelled(EventCommand c, Encoding encoding)
+    private static string Spelled(EventCommand c, int line, Encoding encoding)
     {
-        var line = new StringBuilder(Tabs(c.Indent)).Append(Exact).Append('(');
-        if (c.RawText.Length > 0) line.Append('"').Append(Escaped(c.RawText, encoding)).Append("\", ");
-        line.Append(c.Code).Append(", ").Append(c.Indent);
-        foreach (int a in c.Args) line.Append(", ").Append(a);
-        return line.Append(')').ToString();
+        var text = new StringBuilder(Tabs(c.DepthAt(line))).Append(Exact).Append('(');
+        if (c.RawText.Length > 0) text.Append('"').Append(Escaped(c.RawText, encoding)).Append("\", ");
+        text.Append(c.Code).Append(", ").Append(c.Indent);
+        foreach (int a in c.Args) text.Append(", ").Append(a);
+        return text.Append(')').ToString();
     }
 
     private static string Squeezed(string text) => string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
 
-    private static string Tabs(int depth) => new('\t', Math.Max(0, depth));
+    private static string Tabs(int depth) => new('\t', depth);
 
     private static int Continuation(int code) =>
         CommandEdit.FurtherLine(code) is var further and not 0 ? further : CommandEdit.FurtherLine(CommandRules.HeadCode(code)) == code ? code : 0;

@@ -8,7 +8,7 @@ public sealed partial class GameIndex
     {
         private readonly record struct Holding(Numbers? Maps, int Variable)
         {
-            public static Holding Anything => Of(Numbers.Any());
+            public static Holding Anything { get; } = Of(Numbers.Any());
 
             public static Holding Of(Numbers maps) => new(maps, 0);
         }
@@ -16,7 +16,7 @@ public sealed partial class GameIndex
         private Dictionary<int, Holding> _held = [];
         private List<Run> _runs = [];
         private bool _along;
-        private readonly Dictionary<Numbers, CommandPlace> _rolls = new(ReferenceEqualityComparer.Instance);
+        private readonly long _most = RuntimeLimits.Official(Measure.Variable, is2003);
 
         private Holding Held(int variable) => _held.TryGetValue(variable, out var held) ? held : InRuns(CollectionsMarshal.AsSpan(_runs), variable);
 
@@ -42,7 +42,6 @@ public sealed partial class GameIndex
         public void Begin(EventCommand[] list)
         {
             Forget();
-            _rolls.Clear();
             _forks.Clear();
             _undo.Clear();
             _stopped = false;
@@ -51,6 +50,13 @@ public sealed partial class GameIndex
 
         public void Track(EventCommand c, CommandPlace at)
         {
+            foreach (var uses in CommandExpressions.Of(c))
+            {
+                foreach (int variable in uses.WriteVariables) Put(Assignment.To(variable, at));
+                foreach (var run in uses.Runs)
+                    if (run is { Written: true, Kind: ExpressionKind.Variable }) Put(Assignment.To(run.First, run.Last, at));
+                if (uses.WrittenByNumber.Contains(ExpressionKind.Variable)) Put(Assignment.ToAny(at));
+            }
             switch (c.Code)
             {
                 case Cmd.Comment or Cmd.CommentLine or Cmd.EmptyLine or Cmd.End or Cmd.PlaySound or Cmd.PlayBgm or Cmd.MessageLine: return;
@@ -74,30 +80,37 @@ public sealed partial class GameIndex
                     Jump(c, at.Line);
                     return;
                 case Cmd.Loop:
+                    Assign(c, at);
                     Repeat(at.Line);
                     return;
                 case Cmd.Label:
                     if (!Flows().Back.Contains(at.Line)) return;
                     Forget();
+                    Return(at.Line);
                     _stopped = false;
                     return;
                 case Cmd.CallEvent:
-                    var calls = c.Arg(0) is 0 or 1 ? CallWrites(c) : null;
+                    var calls = c.Arg(0) is 0 or 1 ? CallWrites(c, Home, _event) : null;
                     Start(calls ?? AnySwitch);
+                    if (calls is not { Transfers: false }) _player = _player.OrAnywhere;
                     if (calls is not { Any: false, Transfers: false }) break;
                     After(calls);
                     return;
+                case var code when CommandEdit.Extended(code):
+                    Assign(c, at);
+                    break;
             }
-            bool moves = c.PartyTarget != null || c.PartyMapVariable > 0;
-            if (c.PartyTarget is { } to && _along)
+            if (c.PartyTarget != null || c.PartyMapVariable > 0)
             {
+                int to = c.PartyTarget?.Map ?? (Held(c.PartyMapVariable).Maps is { } maps && maps.Single(out int known) ? known : Whereabouts.Anywhere);
                 Waited();
-                (_moved, _away) = (true, to.Map);
+                if (!Home || to != _map!.Id) _player = new Whereabouts(false, to);
                 Waited();
                 return;
             }
-            if (moves) (_moved, _away) = (true, 0);
-            if (moves || CommandWrites.Unknown(c.Code) || c.Code >= 20000 || c.Code is Cmd.CallEvent or Cmd.EnemyEncounter or Cmd.EraseEvent) Forget();
+            if (c.Code == Cmd.CallCommand) _player = _player.OrAnywhere;
+            else if (c.Code >= 20000) Lose(at.Line);
+            if (CommandWrites.Unknown(c.Code) || c.Code >= 20000 || c.Code is Cmd.CallEvent or Cmd.EnemyEncounter or Cmd.EraseEvent) Forget();
             else Waited();
         }
 
@@ -105,18 +118,11 @@ public sealed partial class GameIndex
         {
             if (c.Code != Cmd.Variable)
             {
-                foreach (var param in CommandWrites.Written(c))
-                    Put(Assignment.To(param.Read(c.Args), at, c.Code == Cmd.MemorizeLocation && param.Index == 0 ? Assignment.Here : Assignment.Unknown));
+                foreach (var written in Written(c, at)) Put(written);
                 return;
             }
-            int target = c.Arg(0), operand = c.Arg(4);
-            byte kind = operand switch
-            {
-                >= 0 and <= 3 => (byte)operand,
-                6 when c.Arg(6) == 0 && c.Arg(5) is not (>= 10002 and <= 10004) => Assignment.Here,
-                _ => Assignment.Unknown,
-            };
-            Put(new Assignment(at, target > 2 ? -1 : c.Arg(1), target == 1 ? c.Arg(2) : c.Arg(1), target >= 2, (byte)c.Arg(3), kind, c.Arg(5), c.Arg(6)));
+            int target = c.Arg(0);
+            Put(new Assignment(at, target > 2 ? -1 : c.Arg(1), target == 1 ? c.Arg(2) : c.Arg(1), target >= 2, (byte)c.Arg(3), Assignment.OperandOf(c), c.Arg(5), c.Arg(6)));
         }
 
         private void Put(Assignment a)
@@ -155,17 +161,17 @@ public sealed partial class GameIndex
             Bound();
         }
 
-        private int? Here() => _map == null ? null : !_moved ? _map.Id : _away > 0 ? _away : null;
+        private Numbers Here() => _map == null ? new() : Home ? Numbers.Of(_map.Id, _map.Id) : _player.Home ? Numbers.Perhaps(_map.Id) : _player.Away is > 0 and var away ? Numbers.Of(away, away) : new();
 
         private Holding Result(int variable, Assignment a)
         {
             Holding written = a.Operand switch
             {
                 0 => Holding.Of(Numbers.Of(a.X, a.X)),
-                3 => Holding.Of(Rolled(Numbers.Of(a.X, a.Y), a.At)),
+                Assignment.Rolled => Holding.Of(new Numbers.Rolled(a.X, a.Y, a.At, a.First == a.Last ? variable : 0)),
                 1 => Held(a.X),
                 2 => Held(a.X).Maps is { } pointer && pointer.Single(out int from) ? Held(from) : Holding.Anything,
-                Assignment.Here => Holding.Of(Here() is int here ? Numbers.Of(here, here) : new Numbers()),
+                Assignment.Here => Holding.Of(Here()),
                 _ => Holding.Anything,
             };
             if (a.Op == 0) return written;
@@ -175,20 +181,18 @@ public sealed partial class GameIndex
             return Holding.Anything;
         }
 
-        private Numbers Rolled(Numbers values, CommandPlace at)
+        private int? Arithmetic(byte op, long left, long right)
         {
-            _rolls[values] = at;
-            return values;
+            long? result = op switch
+            {
+                1 => left + right,
+                2 => left - right,
+                3 => left * right,
+                4 when right != 0 => left / right,
+                5 when right != 0 => left % right,
+                _ => null,
+            };
+            return Math.Abs(left) <= _most && result is { } value && Math.Abs(value) <= _most ? (int)value : null;
         }
-
-        private static int? Arithmetic(byte op, int left, int right) => op switch
-        {
-            1 => (int)Math.Clamp((long)left + right, -9999999, 9999999),
-            2 => (int)Math.Clamp((long)left - right, -9999999, 9999999),
-            3 => (int)Math.Clamp((long)left * right, -9999999, 9999999),
-            4 when right != 0 => left / right,
-            5 when right != 0 => left % right,
-            _ => null,
-        };
     }
 }

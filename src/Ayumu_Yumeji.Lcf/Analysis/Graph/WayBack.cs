@@ -2,14 +2,17 @@ namespace Ayumu_Yumeji.Lcf;
 
 internal sealed class WayBack
 {
-    private readonly record struct Strand(int Map, bool Variables, int Others);
+    private const int Ends = 1, HeldTeleport = 2, PickedEvent = 4, PickedCommand = 8;
+
+    private readonly record struct Strand(int Map, int Does, int Others);
 
     private readonly MapGraph _graph;
     private readonly GameIndex _index;
     private readonly Func<int, Map?> _load;
-    private readonly CommonEffects _endings;
+    private readonly CommonEffects _effects;
+    private readonly string? _fromAnywhere;
     private readonly bool[] _debug;
-    private readonly bool?[] _ends;
+    private readonly int?[] _does;
     private readonly string?[] _cause;
     private readonly int[] _outFirst, _out, _anywhere, _component, _mark, _first, _queue;
     private readonly int _hub;
@@ -25,9 +28,10 @@ internal sealed class WayBack
         _debug = new bool[count];
         foreach (int map in debugRooms)
             if (graph.NodeOf(map) is >= 0 and int node) _debug[node] = true;
-        _ends = new bool?[count];
+        _does = new int?[count];
         (_mark, _first, _queue) = (new int[count], new int[count], new int[count]);
-        _endings = new CommonEffects(game.Database.CommonEvents, static command => command.Code is Cmd.GameOver or Cmd.ReturnToTitle or Cmd.ExitGame ? 1 : 0);
+        var commons = game.Database.CommonEvents;
+        _effects = new CommonEffects(commons, Effect);
 
         _outFirst = new int[count + 1];
         var to = new List<int>();
@@ -51,25 +55,28 @@ internal sealed class WayBack
             _cause[node] = how;
             anywhere.Add(node);
         }
-        var running = RunningAnywhere(game.Database, index);
-        foreach (var link in index.Links)
-            if (link.At.Map == 0 && running.Contains(link.At.Event)) Anywhere(link.ToMap, CommonEffects.Label(game.Database.CommonEvents, link.At.Event));
+        foreach (var (common, maps) in graph.FromAnywhere)
+            foreach (int map in graph.MapsIn(maps)) Anywhere(map, _effects.Label(common));
         foreach (int map in index.PointMaps) Anywhere(map, "Teleport or Escape");
         _anywhere = [.. anywhere];
         _component = Components();
+
+        string? Which(int effect, int common) => common > 0 ? $"{_effects.Label(common)} {Text(effect)}" : null;
+        string? Doing(int effect) => Which(effect, Array.Find(graph.RunsAnywhere, id => commons.TryGetValue(id, out var common) && Array.Exists(common.Commands, command => Effect(command) == effect)));
+        _fromAnywhere = Doing(Ends) ?? Which(HeldTeleport, graph.FromAnywhere.Find(way => way.Maps.Anything).Common) ?? Doing(PickedEvent) ?? Doing(PickedCommand);
     }
 
-    private static HashSet<int> RunningAnywhere(DatabaseView database, GameIndex index)
-    {
-        var running = new HashSet<int>(database.CommonEvents.Values.Where(e => e.Trigger is 3 or 4).Select(e => e.Id));
-        running.UnionWith(index.BattleCalls);
-        var pending = new Stack<int>(running);
-        while (pending.TryPop(out int id))
-            if (database.CommonEvents.TryGetValue(id, out var common))
-                foreach (var command in common.Commands)
-                    if (CommonEffects.Called(command) is int callee && running.Add(callee)) pending.Push(callee);
-        return running;
-    }
+    private static int Effect(EventCommand command) =>
+        command.Code is Cmd.GameOver or Cmd.ReturnToTitle or Cmd.ExitGame ? Ends
+        : PickedCall.Of(command, default) is not { } call ? 0
+        : command.Code == Cmd.CallEvent ? PickedEvent
+        : call.RunsEvents || call.Teleports ? PickedCommand : 0;
+
+    private static string Text(int does) =>
+        (does & Ends) != 0 ? "can end the game"
+        : (does & HeldTeleport) != 0 ? "has a teleport to a place held in variables"
+        : (does & PickedEvent) != 0 ? "calls an event picked by a variable"
+        : "calls a command whose numbers come from variables";
 
     private int Degree(int node) => node == _hub ? _anywhere.Length : _outFirst[node + 1] - _outFirst[node] + 1;
 
@@ -179,12 +186,13 @@ internal sealed class WayBack
         return order;
     }
 
-    private bool EndsGame(int node)
+    private int Does(int node)
     {
-        if (_ends[node] is { } known) return known;
-        bool ends = _load(_graph.Ids[node]) is { } map && map.Events.Values.Any(ev => ev.Pages.Any(page => _endings.Any(page.Commands)));
-        _ends[node] = ends;
-        return ends;
+        if (_does[node] is { } known) return known;
+        var pages = _load(_graph.Ids[node])?.Events.Values.SelectMany(ev => ev.Pages) ?? [];
+        int does = pages.SelectMany(page => _effects.In(page.Commands)).Aggregate(0, (all, found) => all | found.Flags);
+        _does[node] = does;
+        return does;
     }
 
     private Strand? Stranding(int start)
@@ -192,10 +200,15 @@ internal sealed class WayBack
         var reached = Reach(start);
         if (reached.Exists(node => !_index.Reads(_graph.Ids[node]))) return null;
         foreach (int node in reached)
-            if (_graph.VariableTeleports[node] > 0) return new Strand(node, true, 0);
+            if (_graph.VariableTeleports[node] > 0) return new Strand(node, HeldTeleport, 0);
+        var strand = new Strand(-1, 0, reached.Count - 1);
         foreach (int node in reached)
-            if (EndsGame(node)) return new Strand(node, false, 0);
-        return new Strand(-1, false, reached.Count - 1);
+        {
+            int does = Does(node);
+            if ((does & Ends) != 0) return new Strand(node, Ends, 0);
+            if (does != 0 && strand.Map < 0) strand = new Strand(node, does, 0);
+        }
+        return strand;
     }
 
     private int Reachable(int node)
@@ -209,14 +222,16 @@ internal sealed class WayBack
         if (!_stranded.TryGetValue(to, out var known)) _stranded[to] = known = Stranding(to);
         if (known is not { } strand) return null;
         var (a, b) = (_graph.Ids[from], _graph.Ids[to]);
-        if (strand.Map < 0 && strand.Others > 0 && (strand.Others + 1) * 2 >= Reachable(from))
-            return (ProblemKind.OneWay, label => $"Leads to {label(b)}, which has no way back to {label(a)}, but from there the player can still reach " +
-                $"{Words.Counted(strand.Others, "other map")}.");
-        if (strand.Map < 0)
-            return (ProblemKind.DeadEnd, label => $"Leads to {label(b)}, and from there no way leads back to {label(a)} or ends the game" +
-                (strand.Others > 0 ? $"; the player can only reach {Words.Counted(strand.Others, "other map")} from there." : "."));
-        int where = _graph.Ids[strand.Map];
-        return (ProblemKind.OneWay, label => $"Leads to {label(b)}, which has no way back to {label(a)}, but " +
-            (strand.Variables ? $"{label(where)} has a teleport to a place held in variables." : $"the game ends on {label(where)}."));
+        (ProblemKind, Func<Func<int, string>, string>) But(Func<Func<int, string>, string> text) =>
+            (ProblemKind.OneWay, label => $"Leads to {label(b)}, which has no way back to {label(a)}, but {text(label)}.");
+        if (strand.Map >= 0)
+        {
+            int where = _graph.Ids[strand.Map];
+            return But(label => strand.Does == Ends ? $"the game ends on {label(where)}" : $"{label(where)} {Text(strand.Does)}");
+        }
+        if (strand.Others > 0 && (strand.Others + 1) * 2 >= Reachable(from)) return But(_ => $"from there the player can still reach {Words.Counted(strand.Others, "other map")}");
+        if (_fromAnywhere != null) return But(_ => _fromAnywhere);
+        return (ProblemKind.DeadEnd, label => $"Leads to {label(b)}, and from there no way leads back to {label(a)} or ends the game" +
+            (strand.Others > 0 ? $"; the player can only reach {Words.Counted(strand.Others, "other map")} from there." : "."));
     }
 }

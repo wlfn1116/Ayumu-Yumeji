@@ -76,9 +76,11 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
 
     private void TakeBack(Database db, int way)
     {
+        var before = Effects;
         if (work.Edits.TakeBack(db, way) is not { Count: > 0 } changed) return;
         bool Changed(DbSection section, int id) => changed.Contains((section, id));
-        var found = Effects.FindAll(effect => effect.With == null && effect.Items.Any(id => Changed(DbSections.Items, id)) || effect.EquippedBy.All(id => Changed(DbSections.CommonEvents, id)));
+        var found = Effects.FindAll(effect =>
+            effect.With == null && effect.Items.Any(id => Changed(DbSections.Items, id)) || effect.EquippedBy.All(id => Changed(DbSections.CommonEvents, id)) || !before.Exists(effect.LooksLike));
         if (found.Count > 0 && !found.Exists(effect => effect.Key == _picked)) _picked = found.MaxBy(effect => effect.EquippedBy.Count())!.Key;
     }
 
@@ -148,7 +150,7 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
         EndBox();
         Box("Effect", 0, 1);
         if (combined) DrawBoth(effect);
-        else DrawFacts(db, effect, details);
+        else DrawFacts(effect, details);
         EndBox();
         Box("Graphic and speed", 0, 2);
         DrawLook(game, effect, details);

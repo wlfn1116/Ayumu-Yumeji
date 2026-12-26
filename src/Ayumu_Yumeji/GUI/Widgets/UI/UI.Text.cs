@@ -108,15 +108,18 @@ internal static partial class UI
 
     public static string Fit(string text, float room)
     {
-        if (text.Length == 0 || ImGui.CalcTextSize(text).X <= room) return text;
+        if (text.Length == 0 || (!text.Contains('\n') && ImGui.CalcTextSize(text).X <= room)) return text;
         var key = (text, (int)room, ImGui.GetFontSize());
         if (!Fitted.TryGetValue(key, out string? shown))
         {
             if (Fitted.Count > 4000) Fitted.Clear();
-            Fitted[key] = shown = Shorten(text, room);
+            string line = OneLine(text);
+            Fitted[key] = shown = ImGui.CalcTextSize(line).X <= room ? line : Shorten(line, room);
         }
         return shown;
     }
+
+    public static string OneLine(string text) => text.Contains('\n') ? text.Replace("\n", " / ") : text;
 
     public static void TextFitted(Vector4 color, string text, float before = 0f)
     {

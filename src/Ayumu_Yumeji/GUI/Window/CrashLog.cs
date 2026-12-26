@@ -23,16 +23,20 @@ internal static class CrashLog
 
     public static void Report(Exception ex, Logger log, bool unattended)
     {
-        Write("UI", ex);
+        bool written = Write("UI", ex);
         log.LogError("Unhandled UI error: " + ex.Message);
         if (!unattended)
             NativeDialogs.ShowError($"{AppInfo.Name} hit an unexpected error and needs to close.\n\n" +
-                                    $"Full details are in {LogFile}. Include it when reporting the bug.\n\n" + ex.Message);
+                                    (written ? $"Full details are in {LogFile}. Include it when reporting the bug.\n\n" : "") + ex.Message);
     }
 
-    private static void Write(string source, Exception ex)
+    private static bool Write(string source, Exception ex)
     {
-        try { File.AppendAllText(LogFile, $"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} [{source}] ===={Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}"); }
-        catch { }
+        try
+        {
+            File.AppendAllText(LogFile, $"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} [{source}] ===={Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}");
+            return true;
+        }
+        catch { return false; }
     }
 }

@@ -35,17 +35,28 @@ public static class ActorStats
     {
         var lists = new List<int>[Slots];
         for (int slot = 0; slot < Slots; slot++) lists[slot] = [];
+        var wearer = Wearer(db, actor);
+        foreach (var (id, item) in db.Table(DbSections.Items))
+            if (KindOf(db, item) is >= 1 and <= Slots and int kind && Fits(item, wearer)) lists[kind - 1].Add(id);
+        return lists;
+    }
+
+    public static bool Keeps(Database db, int actor, int slot, int item) =>
+        db.Table(DbSections.Items).TryGetValue(item, out var record) && KindOf(db, record) == KindFor(db, actor, slot) && Fits(record, Wearer(db, actor));
+
+    public static int KindFor(Database db, int actor, int slot) =>
+        slot == 1 && db.Table(DbSections.Actors).TryGetValue(actor, out var record) && LcfValue.Int(record, LcfSchema.Struct("Actor").Field("two_weapon")!, db.Is2003) != 0 ? 1 : slot + 1;
+
+    private static int KindOf(Database db, ChunkList item) => LcfValue.Int(item, LcfSchema.Struct("Item").Field("type")!, db.Is2003);
+
+    private static bool Fits(ChunkList item, (FieldDef Set, int At) wearer) =>
+        item.Get(wearer.Set.Id) is not { } set || wearer.At < 0 || wearer.At >= set.Length || set.Span[wearer.At] != 0;
+
+    private static (FieldDef Set, int At) Wearer(Database db, int actor)
+    {
         var def = LcfSchema.Struct("Item");
         bool byClass = db.Is2003 && LcfValue.Int(db.Single(DbSections.System), LcfSchema.Struct("System").Field("equipment_setting")!, is2003: true) == 1;
-        var (users, user) = byClass ? (def.Field("class_set")!, ClassOf(db, actor)) : (def.Field("actor_set")!, actor - 1);
-        foreach (var (id, item) in db.Table(DbSections.Items))
-        {
-            int kind = LcfValue.Int(item, def.Field("type")!, db.Is2003);
-            if (kind < 1 || kind > Slots) continue;
-            if (item.Get(users.Id) is { } set && user >= 0 && user < set.Length && set.Span[user] == 0) continue;
-            lists[kind - 1].Add(id);
-        }
-        return lists;
+        return byClass ? (def.Field("class_set")!, ClassOf(db, actor)) : (def.Field("actor_set")!, actor - 1);
     }
 
     private static int ClassOf(Database db, int actor) =>

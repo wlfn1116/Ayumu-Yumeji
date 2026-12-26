@@ -7,6 +7,8 @@ internal sealed record StartOptions(string? GameFolder, string? Tab, int Map, in
 {
     public bool Unattended => ShotFile != null || Script != null;
 
+    public const int LeastWidth = 320, LeastHeight = 240;
+
     public static StartOptions Parse(string[] args)
     {
         string? folder = null, tab = null, shot = null, pane = null, section = null, script = null;
@@ -33,7 +35,7 @@ internal sealed record StartOptions(string? GameFolder, string? Tab, int Map, in
                 case "--read-only": readOnly = true; break;
                 case "--size":
                     if (Next()?.Split('x') is [var w, var h] && int.TryParse(w, out int wide) && int.TryParse(h, out int high) &&
-                        wide >= 320 && high >= 240)
+                        wide >= LeastWidth && high >= LeastHeight)
                         (width, height) = (wide, high);
                     break;
                 case "--shot": shot = Next(); break;

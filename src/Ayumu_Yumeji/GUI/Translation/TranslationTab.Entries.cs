@@ -143,7 +143,7 @@ internal sealed partial class TranslationTab
 
     private (string Note, bool Warns) LineNote(PoEntry e, int[] guides, Encoding font)
     {
-        var boxes = e.Command is Cmd.ShowMessage or Cmd.ShowChoice ? GameText.Boxes(_edit) : [[.. _edit.Split('\n')]];
+        var boxes = e.Command is Cmd.ShowMessage or Cmd.ShowChoice ? GameText.Boxes(_edit, message: e.Command == Cmd.ShowMessage) : [[.. _edit.Split('\n')]];
         for (int b = 0; b < boxes.Count && guides.Length > 0; b++)
         {
             int[] columns = e.Command == Cmd.ShowChoice && b < boxes.Count - 1 ? TextGuides.Message : guides;
@@ -181,15 +181,12 @@ internal sealed partial class TranslationTab
         return e.Context ?? "Map name";
     }
 
-    private static string OneLine(string text) => text.Contains('\n') ? text.Replace("\n", " / ") : text;
-
     private readonly record struct Spot(string Label, Action Open);
 
     private List<Spot> Spots(PoEntry e)
     {
         var spots = new List<Spot>();
         var (kind, map) = KindOf(_file);
-        var db = work.Game!.Database;
         string[] part = e.Context?.Split('.') ?? [];
         var section = part.Length == 2 ? DbSections.All.FirstOrDefault(s => s.Key == part[0]) : null;
         foreach (var (id, page, line) in e.Places)
@@ -199,16 +196,16 @@ internal sealed partial class TranslationTab
                     spots.Add(new($"EV{id:0000} page {page}, line {line}", () => work.OpenMap(new MapTarget(map, -1, -1, id, page, line - 1))));
                     break;
                 case FileKind.Common:
-                    spots.Add(new($"Common event {work.Label(id, db.CommonEventName(id))}, line {line}", () => work.OpenRecord(DbSections.CommonEvents, id)));
+                    spots.Add(new($"Common event {work.Label(DbSections.CommonEvents, id)}, line {line}", () => work.OpenRecord(DbSections.CommonEvents, id)));
                     break;
                 case FileKind.Battle:
-                    spots.Add(new($"Troop {work.Label(id, db.Name(DbSections.Troops, id))}, page {page}, line {line}", () => work.OpenRecord(DbSections.Troops, id)));
+                    spots.Add(new($"Troop {work.Label(DbSections.Troops, id)}, page {page}, line {line}", () => work.OpenRecord(DbSections.Troops, id)));
                     break;
                 case FileKind.Tree when TreeMap(id) is > 0 and int mapId:
-                    spots.Add(new($"Map {work.Label(mapId, work.Game!.Tree.Name(mapId))}", () => work.OpenMap(new MapTarget(mapId, -1, -1))));
+                    spots.Add(new($"Map {work.MapLabel(mapId)}", () => work.OpenMap(new MapTarget(mapId, -1, -1))));
                     break;
                 case FileKind.Database when section is { IsTable: true }:
-                    spots.Add(new($"{section.Label} {work.Label(id, db.Name(section, id))}", () => work.OpenRecord(section, id)));
+                    spots.Add(new($"{section.Label} {work.Label(section, id)}", () => work.OpenRecord(section, id)));
                     break;
             }
         if (kind == FileKind.Database && section is { IsTable: false }) spots.Add(new(section.Label, () => work.OpenRecord(section, 1)));

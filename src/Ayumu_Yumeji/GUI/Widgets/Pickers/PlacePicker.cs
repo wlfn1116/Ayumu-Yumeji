@@ -177,7 +177,7 @@ internal sealed class PlacePicker
         {
             FormLabel("Direction", LabelWidth("Direction"));
             int direction = Direction;
-            if (OptionRow.Radios(_directions, ref direction, Em(1.2f), wraps: false)) Direction = direction;
+            if (OptionRow.Radios(_directions, ref direction, ChoiceGap, wraps: false)) Direction = direction;
         }
         return accept;
     }

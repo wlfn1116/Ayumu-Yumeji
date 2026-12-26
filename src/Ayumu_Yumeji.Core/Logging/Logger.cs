@@ -4,6 +4,8 @@ namespace Ayumu_Yumeji.Core;
 
 internal sealed class Logger(bool toFile)
 {
+    private const int MostFiles = 20;
+
     private readonly Lock _writing = new();
     private TextWriter? _writer;
     private volatile int _levels = LogLevel.DefaultMask, _debugAreas = DebugArea.DefaultMask;
@@ -43,9 +45,10 @@ internal sealed class Logger(bool toFile)
 
     private static TextWriter OpenFile()
     {
-        foreach (string name in (ReadOnlySpan<string>)["Ayumu_Yumeji.log", $"Ayumu_Yumeji.{Environment.ProcessId}.log"])
+        for (int copy = 1; copy <= MostFiles; copy++)
             try
             {
+                string name = copy == 1 ? "Ayumu_Yumeji.log" : $"Ayumu_Yumeji.{copy}.log";
                 return new StreamWriter(new FileStream(Path.Combine(DataFolder.Path, name), FileMode.Create, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

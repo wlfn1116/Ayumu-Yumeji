@@ -9,16 +9,16 @@ public sealed partial class Completion
         private const int HpGain = 180;
 
         public Tally Tally = new();
-        public Dictionary<(int, int, int), int> Usage = [];
         private readonly Scheme _s = owner._scheme;
-        private readonly bool _dreaming = owner.Scan.Effects.Any(e => state.Item(e.Item) > 0);
+        private readonly EventRun _run = new(owner._code, state);
+        private readonly bool _dreaming = owner._scheme.Asleep > 0 ? state.Switch(owner._scheme.Asleep) : owner.Scan.Effects.Any(e => state.Item(e.Item) > 0);
         private int _depth;
 
         private int Top => owner._code.Db.Is2003 ? 99 : 50;
 
         private bool Holds(Way way) => way.Atoms.TrueForAll(a => Holds(a.Branch, a.Want));
 
-        private bool Holds(EventCommand branch, bool want) => new EventRun(owner._code, state).Holds(branch) == want;
+        private bool Holds(EventCommand branch, bool want) => _run.Holds(branch) == want;
 
         public bool Make(Entry entry)
         {
@@ -56,7 +56,7 @@ public sealed partial class Completion
                                         .ThenBy(w => w.Atoms.Count(a => !Holds(a.Branch, a.Want))))
                 {
                     int mark = state.Mark;
-                    if (way.Atoms.All(a => Holds(a.Branch, a.Want) || Need(owner.Describe(a.Branch, a.Want))) && Verify(entry)) return true;
+                    if (way.Atoms.All(a => Need(owner.Describe(a.Branch, a.Want))) && Verify(entry)) return true;
                     state.Undo(mark);
                 }
                 return false;
@@ -108,6 +108,7 @@ public sealed partial class Completion
 
         private bool Need(Need need)
         {
+            if (need.Kind == NeedKind.Puzzles) return Puzzles(need.Value);
             if (need.Branch != null && Holds(need.Branch, need.Want)) return true;
             switch (need.Kind)
             {
@@ -129,8 +130,6 @@ public sealed partial class Completion
                     return true;
                 case NeedKind.Hp:
                     return Hp(need.Id, need.Value);
-                case NeedKind.Puzzles:
-                    return Puzzles(need.Value);
             }
             if (!owner.Makeable(need, state, Tally, all)) return false;
             switch (need.Kind)
@@ -188,22 +187,36 @@ public sealed partial class Completion
             return false;
         }
 
-        private int Used((EventCommand Branch, bool Want) atom) => Usage.GetValueOrDefault(Condition(atom.Branch));
+        private int Used((EventCommand Branch, bool Want) atom) => Tally.Usage.GetValueOrDefault(Condition(atom.Branch));
+
+        public bool CanBreak(Entry entry)
+        {
+            if (entry.Group == GroupKind.Effects) return true;
+            var (ways, locks) = owner.Ways(entry);
+            if (locks) return ways.Any(w => w.Atoms.All(a => Holds(a.Branch, a.Want) || owner.Lowered(a.Branch, a.Want, state, Tally) != null));
+            if (!ways.Exists(Holds)) return false;
+            int mark = state.Mark;
+            bool can = Close(ways, () => ways.Exists(Holds));
+            state.Undo(mark);
+            return can;
+        }
 
         private bool Unmake(Entry entry)
         {
             var (ways, locks) = owner.Ways(entry);
-            if (locks)
+            if (!locks) return Close(ways, () => Open(entry));
+            foreach (var way in ways.OrderBy(w => w.Atoms.Count(a => !Holds(a.Branch, a.Want))).ThenBy(w => w.Atoms.Where(a => !Holds(a.Branch, a.Want)).Sum(Used)))
             {
-                foreach (var way in ways.OrderBy(w => w.Atoms.Count(a => !Holds(a.Branch, a.Want))).ThenBy(w => w.Atoms.Where(a => !Holds(a.Branch, a.Want)).Sum(Used)))
-                {
-                    int mark = state.Mark;
-                    if (way.Atoms.All(a => Take(a.Branch, a.Want)) && !Open(entry)) return true;
-                    state.Undo(mark);
-                }
-                return false;
+                int mark = state.Mark;
+                if (way.Atoms.All(a => Take(a.Branch, a.Want)) && !Open(entry)) return true;
+                state.Undo(mark);
             }
-            for (int round = 0; round < 8 && Open(entry); round++)
+            return false;
+        }
+
+        private bool Close(List<Way> ways, Func<bool> open)
+        {
+            for (int round = 0; round < 8 && open(); round++)
             {
                 var holding = ways.Where(Holds).ToList();
                 if (holding.Count == 0) return false;
@@ -211,7 +224,7 @@ public sealed partial class Completion
                     if (Holds(way) && !way.Atoms.OrderBy(Used).Any(a => Take(a.Branch, !a.Want)))
                         return false;
             }
-            return !Open(entry);
+            return !open();
         }
 
         private bool Unearn(Entry entry)

@@ -50,7 +50,7 @@ internal static partial class UI
     private static uint KeyboardRoot()
     {
         var window = ImGui.GetCurrentContext().NavWindow;
-        return window.IsNull ? 0 : window.RootWindowForNav.ID;
+        return window.IsNull ? 0 : window.RootWindow.ID;
     }
 
     public static bool EnterPressed() => ImGui.IsItemDeactivated() && EnterKey();

@@ -32,7 +32,7 @@ internal sealed partial class MapsTab
 
     private bool GraphicPreview(EventPage page)
     {
-        Vector2 box = new(Em(GraphicEms.X), Em(GraphicEms.Y)), at = ImGui.GetCursorScreenPos();
+        Vector2 box = Snap(GraphicEms * ImGui.GetFontSize()), at = ImGui.GetCursorScreenPos();
         bool clicked = ImGui.InvisibleButton("##graphic_preview", box);
         MapCanvas.Graphic(ImGui.GetWindowDrawList(), _scene, page, at, box, work.Settings.AnimateEvents ? (long)(ImGui.GetTime() * 60.0) : 0);
         return clicked;

@@ -3,10 +3,14 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed class Guard(Need[] needs, Need[][] unless, Odds odds = default)
 {
     public static readonly Guard None = new([], []);
+    public static readonly Guard Hidden = new([], [[]]);
+    public static readonly Guard Missed = new([], [[], []]);
+    public static readonly Guard Called = new([], [[], [], []]);
 
     public Need[] Needs { get; } = needs;
     public Need[][] Unless { get; } = unless;
     public Odds Odds { get; } = odds;
+    private ulong _asks;
 
     public bool Same(Guard other)
     {
@@ -19,11 +23,31 @@ public sealed class Guard(Need[] needs, Need[][] unless, Odds odds = default)
 
     public bool Any => Needs.Length > 0 || Unless.Length > 0;
 
-    public bool Covers(Guard other) =>
-        Array.TrueForAll(Needs, other.Needs.Contains) && Odds.Covers(other.Odds) &&
-        Array.TrueForAll(Unless, page => Array.Exists(other.Unless, theirs => theirs.AsSpan().SequenceEqual(page)));
+    public bool Never => Array.Exists(Unless, static page => page.Length == 0);
 
-    public bool Checkable => Array.TrueForAll(Needs, need => need.Checkable) && Array.TrueForAll(Unless, page => Array.TrueForAll(page, need => need.Checkable));
+    public bool OnlyCalled => Same(Called);
+
+    public bool Covers(Guard other)
+    {
+        if ((Asks & ~other.Asks) != 0 || !Need.Granted(other.Needs, Needs) || !Odds.Covers(other.Odds)) return false;
+        foreach (var page in Unless)
+            if (!Need.Denied(other.Needs, page) && !Array.Exists(other.Unless, theirs => Need.Granted(page, theirs))) return false;
+        return true;
+    }
+
+    private ulong Asks
+    {
+        get
+        {
+            if (_asks != 0) return _asks;
+            ulong asks = 0;
+            foreach (var need in Needs) asks |= 1UL << ((int)need.Kind * 11 + need.Id & 63);
+            return _asks = asks;
+        }
+    }
+
+    public bool Checkable =>
+        !OnlyCalled && Array.TrueForAll(Needs, need => need.Checkable) && Array.TrueForAll(Unless, page => Array.TrueForAll(page, need => need.Checkable));
 
     public int Size
     {
@@ -36,7 +60,7 @@ public sealed class Guard(Need[] needs, Need[][] unless, Odds odds = default)
     }
 
     public bool? Status(IPageState state) =>
-        Together(Needs.Select(need => need.Status(state)).Concat(Unless.Select(page => !Together(page.Select(need => need.Status(state))))));
+        OnlyCalled ? null : Together(Needs.Select(need => need.Status(state)).Concat(Unless.Select(page => !Together(page.Select(need => need.Status(state))))));
 
     public bool Holds(IPageState state) => Status(state) == true;
 
@@ -55,8 +79,8 @@ public sealed class Guard(Need[] needs, Need[][] unless, Odds odds = default)
 
     public static Guard Both(Guard a, Guard b)
     {
-        if (!b.Any && !b.Odds.Chance) return a;
-        if (!a.Any && !a.Odds.Chance) return b;
+        if (a.Never || !b.Any && !b.Odds.Chance) return a;
+        if (b.Never || !a.Any && !a.Odds.Chance) return b;
         var needs = new List<Need>(a.Needs);
         foreach (var need in b.Needs)
             if (!needs.Contains(need)) needs.Add(need);
@@ -85,14 +109,18 @@ public sealed class Guard(Need[] needs, Need[][] unless, Odds odds = default)
         return new Guard([.. Needs.Where(need => !Rolls(need))], [.. unless], Odds.And(Odds.Visits(hits, of)));
     }
 
+    private string Reason => Same(Missed) ? "the event never gets to it" : "a later page is always shown instead";
+
     public string Text(Database db, Translation? translation)
     {
+        if (OnlyCalled) return "only when an event calls this page";
+        if (Never) return $"never, because {Reason}";
         var (needs, unless, others) = (new List<string>(), new List<string>(), new List<string>());
         foreach (var need in Needs) (need.Checkable ? needs : others).Add(need.Text(db, translation));
         foreach (var page in Unless)
         {
-            if (page.Length == 1) needs.Add(page[0].Not().Text(db, translation));
-            else unless.Add(string.Join(" and ", page.Select(need => need.Text(db, translation))));
+            if (page.Length == 1) (page[0].Checkable ? needs : others).Add(page[0].Not().Text(db, translation));
+            else (Array.TrueForAll(page, need => need.Checkable) ? unless : others).Add(string.Join(" and ", page.Select(need => need.Text(db, translation))));
         }
         var parts = new List<string>(3);
         if (needs.Count > 0) parts.Add("needs " + string.Join(", ", needs.Distinct()));
@@ -104,6 +132,7 @@ public sealed class Guard(Need[] needs, Need[][] unless, Odds odds = default)
 
     public string Why(Database db, Translation? translation, IPageState state)
     {
+        if (Never) return Reason;
         var parts = new List<string>();
         foreach (var need in Needs)
             if (need.Status(state) == false) parts.Add(need.Is(db, translation, state));

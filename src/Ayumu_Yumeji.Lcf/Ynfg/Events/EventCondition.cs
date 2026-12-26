@@ -42,7 +42,7 @@ public readonly record struct EventCondition(ConditionKind Kind, int Id = 0, int
     internal static EventCondition In(EffectSystem system, Database db, Test test)
     {
         if (EffectCounter.Asked(db, test) is var (counter, least))
-            return counter == EffectCounter.Found ? new(least > 0 ? ConditionKind.SomeFound : ConditionKind.EveryFound, 0, least) : new(least > 0 ? ConditionKind.SomeHeld : ConditionKind.EveryHeld, 0, least);
+            return counter == EffectCounter.Found ? new(least != null ? ConditionKind.SomeFound : ConditionKind.EveryFound, 0, least ?? 0) : new(least != null ? ConditionKind.SomeHeld : ConditionKind.EveryHeld, 0, least ?? 0);
         if (GameWeather.Of(system, test) is { } need)
             return need.Seconds > 0 ? new(ConditionKind.Lasts, need.Type, need.Seconds)
                 : need.Least > 0 ? new(ConditionKind.Strength, Math.Max(need.Type, Lcf.Weather.None.Type), need.Least) : new(ConditionKind.Weather, need.Type);

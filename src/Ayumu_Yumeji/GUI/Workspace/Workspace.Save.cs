@@ -17,11 +17,12 @@ internal sealed partial class Workspace
 
     public void OpenSave(string path)
     {
+        path = Path.GetFullPath(path);
         if (Game == null || ReadSave(path) is not { } save) return;
         Save = save;
         Settings.SaveFile = path;
         SaveVersion++;
-        Log.Log($"Opened {LogColor.White(Path.GetFileName(path))}: {Term(save.HeroName)} level {save.HeroLevel}, " +
+        Log.Log($"Opened {LogColor.White(Path.GetFileName(path))}: {Term(save.HeroName, "actors.name")} level {save.HeroLevel}, " +
                 $"{Words.Counted(save.Switches.Count(on => on), "switch")} on, on map {save.MapId:0000} at ({save.X}, {save.Y}).");
     }
 
@@ -48,7 +49,7 @@ internal sealed partial class Workspace
         {
             LogSaved(database.File.Path, database.Save(Settings.SaveBackups, force));
             GameChanged();
-            Reindex();
+            Reindex([]);
         }, () =>
         {
             if (ReferenceEquals(Game?.Database, database)) SaveDatabase(force: true);

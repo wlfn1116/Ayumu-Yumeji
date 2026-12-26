@@ -38,12 +38,14 @@ public static class ProjectFile
 {
     public const string Name = "ayumu-yumeji.json";
 
-    public static string Target(Game game) => game.Delta is { } delta ? Path.Combine(delta, DeltaFolder.MetadataFile) : Path.Combine(game.Folder, Name);
+    public static string InGame(Game game) => Path.Combine(game.Folder, Name);
+
+    public static string Target(Game game) => game.Delta is { } delta ? Path.Combine(delta, DeltaFolder.MetadataFile) : InGame(game);
 
     public static string? Found(Game game)
     {
         if (game.Delta is { } delta && DeltaFolder.Project(delta) != null) return Path.Combine(delta, DeltaFolder.MetadataFile);
-        string file = Path.Combine(game.Folder, Name);
+        string file = InGame(game);
         return File.Exists(file) ? file : null;
     }
 
@@ -56,7 +58,7 @@ public static class ProjectFile
     private static ProjectData? Stored(Game game)
     {
         if (game.Delta is { } delta && DeltaFolder.Project(delta) is { } shared) return Whole(shared);
-        string file = Path.Combine(game.Folder, Name);
+        string file = InGame(game);
         return File.Exists(file) ? Whole(JsonSerializer.Deserialize(File.ReadAllBytes(file), ProjectJson.Default.ProjectData) ?? throw new JsonException()) : null;
     }
 

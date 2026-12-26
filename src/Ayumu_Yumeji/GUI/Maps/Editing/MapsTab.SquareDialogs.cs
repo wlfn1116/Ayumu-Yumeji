@@ -73,7 +73,7 @@ internal sealed partial class MapsTab
         bool taken = false;
         for (int i = 0; i < MapTree.VehicleNames.Length; i++)
         {
-            if (i > 0) ImGui.SameLine(0, Em(1.2f));
+            if (i > 0) ImGui.SameLine(0, ChoiceGap);
             if (ImGui.RadioButton(MapTree.VehicleNames[i], _vehicle == i)) _vehicle = i;
             taken |= DoubleClicked();
         }

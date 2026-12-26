@@ -49,7 +49,7 @@ internal sealed partial class GameTab
             try
             {
                 var save = SaveFile.Load(path, game.Encoding);
-                _saves.Add(new SaveRow(slot, path, work.Term(save.HeroName), save.HeroLevel,
+                _saves.Add(new SaveRow(slot, path, work.Term(save.HeroName, "actors.name"), save.HeroLevel,
                     save.Written?.ToString("yyyy-MM-dd HH:mm") ?? "", work.Text!.MapName(save.MapId),
                     $"{new FileInfo(path).Length / 1024} KB"));
             }

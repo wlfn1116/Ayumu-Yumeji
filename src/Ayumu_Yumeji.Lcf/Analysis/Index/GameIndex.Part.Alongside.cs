@@ -34,7 +34,7 @@ public sealed partial class GameIndex
                 }
             if (pages.Count > 0)
             {
-                if (_map != null && !_moved) Reach(_map, all, pages, _event);
+                if (Home) Reach(_map!, all, pages, _event);
                 else all.Any = true;
             }
             Start(all, keep: false);
@@ -46,20 +46,22 @@ public sealed partial class GameIndex
 
         private void Waited()
         {
+            if (_held.Count == 0 && _runs.Count == 0) return;
             if (!_along)
             {
                 Forget();
                 return;
             }
-            if (_moved)
+            if (_player.Away != 0)
             {
-                if (Arrived(_away) is { } there)
+                if (Arrived(_player.Away) is not { } there)
                 {
-                    Drop(shared.Every);
-                    Drop(there);
+                    Forget();
+                    return;
                 }
-                else Forget();
-                return;
+                Drop(shared.Every);
+                Drop(there);
+                if (!_player.Home) return;
             }
             foreach (var part in _always) Drop(part);
             for (int i = 0; i < _on.Length; i++)
@@ -106,14 +108,16 @@ public sealed partial class GameIndex
 
         private readonly List<CommandWrites> _always = [];
         private readonly List<Switched> _switched = [];
-        private readonly HashSet<int> _starters = [];
+        private HashSet<int> _starters = [];
         private bool[] _on = [];
         private readonly Dictionary<CommandWrites, int[]> _starts = new(ReferenceEqualityComparer.Instance);
 
         private CommandWrites[] PartsOf(Switched item) => item.Parts ??= [.. item.Own, Reached(item.Pages)];
 
-        private CommandWrites Reached(IEnumerable<(int Event, int Page)> pages)
+        private CommandWrites Reached(IReadOnlyCollection<(int Event, int Page)> pages)
         {
+            if (pages.Count == 1 && pages.First() is var only && _map!.Events.TryGetValue(only.Event, out var ev) && ev.Page(only.Page) is { } page &&
+                WritesOf(_map, only, page) is { Calls.Count: 0, MapCalls.Count: 0 } alone) return alone;
             var reached = new CommandWrites();
             Reach(_map!, reached, new Queue<(int, int)>(pages));
             return reached;
@@ -123,11 +127,14 @@ public sealed partial class GameIndex
         {
             _always.Clear();
             _switched.Clear();
-            _starters.Clear();
             _starts.Clear();
             _startsBy.Clear();
+            _changing.Clear();
+            _steady.Clear();
+            _switchesBeside = null;
             _always.Add(shared.Parallel);
             var pages = new List<(int Event, int Page)>(shared.Parallel.MapCalls);
+            _switched.EnsureCapacity(shared.Switched.Length);
             foreach (var item in shared.Switched) _switched.Add(item.Parts != null ? item : new Switched(item.Switches, item.Own, item.Pages));
             var routes = new CommandWrites();
             foreach (var ev in map.Events.Values)
@@ -139,20 +146,17 @@ public sealed partial class GameIndex
                     if (switches.Length == 0) pages.Add((ev.Id, page.Number));
                     else _switched.Add(new Switched(switches, [], [(ev.Id, page.Number)]));
                 }
+            _starters = _switched.Count == shared.Switched.Length ? shared.Starters
+                : [.. shared.Starters, .. _switched.Skip(shared.Switched.Length).SelectMany(item => item.Switches)];
             if (routes.SwitchesOn.Count > 0) _always.Add(routes);
             if (pages.Count > 0) _always.Add(Reached(pages));
-            for (bool more = true; more; )
-            {
-                more = false;
+            for (int at = 0; at < _always.Count; at++)
                 for (int i = _switched.Count - 1; i >= 0; i--)
-                    if (TurnsOnAny(CollectionsMarshal.AsSpan(_always), _switched[i].Switches))
+                    if (TurnsOnAny([_always[at]], _switched[i].Switches))
                     {
                         _always.AddRange(PartsOf(_switched[i]));
                         _switched.RemoveAt(i);
-                        more = true;
                     }
-            }
-            foreach (var item in _switched) _starters.UnionWith(item.Switches);
             _on = new bool[_switched.Count];
         }
 
@@ -221,7 +225,7 @@ public sealed partial class GameIndex
 
         private void Reach(Map map, CommandWrites into, Queue<(int Event, int Page)> pages, int self = 0)
         {
-            var seen = new HashSet<(int, int)>();
+            var (seen, commons) = (new HashSet<(int, int)>(), new HashSet<int>());
             while (pages.TryDequeue(out var next))
             {
                 if (next.Event == MapEvent.This)
@@ -234,37 +238,72 @@ public sealed partial class GameIndex
                     next = (self, next.Page);
                 }
                 if (!seen.Add(next) || !map.Events.TryGetValue(next.Event, out var ev) || ev.Page(next.Page) is not { } page) continue;
-                var writes = CommandWrites.Of(page.Commands);
+                var writes = WritesOf(map, next, page);
                 into.Add(writes);
                 foreach (int common in writes.Calls)
                     if (shared.Commons.TryGetValue(common, out var called))
                     {
-                        into.Add(called);
+                        if (commons.Add(common)) into.Add(called);
                         foreach (var call in called.MapCalls) pages.Enqueue(call.Event == MapEvent.This ? (ev.Id, call.Page) : call);
                     }
                 foreach (var call in writes.MapCalls) pages.Enqueue(call.Event == MapEvent.This ? (ev.Id, call.Page) : call);
             }
         }
 
+        private CommandWrites WritesOf(Map map, (int Event, int Page) at, EventPage page)
+        {
+            if (map != _map) return CommandWrites.Of(page.Commands);
+            return _pageWrites.TryGetValue(at, out var known) ? known : _pageWrites[at] = CommandWrites.Of(page.Commands);
+        }
+
         private Map? _map;
         private int _event;
-        private bool _moved;
-        private int _away;
+        private Whereabouts _player;
+        private readonly Dictionary<(int Event, int Page), CommandWrites> _pageWrites = [];
         private readonly Dictionary<(int Kind, int Id, int Page, int Caller), CommandWrites?> _callWrites = [];
 
-        private CommandWrites? CallWrites(EventCommand c)
+        private readonly record struct Whereabouts(bool Home, int Away)
         {
-            int kind = c.Arg(0), id = kind == 1 && c.Arg(1) == MapEvent.This ? _event : c.Arg(1);
-            bool here = _map != null && !_moved;
+            public const int Anywhere = -1;
+
+            public static Whereabouts AtHome { get; } = new(true, 0);
+
+            public Whereabouts OrAnywhere => this with { Away = Anywhere };
+
+            public Whereabouts Or(Whereabouts other) =>
+                new(Home || other.Home, Away == other.Away || other.Away == 0 ? Away : Away == 0 ? other.Away : Anywhere);
+        }
+
+        private bool Home => _map != null && _player.Away == 0;
+
+        private void Lose(int line)
+        {
+            var scene = Current.Scene;
+            if (scene.Exits.Count == 0) return;
+            _player = scene.Home(line + 1) ? Whereabouts.AtHome : new Whereabouts(!scene.Gone(line + 1), Whereabouts.Anywhere);
+        }
+
+        private void Return(int line)
+        {
+            if (_stopped || Current.Scene.Returns(line)) Lose(line);
+        }
+
+        private (int Kind, int Id, int Page, int Caller) KeyOf(EventCommand call, bool here, int ev)
+        {
+            if (call.Code == Cmd.EnemyEncounter) return (-1, call.Arg(0) == 0 ? call.Arg(1) : 0, 0, 0);
+            int kind = call.Arg(0), id = kind == 1 && call.Arg(1) == MapEvent.This ? ev : call.Arg(1);
+            return (kind, id, here ? call.Arg(2) : -1, kind == 0 && shared.CallSelf.Contains(id) ? ev : 0);
+        }
+
+        private CommandWrites? CallWrites(EventCommand c, bool here, int ev)
+        {
+            var key = KeyOf(c, here, ev);
+            var (kind, id, _, _) = key;
             if (kind == 1 && (!here || id > MapEvent.MostId)) return null;
-            var key = (kind, id, here ? c.Arg(2) : -1, kind == 0 && shared.CallSelf.Contains(id) ? _event : 0);
             if (_callWrites.TryGetValue(key, out var known)) return known;
             CommandWrites? writes = null;
-            if (kind == 1)
-            {
-                writes = new CommandWrites();
-                Reach(_map!, writes, new Queue<(int, int)>([(id, c.Arg(2))]));
-            }
+            if (kind == 1) writes = Reached([(id, c.Arg(2))]);
+            else if (kind < 0) writes = BattleWrites(c);
             else if (shared.Commons.TryGetValue(id, out var called))
             {
                 if (called.MapCalls.Count == 0) writes = called;
@@ -272,10 +311,23 @@ public sealed partial class GameIndex
                 {
                     writes = new CommandWrites();
                     writes.Add(called);
-                    Reach(_map!, writes, new Queue<(int, int)>(called.MapCalls), _event);
+                    Reach(_map!, writes, new Queue<(int, int)>(called.MapCalls), ev);
                 }
             }
             return _callWrites[key] = writes;
+        }
+
+        private CommandWrites BattleWrites(EventCommand battle)
+        {
+            var writes = new CommandWrites();
+            foreach (var page in shared.Fought(battle))
+            {
+                writes.Add(CommandWrites.Of(Array.FindAll(page.Commands, c => c.Code != Cmd.BattleCallCommonEvent)));
+                foreach (var c in page.Commands)
+                    if (c.Code == Cmd.BattleCallCommonEvent && shared.Commons.TryGetValue(c.Arg(0), out var called)) writes.Add(called);
+            }
+            if (writes.MapCalls.Count > 0) (writes.Any, writes.AnySwitch) = (true, true);
+            return writes;
         }
     }
 }

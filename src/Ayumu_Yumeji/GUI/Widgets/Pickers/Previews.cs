@@ -13,6 +13,7 @@ internal sealed class Previews
 
     private readonly FrameKept<(string Path, bool Keyed, bool Own, int Hue), (Texture? Texture, SeenFile File)> _kept = new();
     private readonly Dictionary<(string Path, bool Keyed, bool Own, int Hue), Loading> _loading = [];
+    private Source? _hued;
     private long _swept = -1;
 
     public Texture? Get(Game game, string folder, string name, bool keyed = false, int hue = 0, bool solid = false) =>
@@ -20,6 +21,8 @@ internal sealed class Previews
 
     public string? CharSetNote(Game game, string name) => CharSetGrid.AnySize(name) && Get(game, "CharSet", name) is { } sheet
         ? game.Runtime.Uses(RuntimeSupport.CharSet(name, sheet.Width, sheet.Height)) : null;
+
+    private sealed record Source(SeenFile File, bool Keyed, bool Own, Lazy<Picture?> Picture);
 
     private sealed class Loading
     {
@@ -36,29 +39,26 @@ internal sealed class Previews
         var key = (path, keyed, ownAlpha, hue);
         if (_kept.TryGet(key, frame, out var kept) && kept.File.Still(game, path)) return kept.Texture;
         if (frame != _swept) Sweep(frame);
-        if (_loading.TryGetValue(key, out var load))
-        {
-            load.Asked = frame;
-            if (!load.Task.IsCompleted) return kept.Texture;
-            _loading.Remove(key);
-            var picture = load.Task.Result;
-            var texture = picture != null ? new Texture(picture) : null;
-            _kept.Add(key, (texture, load.File), frame, Most, old => old.Texture?.Release());
-            return texture;
-        }
-        _loading[key] = Load(game, path, keyed, ownAlpha, hue, frame);
-        return kept.Texture;
+        if (!_loading.TryGetValue(key, out var load)) _loading[key] = load = Load(game, path, keyed, ownAlpha, hue);
+        load.Asked = frame;
+        if (!UI.Ready(load.Task)) return kept.Texture;
+        _loading.Remove(key);
+        var picture = load.Task.Result;
+        var texture = picture != null ? new Texture(picture) : null;
+        _kept.Add(key, (texture, load.File), frame, Most, old => old.Texture?.Release());
+        return texture;
     }
 
-    private static Loading Load(Game game, string path, bool keyed, bool ownAlpha, int hue, long frame)
+    private Loading Load(Game game, string path, bool keyed, bool ownAlpha, int hue)
     {
-        var load = new Loading { Asked = frame, File = new SeenFile(game, path) };
-        load.Task = Task.Run(() =>
+        if (hue == 0 || _hued is not { } source || (source.Keyed, source.Own) != (keyed, ownAlpha) || !source.File.Still(game, path))
         {
-            if (load.Dropped) return null;
-            var picture = PictureFile.Load(path, keyed, ownAlpha);
-            return picture != null && hue != 0 ? picture.HueShifted(hue) : picture;
-        });
+            var file = new SeenFile(game, path);
+            source = new Source(file, keyed, ownAlpha, new(() => file.Load(keyed, ownAlpha)));
+            if (hue != 0) _hued = source;
+        }
+        var load = new Loading { File = source.File };
+        load.Task = Task.Run(() => load.Dropped ? null : source.Picture.Value?.HueShifted(hue));
         return load;
     }
 
@@ -80,6 +80,7 @@ internal sealed class Previews
     {
         foreach (var load in _loading.Values) load.Dropped = true;
         _loading.Clear();
+        _hued = null;
         _kept.Clear(kept => kept.Texture?.Release());
     }
 

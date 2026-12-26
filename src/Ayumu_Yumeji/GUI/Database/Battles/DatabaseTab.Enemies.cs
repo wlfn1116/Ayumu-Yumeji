@@ -26,6 +26,7 @@ internal sealed partial class DatabaseTab
     private ReadOnlyMemory<byte>? _enemyRowsOf;
     private int _enemyRowsVersion = -1;
     private float _enemyUnder;
+    private (long Path, string Name, int Shown, int Next) _enemyHue;
 
     private void DrawEnemy(Game game, Database db, ChunkList record, long path)
     {
@@ -57,7 +58,7 @@ internal sealed partial class DatabaseTab
         Box("Element rate", 1, 4);
         enemy.RankList("attribute_ranks", Rest(Em(3f)));
         EndBox();
-        DrawEnemyGraphic(game, enemy);
+        DrawEnemyGraphic(game, enemy, path);
         Box("Attack patterns", 2, 2, 1, 3);
         DrawEnemyPatterns(enemy, record.Get(def.Field("actions")!.Id), ShownVersion(db), path);
         EndBox();
@@ -106,7 +107,14 @@ internal sealed partial class DatabaseTab
         EndBox();
     }
 
-    private void DrawEnemyGraphic(Game game, Bound enemy)
+    private int ShownHue(Game game, long path, string name, int hue)
+    {
+        if ((_enemyHue.Path, _enemyHue.Name) != (path, name)) _enemyHue = (path, name, hue, hue);
+        else if (work.Previews.Get(game, "Monster", name, keyed: true, _enemyHue.Next) != null) (_enemyHue.Shown, _enemyHue.Next) = (_enemyHue.Next, hue);
+        return _enemyHue.Shown;
+    }
+
+    private void DrawEnemyGraphic(Game game, Bound enemy, long path)
     {
         Box("Graphic", 2, 0, 1, 2);
         if (PartLine("##graphic", 2))
@@ -114,7 +122,7 @@ internal sealed partial class DatabaseTab
             ImGui.TableSetupColumn("##picture", ImGuiTableColumnFlags.WidthStretch, 188f);
             ImGui.TableSetupColumn("##shown", ImGuiTableColumnFlags.WidthStretch, 221f);
             ImGui.TableNextColumn();
-            PictureField(game, enemy, "Graphic", "battler_name", "Monster", Rest(Em(4f), 1), keyed: true, hue: enemy.Int("battler_hue"));
+            PictureField(game, enemy, "Graphic", "battler_name", "Monster", Rest(Em(4f), 1), keyed: true, hue: ShownHue(game, path, enemy.Str("battler_name"), enemy.Int("battler_hue")));
             ImGui.TableNextColumn();
             enemy.Check("transparent", "Transparent");
             enemy.Check("levitate", "Flying");
@@ -200,7 +208,7 @@ internal sealed partial class DatabaseTab
         }
         ImGui.EndDisabled();
         if (patterns.TryGetValue(picked, out var shown)) DrawEnemyPattern(_form.On(def, shown), picked);
-        _enemyUnder = ImGui.GetCursorPosY() - under;
+        Remember(ref _enemyUnder, ImGui.GetCursorPosY() - under);
         if (_form.Touched) enemy.Store("actions", patterns);
         _form.Touched |= was;
         _enemyPattern = (path, picked);

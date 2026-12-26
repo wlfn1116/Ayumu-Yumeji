@@ -39,8 +39,9 @@ internal sealed partial class ExplorerTab
             ClearButton($"×##clear_{id}_filter", "Clear the filter", ref fold.Filter);
         }
         fold.Shown.Clear();
+        string filter = filtered ? fold.Filter.Trim() : "";
         for (int i = 0; i < count; i++)
-            if (!filtered || fold.Filter.Length == 0 || lines[i].Label.Contains(fold.Filter, StringComparison.OrdinalIgnoreCase)) fold.Shown.Add(i);
+            if (ListFilter.Matches(filter, lines[i].Label)) fold.Shown.Add(i);
         if (fold.Shown.Count == 0) ColoredText(Gray, "Nothing matches.");
         return true;
     }
@@ -94,7 +95,7 @@ internal sealed partial class ExplorerTab
         }
         var dl = ImGui.GetWindowDrawList();
         var settings = work.Settings;
-        float wide = Em(1.6f);
+        float wide = Whole(Em(1.6f));
         GroupTitle("Links");
         for (var dash = ExportDash.Solid; dash <= ExportDash.Wavy && graph.Pairs.Length > 0; dash++)
         {

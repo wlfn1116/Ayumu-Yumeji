@@ -9,12 +9,14 @@ internal sealed class SetOffs
     {
         _db = db;
         Watchers = [.. map.Events.Values.Select(ev => Watcher.In(map, ev, db.Encoding)).OfType<Watcher>()];
-        Rolls = [.. RareRoll.On(map).Select(rolling => rolling.Roll)];
-        _turned = [.. Watchers.SelectMany(watcher => watcher.Guards).Select(guard => guard.Switch), .. Rolls.Where(roll => roll is { Done: > 0, Tells: false }).Select(roll => roll.Done)];
+        _turned =
+        [
+            .. Watchers.SelectMany(watcher => watcher.Guards).Select(guard => guard.Switch),
+            .. RareRoll.On(map).Where(rolling => rolling.Roll is { Done: > 0, Tells: false }).Select(rolling => rolling.Roll.Done),
+        ];
     }
 
     public List<Watcher> Watchers { get; }
-    public RareRoll[] Rolls { get; }
 
     public int In(EventCommand[] commands) => Math.Max(Array.FindIndex(commands, c => !Array.Exists(_turned, id => EffectParts.Switches(c, id, on: true)) && !Angers(c)), 0);
 

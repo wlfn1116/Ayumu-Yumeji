@@ -35,6 +35,7 @@ public sealed partial class EffectDetails
         set
         {
             if (Equipping == null) return;
+            if (value == _system.KnownSpeed) value = 0;
             Equipping.Speed = value;
             if (value > 0) MakeSure(WalkingSpeed.Sets, _system.WalkNormally);
             else ResetWhatOthersChange();
@@ -46,8 +47,9 @@ public sealed partial class EffectDetails
         get => _effect.Face is { } face && (face.Graphic, face.Place) is var shown && shown != EffectLook.Own(_db, "face") ? shown : ("", 0);
         set
         {
-            if (value == Face) return;
             var (own, place) = EffectLook.Own(_db, "face");
+            if (value == (own, place)) value = ("", 0);
+            if (value == Face) return;
             bool had = Face.Name.Length > 0, none = value.Name.Length == 0;
             var (name, at) = none ? (own, place) : value;
             EffectLook[] faces = [.. Faces(all: none).Concat(_otherWay?.Faces(all: none) ?? []).Distinct().OrderByDescending(face => face.Line)];

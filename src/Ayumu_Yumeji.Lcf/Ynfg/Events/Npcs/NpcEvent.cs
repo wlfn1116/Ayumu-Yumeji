@@ -34,11 +34,11 @@ internal sealed class NpcEvent
         int dead = _needs.Select(Alone).FirstOrDefault(id => Free(id) && Turned(id));
         Marks = marks with { Dead = dead > 0 ? dead : Named(NpcMarks.Buried) };
         bool Knows(int id) => Marks.Holds(id) || all.Abilities.Of(id) != Ability.None;
-        var usual = ev.Pages.FindAll(page => page.Trigger < EventPage.Autorun && !Array.Exists(page.Condition.Switches, Knows) && PageRules.HiddenBy(ev.Pages, ev.Pages.IndexOf(page), db.Is2003) < 0);
+        var usual = ev.Pages.FindAll(page => NpcEvents.PlayerUses(page) && !Array.Exists(page.Condition.Switches, Knows) && PageRules.HiddenBy(ev.Pages, ev.Pages.IndexOf(page), db.Is2003) < 0);
         if (Array.Exists(needed, id => Marks.Holds(id) && NpcMarks.Made(db.SwitchName(id)))) LeaveOutAdded(usual, Knows);
         Body = Marks.Dead > 0 && _needs.FindIndex(needs => Alone(needs) == Marks.Dead) is >= 0 and var lies ? ev.Pages[lies] : null;
         if ((Docile || Watcher == null) && !_byAlarm && Marks.Hostile > 0)
-            After = map.Events.Values.FirstOrDefault(other => (other == ev ? usual : other.Pages).Exists(page => page.Trigger < EventPage.Autorun && NpcEvents.RaisedAt(page.Commands, Marks.Hostile) >= 0))?.Id ?? 0;
+            After = map.Events.Values.FirstOrDefault(other => (other == ev ? usual : other.Pages).Exists(page => NpcEvents.PlayerUses(page) && NpcEvents.RaisedAt(page.Commands, Marks.Hostile) >= 0))?.Id ?? 0;
         if (Marks.Dead > 0) (Stays, Revives) = all.Returns(Marks.Dead);
         Pages = usual.ConvertAll(page => new NpcPage(all, this, page));
         foreach (var page in Pages)

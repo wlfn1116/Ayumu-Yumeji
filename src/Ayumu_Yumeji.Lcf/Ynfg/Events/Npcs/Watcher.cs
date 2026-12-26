@@ -118,7 +118,7 @@ internal sealed class Watcher
             if (distance > 0 && chase.Keeps) to.If(Test.Off(marks.Chases), Look);
             else if (distance > 0) Look();
             foreach (var end in ends) to.If(end, Lost);
-            if (stops is { } stopped) to.If(stopped, Lost);
+            if (stops is { } stopped && !ends.Contains(stopped)) to.If(stopped, Lost);
             to.If(Test.Is(seen, 0), () => to.Turn(marks.Chases, false), () => to.If(Test.Off(marks.Chases), () =>
             {
                 to.Turn(marks.Chases, true);

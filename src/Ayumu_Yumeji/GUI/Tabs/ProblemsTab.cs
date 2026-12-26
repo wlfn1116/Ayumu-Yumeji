@@ -37,7 +37,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
             return;
         }
         TakeFound();
-        if (_namedFor != work.TranslationVersion && work.Text is { } text) Describe(game, text);
+        if (_namedFor != work.TranslationVersion && work.Text is { } text) Describe(text);
         DrawCheck(game, index);
         if (!_looked) return;
         DrawFilter();
@@ -55,7 +55,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
         (_looked, _refilter, _namedFor) = (error == null, true, -1);
     }
 
-    private void Describe(Game game, CommandText text)
+    private void Describe(CommandText text)
     {
         (_namedFor, _refilter) = (work.TranslationVersion, true);
         _where.Clear();
@@ -63,8 +63,8 @@ internal sealed class ProblemsTab(Workspace work) : ITab
         foreach (var problem in _problems)
         {
             _where.Add(problem.At is { } at ? work.Place(at)
-                : problem.Switch > 0 ? $"Switch {work.Label(problem.Switch, game.Database.SwitchName(problem.Switch))}"
-                : problem.Variable > 0 ? $"Variable {work.Label(problem.Variable, game.Database.VariableName(problem.Variable))}"
+                : problem.Switch > 0 ? $"Switch {work.Label(DbSections.Switches, problem.Switch)}"
+                : problem.Variable > 0 ? $"Variable {work.Label(DbSections.Variables, problem.Variable)}"
                 : problem.Where);
             _what.Add(problem.What(text.MapName));
         }

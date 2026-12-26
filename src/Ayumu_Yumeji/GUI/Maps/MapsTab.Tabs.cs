@@ -130,6 +130,7 @@ internal sealed partial class MapsTab
         _facts = Facts(map);
         _shownFor = default;
         _eventRows = null;
+        _flash = null;
         _scrollTreeToMap = true;
         if (_tabs.Current?.View is { } view)
         {
