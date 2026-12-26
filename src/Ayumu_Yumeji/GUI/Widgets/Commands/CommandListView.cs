@@ -17,6 +17,7 @@ internal sealed partial class CommandListView
     private int _mark = -1;
     private bool _scrollToMark;
     private Vector2 _scroll;
+    private float _textFrom, _widest, _widestAt;
     private bool _placed;
     private int _picked = -1;
     private readonly HashSet<int> _chosen = [];
@@ -40,7 +41,7 @@ internal sealed partial class CommandListView
 
     public bool Leads { get; init; } = true;
 
-    public void Align(AlignedRows? rows) => _aligned = rows;
+    public void Align(AlignedRows? rows) => (_aligned, _widestAt) = (rows, 0f);
 
     public int Line => _cursorLine;
 
@@ -100,7 +101,7 @@ internal sealed partial class CommandListView
         _replacedWith = null;
         int up = _takeKeys ? 0 : MovedUp(_commands, commands);
         (_commands, _text, _versions, _runtime) = (commands, text, versions, runtime);
-        _lines = text.Describe(commands, mapId, Battle);
+        (_lines, _widestAt) = (text.Describe(commands, mapId, Battle), 0f);
         _kinds = new CommandKind[commands.Length];
         if (_numbers.Length != commands.Length) _numbers = [.. Enumerable.Range(1, commands.Length).Select(n => n.ToString())];
         (_unrun, _warnings) = (new string?[commands.Length], new string?[commands.Length]);
@@ -275,6 +276,7 @@ internal sealed partial class CommandListView
             if (i < 0) NoLine(row);
             else DrawLine(work, mapId, row, i, take, look);
         }
+        if (_commands.Length > 0) KeepWidth(look);
         _aligned?.Over?.Invoke(origin, rowHeight);
         _aligned?.Pair.Scroll(this, rowHeight);
         if (ImGui.IsWindowFocused() && !ImGui.GetIO().WantTextInput)
@@ -405,12 +407,11 @@ internal sealed partial class CommandListView
     private void DrawLineText(int i, string? unsaid, bool unused, in LineLook look)
     {
         var c = _commands[i];
-        float start = ImGui.GetCursorPosX();
-        ImGui.SetCursorPosX(start + look.Numbers - ImGui.CalcTextSize(_numbers[i]).X);
+        _textFrom = ImGui.GetCursorPosX();
+        ImGui.SetCursorPosX(_textFrom + look.Numbers - ImGui.CalcTextSize(_numbers[i]).X);
         ColoredText(PrefixGray, _numbers[i]);
         ImGui.SameLine(0, 0);
-        float further = c.Code switch { Cmd.MessageLine => look.Text, Cmd.CommentLine => look.Comment, Cmd.ScriptLine => look.Script, _ => 0f };
-        ImGui.SetCursorPosX(start + look.Numbers + ImGui.GetStyle().ItemSpacing.X + c.DepthAt(i) * look.Indent + further);
+        ImGui.SetCursorPosX(_textFrom + TextAt(i, look));
         if (Editable && c.Code is Cmd.EmptyLine or Cmd.End)
         {
             ColoredText(PrefixGray, "@>");
@@ -421,6 +422,29 @@ internal sealed partial class CommandListView
         if (string.IsNullOrEmpty(unsaid)) return;
         ImGui.SameLine(0, 0);
         ColoredText(color, unsaid);
+    }
+
+    private float TextAt(int i, in LineLook look) => look.Numbers + ImGui.GetStyle().ItemSpacing.X + _commands[i].DepthAt(i) * look.Indent + _commands[i].Code switch
+    {
+        Cmd.MessageLine => look.Text,
+        Cmd.CommentLine => look.Comment,
+        Cmd.ScriptLine => look.Script,
+        _ => 0f
+    };
+
+    private void KeepWidth(in LineLook look)
+    {
+        if (_widestAt != ImGui.GetFontSize())
+        {
+            (_widest, _widestAt) = (0f, ImGui.GetFontSize());
+            for (int row = 0; row < (_aligned?.Lines.Length ?? _commands.Length); row++)
+            {
+                int i = _aligned?.Lines[row] ?? row;
+                if (i >= 0) _widest = MathF.Max(_widest, TextAt(i, look) + ImGui.CalcTextSize(_lines[i] + _aligned?.Unsaid[row]).X);
+            }
+        }
+        ImGui.SetCursorPos(new Vector2(_textFrom + _widest, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
+        ImGui.Dummy(Vector2.Zero);
     }
 
     private void NoLine(int row)

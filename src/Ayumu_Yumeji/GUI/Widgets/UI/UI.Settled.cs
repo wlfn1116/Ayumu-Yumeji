@@ -48,7 +48,12 @@ internal static partial class UI
         bool down = Has(ImGuiWindowFlags.AlwaysVerticalScrollbar) || needed.Y > room.Y;
         bool across = Has(ImGuiWindowFlags.AlwaysHorizontalScrollbar) || Has(ImGuiWindowFlags.HorizontalScrollbar) && needed.X > room.X - (down ? bar : 0f);
         down |= across && needed.Y > room.Y - bar;
-        if (down != window.ScrollbarY || across != window.ScrollbarX && !window.ScrollbarXStabilizeEnabled) return true;
+        if (down != window.ScrollbarY || across != window.ScrollbarX)
+        {
+            // Otherwise ImGui leaves the bar on for good once it came and went a few times.
+            window.ScrollbarXStabilizeToggledHistory = 0;
+            return true;
+        }
         Vector2 furthest = Vector2.Max(Vector2.Zero, needed - (window.InnerRect.Max - window.InnerRect.Min));
         return window.Scroll.X > furthest.X || window.Scroll.Y > furthest.Y;
     }
@@ -64,6 +69,7 @@ internal static partial class UI
     private static bool Outdated(ImGuiTablePtr table, int frame)
     {
         if (table.LastFrameActive != frame) return false;
+        if (table.HasScrollbarYPrev && !table.InnerWindow.ScrollbarY) return true;
         for (int i = 0; i < table.ColumnsCount; i++)
         {
             var column = TableColumn(table, i);

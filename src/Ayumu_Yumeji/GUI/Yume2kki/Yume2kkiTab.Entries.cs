@@ -105,7 +105,7 @@ internal sealed partial class Yume2kkiTab
             ImGui.TableNextRow();
             ImGui.TableSetColumnIndex(kinds ? 2 : 1);
             ImGui.AlignTextToFramePadding();
-            TextFitted(Gray, work.Settings.Yume2kkiOnlyMissing && _filter.Trim().Length == 0 ? "Nothing is missing." : "No row matches.");
+            TextFitted(Gray, WhyEmpty());
         }
         bool changeable = Changeable;
         foreach (int i in VisibleRows(shown.Count))

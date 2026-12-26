@@ -50,6 +50,8 @@ internal static partial class UI
         if (stretch) ColumnLeasts[label] = width;
     }
 
+    private static readonly Dictionary<(uint Table, int Column), (float Wanted, float Shown, float Font)> CutColumns = [];
+
     private static unsafe ImGuiTableColumnPtr TableColumn(ImGuiTablePtr table, int column) => table.Columns.Data + column;
 
     // ImGui gives new columns their widths only when it lays the table out, which is after HeadersRow has fitted them.
@@ -62,11 +64,33 @@ internal static partial class UI
                 ImGuiP.TableInitColumnDefaults(table, column, (ImGuiTableColumnFlags)ImGuiTableFlags.Resizable);
     }
 
+    private static int DraggedBorder(ImGuiTablePtr table)
+    {
+        uint active = ImGuiP.GetActiveID();
+        for (int i = 0; active != 0 && i < table.ColumnsCount; i++)
+            if (active == ImGuiP.TableGetColumnResizeID(table, i, 0)) return i;
+        return -1;
+    }
+
+    private static void Uncut(ImGuiTablePtr table, Span<float> wanted)
+    {
+        bool dragging = DraggedBorder(table) >= 0;
+        for (int i = 0; i < wanted.Length; i++)
+        {
+            var column = TableColumn(table, i);
+            if (CutColumns.Remove((table.ID, i), out var cut) && !dragging && ImGui.GetFontSize() / cut.Font is var scale && column.WidthRequest == cut.Shown * scale)
+                column.WidthRequest = cut.Wanted * scale;
+            wanted[i] = column.WidthRequest;
+        }
+    }
+
     public static void HeadersRow(string? sort = null)
     {
         var table = ImGuiP.GetCurrentTable();
         SetUpNewColumns(table);
         int count = table.ColumnsCount;
+        Span<float> wanted = stackalloc float[count];
+        Uncut(table, wanted);
         // table.MinColumnWidth is still 0 before the table's first layout.
         float narrowest = MathF.Max(1f, ImGui.GetStyle().FramePadding.X);
         Span<float> least = stackalloc float[count];
@@ -88,6 +112,7 @@ internal static partial class UI
                 if (cut <= 0f) continue;
                 column.WidthRequest -= cut;
                 if (column.IsJustCreated) column.InitStretchWeightOrWidth = column.WidthRequest;
+                CutColumns[(table.ID, i)] = (wanted[i], column.WidthRequest, ImGui.GetFontSize());
                 over -= cut;
             }
         ColumnLeasts.Clear();
@@ -245,8 +270,7 @@ internal static partial class UI
 
     private static void Hold(ImGuiTablePtr table, ReadOnlySpan<float> least, float room)
     {
-        int count = least.Length, dragged = -1;
-        uint active = ImGuiP.GetActiveID();
+        int count = least.Length, dragged = DraggedBorder(table);
         float total = 0f;
         for (int i = 0; i < count; i++)
         {
@@ -255,11 +279,10 @@ internal static partial class UI
             if ((ImGui.TableGetColumnFlags(i) & ImGuiTableColumnFlags.NoResize) != 0 && column.StretchWeight > 0f)
                 column.InitStretchWeightOrWidth = column.StretchWeight;
             total += column.StretchWeight > 0f ? column.StretchWeight : column.InitStretchWeightOrWidth;
-            if (active != 0 && active == ImGuiP.TableGetColumnResizeID(table, i, 0)) dragged = i;
         }
         int next = dragged + 1;
         while (next < count && (ImGui.TableGetColumnFlags(next) & ImGuiTableColumnFlags.IsEnabled) == 0) next++;
-        if (dragged < 0 || next >= count || least[next] == 0f || room <= 0f) return;
+        if (dragged < 0 || next >= count || least[dragged] == 0f || least[next] == 0f || room <= 0f) return;
         var (left, right) = (TableColumn(table, dragged), TableColumn(table, next));
         float pair = left.StretchWeight + right.StretchWeight, unit = total / room, leftLeast = least[dragged] * unit, rightLeast = least[next] * unit;
         if (left.StretchWeight <= 0f || right.StretchWeight <= 0f || pair - leftLeast < rightLeast) return;

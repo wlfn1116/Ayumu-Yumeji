@@ -146,7 +146,7 @@ internal sealed partial class SoundPlayer
         // Keeps previews off Windows' media keys and media overlay.
         media.CommandManager.IsEnabled = false;
         media.MediaEnded += (_, _) => signals.Ended = true;
-        media.MediaFailed += (_, args) => signals.Failed = args.ErrorMessage is { Length: > 0 } message ? message : args.Error.ToString();
+        media.MediaFailed += (_, args) => signals.Failed = args.ErrorMessage is { Length: > 0 } message ? message : Unplayable;
         media.Source = source;
         media.Play();
         return new Media(media, source);

@@ -13,7 +13,7 @@ internal sealed partial class DatabaseTab
     private static readonly string[] SystemMenuIds =
         ["##menu1", "##menu2", "##menu3", "##menu4", "##menu5", "##menu6", "##menu7", "##menu8"];
     private static readonly float[] SystemColumns = [156f, 78f, 117f, 117f, 117f, 117f, 117f, 117f];
-    private static readonly float[] SystemColumns2003 = [4f, 3.25f, 4.75f, 1f, 4f, 1f, 2f, 5f];
+    private static readonly float[] SystemColumns2003 = [4f, 3.25f, 4.75f, 1f, 4.25f, 1f, 2f, 4.75f];
     private static readonly (int Column, int Line, int Columns)[] SystemCells =
         [(0, 0, 1), (1, 0, 3), (4, 0, 4), (0, 1, 4), (4, 1, 2), (6, 1, 2), (0, 2, 2), (2, 2, 2), (4, 2, 2), (6, 2, 2)];
     private static readonly (int Column, int Line, int Columns)[] SystemCells2003 =

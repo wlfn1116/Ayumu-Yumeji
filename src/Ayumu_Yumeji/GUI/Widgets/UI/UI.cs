@@ -148,6 +148,14 @@ internal static partial class UI
         ImGui.PopStyleVar();
     }
 
+    public static void EndRowChild()
+    {
+        var parent = ImGuiP.GetCurrentWindow().ParentWindow;
+        float edge = MathF.Max(parent.DC.CursorMaxPos.X, parent.WorkRect.Max.X);
+        ImGui.EndChild();
+        if ((parent.Flags & ImGuiWindowFlags.AlwaysAutoResize) == 0) parent.DC.CursorMaxPos.X = MathF.Min(parent.DC.CursorMaxPos.X, edge);
+    }
+
     public static float Splitter(string id, Vector2 size, bool sideBySide, bool wholeLine)
     {
         ImGui.PushItemFlag(ImGuiItemFlags.NoTabStop, true);

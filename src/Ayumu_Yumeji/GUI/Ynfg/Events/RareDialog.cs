@@ -178,7 +178,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         }, width: Short);
         Row(RareSettings.Better, "More likely while", () =>
         {
-            _better.Draw("##better", Field - number - TextWidth(OneIn) - InnerGap * 2f);
+            _better.Draw("##better", Beside(number + TextWidth(OneIn) + InnerGap));
             _shown.Better = _better.Value;
             ImGui.SameLine(0, InnerGap);
             ImGui.BeginDisabled(!_better.Picked);
@@ -199,7 +199,7 @@ internal sealed class RareDialog : SettingsDialog<Rare, RareEvent>
         if (Dropdown("##rolls", ref rolls, responds ? RollsOnUse : Rolls)) _shown.PerDream = rolls == 1;
         ImGui.SameLine(0, InnerGap);
         ImGui.BeginDisabled(!_shown.PerDream);
-        ImGui.SetNextItemWidth(Field - Short - InnerGap);
+        ImGui.SetNextItemWidth(Beside(Short));
         CommonEvent("##wakes", ref _shown.Wakes);
         ImGui.EndDisabled();
         Tip("The common event that wakes the player up. It clears the roll, so the next dream rolls again.", disabled: true);

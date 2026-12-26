@@ -292,9 +292,16 @@ internal sealed partial class RecordForm
     internal static (int Columns, int Rows, float Width) Flow(RecordNames names, float before, float line)
     {
         Vector2 room = ImGui.GetContentRegionAvail();
-        int count = names.Count, fit = Math.Max(1, (int)(room.Y / line)), most = Math.Max(1, (int)(room.X / (before + names.Widest + Em(1.5f))));
-        int columns = Math.Clamp((count + fit - 1) / fit, 1, most), rows = Math.Max(1, (count + columns - 1) / columns);
-        return (columns, rows, MathF.Floor(room.X / columns));
+        float bar = ImGui.GetStyle().ScrollbarSize, whole = room.X + (ImGuiP.GetCurrentWindow().ScrollbarY ? bar : 0f);
+        int count = names.Count, fit = Math.Max(1, (int)(room.Y / line));
+        var flow = In(whole);
+        return flow.Rows * line - ImGui.GetStyle().ItemSpacing.Y > room.Y ? In(whole - bar) : flow;
+
+        (int Columns, int Rows, float Width) In(float width)
+        {
+            int most = Math.Max(1, (int)(width / (before + names.Widest + Em(1.5f)))), columns = Math.Clamp((count + fit - 1) / fit, 1, most);
+            return (columns, Math.Max(1, (count + columns - 1) / columns), MathF.Floor(width / columns));
+        }
     }
 
     internal static IEnumerable<(int Index, int Column)> Flowed(int count, int columns, int rows, float left, float width, float line)

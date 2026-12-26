@@ -62,7 +62,7 @@ internal static class NamePicker
             ImGui.PopID();
         }
         Keys.Center(0, rowHeight);
-        ImGui.EndChild();
+        EndRowChild();
         if (picture != null)
         {
             ImGui.SameLine();

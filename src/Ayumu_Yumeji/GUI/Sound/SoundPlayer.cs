@@ -6,6 +6,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class SoundPlayer
 {
+    internal const string Unplayable = "The file is damaged or isn't a sound this can play.";
+
     private const double Settled = 0.3;
 
     private Sound _how = Sound.None;

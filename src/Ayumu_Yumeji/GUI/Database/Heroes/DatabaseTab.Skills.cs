@@ -13,8 +13,8 @@ internal sealed partial class DatabaseTab
     private string[] _skillTypes = SkillTypes;
     private int _skillTypesFor;
     private static readonly string[] SkillScopes = LcfSchema.Choices("Skill_Scope");
-    private static readonly float[] SkillColumns = [97f, 97f, 97f, 97f, 165f, 165f];
-    private static readonly float[] SkillColumns2003 = [90f, 90f, 97f, 111f, 165f, 165f];
+    private static readonly float[] SkillColumns = [96f, 96f, 96f, 96f, 169f, 165f];
+    private static readonly float[] SkillColumns2003 = [86f, 94f, 95f, 108f, 170f, 165f];
     private const string SkillUsageNote = "%S = caster, %O = target (only if single target), %U = skill name";
     private static readonly string[] SkillUsages = ["%S casts %U!", "%S does %U!", "%S uses %U!"];
     private static readonly string[] SkillUsageButtons = ["\"casts *!\"", "\"does *!\"", "\"uses *!\""];

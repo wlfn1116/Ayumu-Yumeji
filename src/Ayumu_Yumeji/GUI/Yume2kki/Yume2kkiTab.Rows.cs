@@ -102,6 +102,14 @@ internal sealed partial class Yume2kkiTab
         return _shown;
     }
 
+    private string WhyEmpty()
+    {
+        if (_filter.Trim().Length > 0) return "No row matches.";
+        var uncounted = _lines.Find(line => line.Group.Broken && (_group == null ? line.Group.Kind != GroupKind.Other : _group == (line.Group.Kind, line.Group.Where)));
+        if (uncounted != null) return _group == null ? _percent : uncounted.Count;
+        return !Viewing && work.Settings.Yume2kkiOnlyMissing ? "Nothing is missing." : "No row matches.";
+    }
+
     private static string GroupName(Group group) => group.Kind switch
     {
         GroupKind.Wallpapers => "PC Wallpapers",

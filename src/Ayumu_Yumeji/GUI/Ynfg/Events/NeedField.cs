@@ -13,6 +13,7 @@ internal sealed class NeedField
         "(nothing)", "Switch is ON", "Variable is at least", "Item is held", "Weather is", "Weather strength, at least", "Weather has lasted",
         "Effect is equipped", "Ability is active", "Every effect was found", "Every effect is held", "Effects found, at least", "Effects held, at least", "Something else",
     ];
+    private const string Seconds = "sec";
     private static readonly string[] Strengths = CommandText.WeatherPowers[1..], Abilities = EffectsTab.Abilities[1..];
 
     private readonly Workspace work;
@@ -80,10 +81,18 @@ internal sealed class NeedField
         _names = [.. _offered.Select(kind => Kinds[(int)kind])];
     }
 
+    private float Taken => _kind switch
+    {
+        ConditionKind.Variable => ShortNumberWidth + InnerGap,
+        ConditionKind.Strength => ComboWidth(Strengths) + InnerGap,
+        ConditionKind.Lasts => ShortNumberWidth + TextWidth(Seconds) + InnerGap * 2f,
+        _ => 0f
+    };
+
     public void Draw(string id, float width)
     {
         ImGui.PushID(id);
-        float kind = ComboWidth(_names), rest = MathF.Floor(width - kind - InnerGap);
+        float kind = ComboWidth(_names), rest = MathF.Max(Taken + Em(5f), MathF.Floor(width - kind - InnerGap));
         int at = Array.IndexOf(_offered, _kind);
         ImGui.SetNextItemWidth(kind);
         if (Dropdown("##kind", ref at, _names)) _kind = _offered[at];
@@ -105,7 +114,7 @@ internal sealed class NeedField
         else
         {
             ImGui.BeginDisabled(_kind is ConditionKind.None or ConditionKind.EveryFound or ConditionKind.EveryHeld);
-            ImGui.SetNextItemWidth(_kind == ConditionKind.Variable ? rest - ShortNumberWidth - InnerGap : rest);
+            ImGui.SetNextItemWidth(rest - Taken);
             switch (_kind)
             {
                 case ConditionKind.Variable: NamePicker.Record("##variable", ref _variable, work.Records(DbSections.Variables), Words.None, needed: true); break;
@@ -128,23 +137,20 @@ internal sealed class NeedField
 
     private void DrawWeather(float width)
     {
-        const string seconds = "sec";
         int[] types = [.. Weather.Types(work.Game!.Runtime.Commands2003)];
         if (_kind == ConditionKind.Strength)
         {
-            float strengths = ComboWidth(Strengths);
-            ImGui.SetNextItemWidth(strengths);
+            ImGui.SetNextItemWidth(ComboWidth(Strengths));
             Dropdown("##strength", ref _strength, Strengths);
             ImGui.SameLine(0, InnerGap);
-            width -= strengths + InnerGap;
         }
-        ImGui.SetNextItemWidth(_kind == ConditionKind.Lasts ? width - ShortNumberWidth - TextWidth(seconds) - InnerGap * 2f : width);
+        ImGui.SetNextItemWidth(width - Taken);
         Dropdown("##weather", ref _weather, types, WeatherName);
         if (_kind != ConditionKind.Lasts) return;
         ImGui.SameLine(0, InnerGap);
         ImGui.SetNextItemWidth(ShortNumberWidth);
         if (WholeNumber("##seconds", ref _seconds)) _seconds = Math.Max(1, _seconds);
-        Unit(seconds);
+        Unit(Seconds);
     }
 
     private void Number()

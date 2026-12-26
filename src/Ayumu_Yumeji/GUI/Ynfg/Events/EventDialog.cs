@@ -20,7 +20,9 @@ internal abstract class EventDialog(Workspace workspace, Map map, NewRecords? li
 
     protected virtual float Widest => Em(30f);
 
-    protected virtual float Field => MathF.Min(Widest, DialogRoom.X - _label);
+    protected virtual float Field => MathF.Max(Em(10f), MathF.Min(Widest, DialogRoom.X - _label));
+
+    protected float Beside(float taken) => MathF.Max(Em(5f), Field - taken - InnerGap);
 
     public abstract string Title { get; }
 

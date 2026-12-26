@@ -49,7 +49,7 @@ internal sealed partial class DatabaseTab
             screen = _troopRoom.Around + TroopScreen.Y * MathF.Max(1f, MathF.Floor(MathF.Min(wide, tall))) + 3f;
             lists = MathF.Max(1f, _troopRoom.Both - screen);
         }
-        if (later) Panel([185f, 129f], [0f, 0f, screen, lists], least);
+        if (later) Panel([179f, 135f], [0f, 0f, screen, lists], least);
         else Panel([185f, 129f], [0f, screen, lists], least);
         Box("Name", 0, 0, 2);
         troop.TextBox("name", -(ButtonWidth("Generate name") + inner));

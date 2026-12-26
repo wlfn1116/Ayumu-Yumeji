@@ -91,7 +91,7 @@ internal sealed class EndingDialog : EventDialog
         {
             ImGui.PushID(i);
             FormLabel(i == 0 ? "What it needs" : "and", _label);
-            need.Draw("##need", Field - cross - InnerGap);
+            need.Draw("##need", Beside(cross));
             ImGui.SameLine(0, InnerGap);
             if (i > 0)
             {
@@ -122,7 +122,7 @@ internal sealed class EndingDialog : EventDialog
     {
         float height = LinesTall(CreditsLines), screen = MathF.Round(height * 4f / 3f);
         FormLabel("Text", _label);
-        InputLines("##credits", ref _credits, new Vector2(Field - screen - InnerGap, height));
+        InputLines("##credits", ref _credits, new Vector2(Beside(screen), height));
         ImGui.SameLine(0, InnerGap);
         Credits.Preview(_credits, new Vector2(screen, height));
         Tip("The text rolls over a black screen. It's saved as a picture in the Picture folder.");
@@ -137,7 +137,7 @@ internal sealed class EndingDialog : EventDialog
         Row("Then", kind);
         Dropdown("##after", ref _ending.After, Afters);
         ImGui.SameLine(0, InnerGap);
-        float rest = Field - kind - InnerGap;
+        float rest = Beside(kind);
         if (_ending.After == AfterEnding.WakeUp)
         {
             ImGui.SetNextItemWidth(rest);

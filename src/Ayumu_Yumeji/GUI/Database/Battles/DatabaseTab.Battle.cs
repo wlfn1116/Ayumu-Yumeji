@@ -45,7 +45,7 @@ internal sealed partial class DatabaseTab
         DrawBattleDeath(battle);
         EndBox();
 
-        Panel([1.2f, 1.2f, 1f], [1f, 0f], 15f);
+        Panel([1.27f, 1.13f, 1f], [1f, 0f], 15f);
         Box("Individual setting", 0, 0, 2);
         DrawBattleScreen(game, db, manual, Rest(Em(5f)));
         EndBox();

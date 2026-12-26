@@ -146,8 +146,14 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
 
     public void End()
     {
-        ImGui.EndChild();
+        EndContent();
         ImGui.End();
+    }
+
+    private void EndContent()
+    {
+        if (rows) EndRowChild();
+        else ImGui.EndChild();
     }
 
     public float FitColumn(float least, float most) => (_column = PaneSize.Of(pane.Width, least, most)).Shown;
@@ -165,7 +171,7 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
     {
         public void Dispose()
         {
-            ImGui.EndChild();
+            of.EndContent();
             if (!of.Pane.OnRight) of.Split();
         }
     }

@@ -100,7 +100,7 @@ internal sealed partial class ExplorerTab
         int selected = graph.NodeOf(_selected);
         if (selected >= 0) DrawSelected(game, graph, selected);
         else DrawOverview(game, graph);
-        ImGui.EndChild();
+        EndRowChild();
     }
 
     private string Above(Game game, MapGraph graph, int map)

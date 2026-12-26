@@ -28,7 +28,7 @@ internal abstract class SampleSource
 
     public static string Problem(Exception ex) =>
         ex is IOException and not EndOfStreamException or UnauthorizedAccessException or InvalidDataException ? ex.Message
-            : "The file is damaged or isn't a sound this can play.";
+            : SoundPlayer.Unplayable;
 
     protected static int Widen(ReadOnlySpan<float> samples, int channels, Span<float> stereo)
     {

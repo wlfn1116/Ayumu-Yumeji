@@ -11,7 +11,7 @@ internal sealed partial class EffectsTab(Workspace workspace) : BoxedPage(worksp
     public string Title => "Effects";
     public bool Available => work.EffectsOn;
 
-    private const float LeastPage = 70f, LeastList = 9f;
+    private const float LeastPage = 71.5f, LeastList = 9f;
     internal static readonly string[] Abilities = ["(nothing)", "Kills NPCs", "Calls NPCs", "Scares NPCs away", "Stops NPCs", "Makes the player invisible", "Fits through gaps"];
 
     private (int Item, int With) _picked;
