@@ -159,6 +159,7 @@ internal sealed partial class ExplorerTab
         _reachedFrom = $"Reached from ({Words.Counted(_paneFrom.Count, "map")})";
         _routeLine = from < 0 ? "The start map doesn't exist."
             : from == node ? "The routes start on this map."
+            : IsHidden(from) ? "The map the routes start on isn't reached yet."
             : _routes.Count == 0 ? (_unticked ? "No route uses only the ticked links." : _closed ? "No route is open now." : "No way found.")
             : "";
     }
@@ -216,10 +217,8 @@ internal sealed partial class ExplorerTab
             return;
         }
         DrawRouteOptions();
-        if (_closed)
-        {
-            WrappedText(Gray, "No route is open now. Each route below says what stops it.");
-        }
+        if (_closed) WrappedText(Gray, "No route is open now. Each route below says what stops it.");
+        else if (_unsureOpen) WrappedText(Gray, "Can't tell if a route is open now. Each route below says what it depends on.");
         if (_search is { Done: false } search && ImGui.GetTime() - _searchedSince > SearchShownAfter) ColoredText(Gray, $"Finding routes: {search.Found.Count} so far");
         DrawRoutes(game, graph);
     }
@@ -281,17 +280,19 @@ internal sealed partial class ExplorerTab
         (_whyNoWayIn, _unsureHereFold.Filter) = ("", "");
         _leadsFromUnreached.Clear();
         _leadsFromCommon.Clear();
-        if (node >= graph.NoWayIn.Length || !graph.NoWayIn[node] || _index == null) return;
+        if (node >= graph.NoWayIn.Length || _index == null) return;
+        bool none = graph.NoWayIn[node];
         var maps = new HashSet<int>();
         foreach (var at in graph.LeadsIn(_index, node))
         {
             if (at.InCommonEvent)
             {
-                if (!_leadsFromCommon.Exists(known => known.At.Event == at.Event))
+                if ((none || graph.RunsAnywhere.Contains(at.Event)) && !_leadsFromCommon.Exists(known => known.At.Event == at.Event))
                     _leadsFromCommon.Add((at, work.Label(DbSections.CommonEvents, at.Event)));
             }
-            else if (graph.NodeOf(at.Map) is >= 0 and int from && maps.Add(from)) _leadsFromUnreached.Add((from, Name(graph, from)));
+            else if (none && graph.NodeOf(at.Map) is >= 0 and int from && maps.Add(from)) _leadsFromUnreached.Add((from, Name(graph, from)));
         }
+        if (!none) return;
         _whyNoWayIn = (_leadsFromUnreached.Count > 0, _leadsFromCommon.Count > 0) switch
         {
             (false, false) => graph.Unsure.Count > 0 ? "Nothing leads here but teleports by variables that can hold any number" : _index.Failed.Count > 0 ? "Nothing that could be read leads here" : "Nothing in the game leads here",
@@ -303,7 +304,6 @@ internal sealed partial class ExplorerTab
 
     private void DrawWhyNoWayIn(MapGraph graph)
     {
-        if (_whyNoWayIn.Length == 0) return;
         if (_leadsFromUnreached.Count > 0)
         {
             WrappedText(Gray, "These maps lead here, but no way in was found to them either:");
@@ -311,7 +311,8 @@ internal sealed partial class ExplorerTab
         }
         if (_leadsFromCommon.Count > 0)
         {
-            WrappedText(Gray, "These common events lead here, but nothing that runs calls them:");
+            WrappedText(Gray, _whyNoWayIn.Length > 0 ? "These common events lead here, but nothing that runs calls them:"
+                : "Common events that lead here from any map:");
             for (int i = 0; i < _leadsFromCommon.Count; i++)
             {
                 ImGui.PushID(i);
@@ -319,7 +320,7 @@ internal sealed partial class ExplorerTab
                 ImGui.PopID();
             }
         }
-        if (graph.Unsure.Count == 0) return;
+        if (_whyNoWayIn.Length == 0 || graph.Unsure.Count == 0) return;
         WrappedText(Gray, "A teleport whose map comes from a variable that can hold any number might lead here too.");
         DrawUnsure(graph, "unsure_here", _unsureHereFold);
     }

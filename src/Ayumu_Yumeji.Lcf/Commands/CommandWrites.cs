@@ -92,7 +92,8 @@ internal sealed class CommandWrites
 
     public static bool Still(int code) => code is Cmd.EmptyLine or Cmd.End or Cmd.Switch or Cmd.Comment or Cmd.CommentLine
         or Cmd.Branch or Cmd.Else or Cmd.EndBranch or Cmd.Loop or Cmd.BreakLoop or Cmd.EndLoop or Cmd.Label or Cmd.JumpToLabel
-        or Cmd.PlaySound or Cmd.PlayBgm or Cmd.GetSaveInfo or Cmd.GetMousePosition or Cmd.SetMousePosition or Cmd.ControlVariableArray
+        or Cmd.PlaySound or Cmd.PlayBgm or Cmd.FadeOutBgm or Cmd.MemorizeBgm or Cmd.PlayMemorizedBgm
+        or Cmd.GetSaveInfo or Cmd.GetMousePosition or Cmd.SetMousePosition or Cmd.ControlVariableArray
         or Cmd.KeyInputEx or Cmd.RewriteMap or Cmd.ControlGlobalSave or Cmd.ChangePictureId or Cmd.SetGameOption or Cmd.GetGameInfo
         or Cmd.SetInterpreterFlag or Cmd.TriggerEventAt or Cmd.EndLoadProcess or Cmd.ProcessJson or Cmd.ControlStrings or Cmd.ControlBattle
         or Cmd.ControlAtbGauge or Cmd.ChangeBattleCommandEx or Cmd.GetBattleInfo;

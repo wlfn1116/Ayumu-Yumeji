@@ -144,7 +144,9 @@ internal sealed partial class MainWindow
         if (options.Zoom > 0f) asks.Put(new ZoomAsk(Math.Clamp(options.Zoom, 0.125f, 8f)));
         if (options.Pane != null) asks.Put(new PaneAsk(options.Pane));
         if (options.Section != null) asks.Put(new SectionAsk(options.Section));
-        if (options.Command > 0) asks.Put(new CommandAsk(options.Command - 1));
+        if (options.Command <= 0) return;
+        asks.Put(new CommandAsk(options.Command - 1));
+        _settings.Inspector.Minimized = false;
     }
 
     public void OnShutdown()

@@ -1,25 +1,31 @@
+using System.Collections.Concurrent;
+
 namespace Ayumu_Yumeji.Lcf;
 
 internal enum ArrivalChange { Moves, Tiles }
 
 internal sealed class Arrivals
 {
-    private const int Moves = 1, Tiles = 2, Teleports = 4, Pages = 8;
+    private const int Moves = 1, Tiles = 2, Teleports = 4, Pages = 8, SomeEvent = -1;
 
     private readonly IReadOnlyDictionary<int, CommonEvent> _commons;
     private readonly bool _is2003;
-    private readonly CommonEffects _effects;
+    private readonly CommonEffects _effects, _moving;
     private readonly HashSet<int> _waterways = [];
-    private readonly int[] _everywhere;
+    private readonly int[] _everywhere, _movedEverywhere;
+    private readonly ConcurrentDictionary<int, int[]> _movedBy = new();
 
     public Arrivals(GameSnapshot game)
     {
         (_commons, _is2003) = (game.Database.CommonEvents, game.Is2003);
-        _effects = new CommonEffects(_commons, Effect);
-        _everywhere = [.. _commons.Values.Where(common => common.Trigger is EventPage.Autorun or EventPage.Parallel && _effects.Any(common.Commands)).Select(common => common.Id)];
+        (_effects, _moving) = (new CommonEffects(_commons, Effect), new CommonEffects(_commons, static command => Moved(command).Length));
+        (_everywhere, _movedEverywhere) = (Everywhere(_effects), [.. Everywhere(_moving).SelectMany(MovedBy).Distinct()]);
         foreach (var (id, terrain) in game.Database.Table(DbSections.Terrain))
             if (terrain.Int(5, 0) != 0 || terrain.Int(6, 0) != 0) _waterways.Add(id);
     }
+
+    private int[] Everywhere(CommonEffects effects) =>
+        [.. _commons.Values.Where(common => common.Trigger is EventPage.Autorun or EventPage.Parallel && effects.Any(common.Commands)).Select(common => common.Id)];
 
     private bool Shows(MapEvent ev, EventPage page) => PageRules.HiddenBy(ev.Pages, ev.Pages.IndexOf(page), _is2003) < 0;
 
@@ -31,7 +37,7 @@ internal sealed class Arrivals
         {
             if (!ev.Pages.Exists(page => TileBelow(page) > 0)) continue;
             int beneath = tiles.GetValueOrDefault((ev.X, ev.Y), Pass.Above);
-            bool goes = ev.Pages.TrueForAll(page => Need.Of(page.Condition, _is2003).Length > 0) || (leaving ??= Leaving(map)).Contains(ev.Id);
+            bool goes = ev.Pages.TrueForAll(page => Need.Of(page.Condition, _is2003).Length > 0) || (leaving ??= Leaving(map)).Contains(ev.Id) || leaving.Contains(SomeEvent);
             int pass = goes ? beneath : 0;
             foreach (var page in ev.Pages)
             {
@@ -45,23 +51,46 @@ internal sealed class Arrivals
 
     private static int TileBelow(EventPage page) => page.Layer == EventPage.BelowCharacters && page.UsesTile && page.CharIndex is > 0 and <= 143 ? page.CharIndex : 0;
 
-    private static HashSet<int> Leaving(Map map)
+    private HashSet<int> Leaving(Map map)
     {
-        var leaving = new HashSet<int>();
+        HashSet<int> leaving = [.. _movedEverywhere];
         foreach (var ev in map.Events.Values)
             foreach (var page in ev.Pages)
             {
                 if (page.MoveType > 0) leaving.Add(ev.Id);
                 foreach (var command in page.Commands)
-                {
-                    if (command.Code == Cmd.EraseEvent) leaving.Add(ev.Id);
-                    if (command.Code is Cmd.MoveEvent or Cmd.SetEventLocation or Cmd.SwapEventLocations) leaving.Add(Of(command.Arg(0), ev));
-                    if (command.Code == Cmd.SwapEventLocations) leaving.Add(Of(command.Arg(1), ev));
-                }
+                    foreach (int id in CommonEffects.Called(command) is int common ? MovedBy(common) : Moved(command))
+                        leaving.Add(id == MapEvent.This ? ev.Id : id);
             }
         return leaving;
+    }
 
-        static int Of(int id, MapEvent self) => id == MapEvent.This ? self.Id : id;
+    private int[] MovedBy(int common) => _movedBy.GetOrAdd(common, first =>
+    {
+        var (moved, looked, calls) = (new HashSet<int>(), new HashSet<int>(), new Stack<int>([first]));
+        while (calls.TryPop(out int id))
+        {
+            if (!looked.Add(id) || !_commons.TryGetValue(id, out var called)) continue;
+            foreach (var (command, _, _) in _moving.In(called.Commands))
+                if (CommonEffects.Called(command) is int callee) calls.Push(callee);
+                else moved.UnionWith(Moved(command));
+        }
+        return [.. moved];
+    });
+
+    private static int[] Moved(EventCommand command)
+    {
+        int Event(int at, int mode) => (mode & 15) == 0 ? command.Arg(at) : SomeEvent;
+        return command.Code switch
+        {
+            Cmd.MoveEvent => [Event(0, command.Arg(2) >> 8)],
+            Cmd.SetEventLocation => [Event(0, command.Arg(1) >> 8)],
+            Cmd.SwapEventLocations => [Event(0, command.Arg(2)), Event(1, command.Arg(2) >> 4)],
+            Cmd.Pathfinder or Cmd.CallMovementAction or Cmd.DestroyMapEvent => [Event(1, command.Arg(0))],
+            Cmd.EraseEvent when command.Args.Length < 3 => [MapEvent.This],
+            Cmd.EraseEvent when command.Arg(1) == 0 => [Event(2, command.Arg(0) >> 4) is not 0 and var erased ? erased : MapEvent.This],
+            _ => CommonEffects.Picks(command) && command is not { Code: Cmd.CallEvent, Args: [2, ..] } ? [SomeEvent] : [],
+        };
     }
 
     public bool Stuck(Map map, Chipset chipset, Dictionary<(int X, int Y), int> tiles, int x, int y)
@@ -103,9 +132,8 @@ internal sealed class Arrivals
         if (command.PartyTarget != null || command.PartyMapVariable > 0) return Teleports;
         return command.Code switch
         {
-            Cmd.MoveEvent or Cmd.SetEventLocation => command.Arg(0) == MapEvent.Player ? Moves : 0,
-            Cmd.SwapEventLocations => command.Arg(0) == MapEvent.Player || command.Arg(1) == MapEvent.Player ? Moves : 0,
-            Cmd.Pathfinder or Cmd.CallMovementAction => command.Arg(1) == MapEvent.Player ? Moves : 0,
+            Cmd.MoveEvent or Cmd.SetEventLocation or Cmd.SwapEventLocations or Cmd.Pathfinder or Cmd.CallMovementAction =>
+                Array.Exists(Moved(command), id => id is MapEvent.Player or SomeEvent) ? Moves : 0,
             Cmd.ChangeTileset or Cmd.TileSubstitution or Cmd.EditTile or Cmd.RewriteMap => Tiles,
             Cmd.CallEvent when command.Arg(0) == 1 => Pages,
             _ => CommonEffects.Picks(command) ? Moves : 0,

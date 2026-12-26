@@ -12,7 +12,7 @@ internal sealed partial class ExplorerTab
     private Compared? _compared;
     private string _comparingFolder = "";
     private readonly List<ChangeLink> _changes = [];
-    private (MapGraph? Graph, Compared? Of) _changesOf;
+    private (MapGraph? Graph, Compared? Of, int Links) _changesOf;
     private readonly List<((int A, int B) Of, string Label)>[] _compareLines = [[], [], []];
     private readonly List<(int Node, string Label)> _onlyHere = [];
     private readonly List<(int Map, string Label)> _onlyThere = [];
@@ -84,34 +84,44 @@ internal sealed partial class ExplorerTab
         else if (!_comparing.Running) work.EndProgress(_comparing);
     }
 
-    private readonly record struct ChangeLink(int A, int B, int Kind, ExportDash Dash, bool Forth, bool Back);
+    private readonly record struct ChangeLink(int A, int B, int Kind, bool TwoWay, ExportDash Dash, bool Forth, bool Back);
 
     private void MakeChanges(MapGraph graph)
     {
-        if (_changesOf == (graph, _compared)) return;
-        _changesOf = (graph, _compared);
+        if (_changesOf == (graph, _compared, _linksVersion)) return;
+        _changesOf = (graph, _compared, _linksVersion);
         _changes.Clear();
         if (_compared is not { } compared) return;
         void Add(LinkState[] states, int kind)
         {
             foreach (var state in states)
-                if (graph.NodeOf(state.A) is >= 0 and int a && graph.NodeOf(state.B) is >= 0 and int b)
-                    _changes.Add(new ChangeLink(a, b, kind, ExportWay.DashOf(state.Kind, false), state.Forth, state.Back));
+            {
+                if (graph.NodeOf(state.A) is not (>= 0 and int a) || graph.NodeOf(state.B) is not (>= 0 and int b)) continue;
+                if (kind != LinkRemoved && PairOf(a, b) is >= 0 and int p)
+                {
+                    var (dash, _, forth, back) = Look(p);
+                    if (_links.Pairs[p].Any) _changes.Add(new ChangeLink(a, b, kind, _links.Pairs[p].TwoWay, dash, forth, back));
+                    continue;
+                }
+                var was = ExportWay.DashOf(state.Kind);
+                if (was == ExportDash.Dashed && _linksOpen != null) was = ExportDash.Wavy;
+                if (work.Settings.ExplorerLinkKinds[(int)was]) _changes.Add(new ChangeLink(a, b, kind, state.Forth && state.Back, was, state.Forth, state.Back));
+            }
         }
         Add(compared.Diff.Changed, LinkChanged);
         Add(compared.Diff.Removed, LinkRemoved);
         Add(compared.Diff.Added, LinkAdded);
     }
 
+    private IEnumerable<ChangeLink> ShownChanges(bool? twoWay) => _compared == null || !work.Settings.ExplorerChanges ? []
+        : _changes.Where(change => _shown[change.A] && _shown[change.B] && (twoWay == null || change.TwoWay == twoWay));
+
     private void DrawChanges(ImDrawListPtr dl)
     {
-        if (_compared == null || !work.Settings.ExplorerChanges) return;
-        foreach (var change in _changes)
+        foreach (var change in ShownChanges(WantedTwoWay))
         {
-            int a = change.A, b = change.B;
-            if (!_shown[a] || !_shown[b] || !work.Settings.ExplorerLinkKinds[(int)change.Dash] || Beyond(a, b) || Between(a, b, least: 9f) is not var (tail, head)) continue;
-            bool forth = change.Forth || !change.Back;
-            Link(dl, forth ? tail : head, forth ? head : tail, 2f, ChangeColours[change.Kind], change.Forth != change.Back ? MathF.Max(_view.Arrow, 7f) : 0f, change.Dash);
+            if (Beyond(change.A, change.B) || Between(change.A, change.B, least: 9f) is not var (tail, head)) continue;
+            Link(dl, change.Forth ? tail : head, change.Forth ? head : tail, 2f, ChangeColours[change.Kind], change.Forth != change.Back ? MathF.Max(_view.Arrow, 7f) : 0f, change.Dash);
         }
     }
 

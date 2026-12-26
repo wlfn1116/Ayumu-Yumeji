@@ -12,6 +12,8 @@ internal sealed partial class ExplorerTab
     private const float ClosedAlpha = 0.8f;
     private static readonly uint ClosedRed = Hex(0xE5484D);
 
+    private ExportDash?[] _looks = [];
+
     private bool? WantedTwoWay => work.Settings.ExplorerLinks switch
     {
         "all" => null,
@@ -87,34 +89,47 @@ internal sealed partial class ExplorerTab
 
     private static uint Closed(uint color) => Faded(ClosedRed, (color >> 24) / 255f * ClosedAlpha);
 
+    private void MakeLooks(MapGraph graph)
+    {
+        _looks = new ExportDash?[_links.Pairs.Length * 2];
+        for (int p = 0; p < _links.Pairs.Length; p++)
+        {
+            _looks[2 * p] = LookOf(_links.Pairs[p].Forth);
+            _looks[2 * p + 1] = LookOf(_links.Pairs[p].Back);
+        }
+
+        ExportDash? LookOf(MapWay way)
+        {
+            ExportDash? best = null;
+            foreach (var teleport in way.Any ? way.Teleports : [])
+                if (DashOf(graph, teleport) is var dash && Rank(dash) < Rank(best)) best = dash;
+            return best;
+        }
+    }
+
+    private const int LastOpen = (int)ExportDash.Dotted, NoWay = int.MaxValue;
+
+    private int Rank(ExportDash? dash) => dash switch { null => NoWay, ExportDash.Dashed when _linksOpen != null => (int)ExportDash.Wavy + 1, _ => (int)dash };
+
     private (ExportDash Dash, bool Dim, bool Forth, bool Back) Look(int p)
     {
-        ref readonly var pair = ref _links.Pairs[p];
-        var kind = GraphCompare.KindOf(pair);
-        if (_linksOpen is { } open && (open[2 * p] || open[2 * p + 1])) return (OpenDash(kind), false, open[2 * p], open[2 * p + 1]);
-        var (dash, dim) = ClosedLook(kind);
-        return (dash, dim, pair.Forth.Any, pair.Back.Any);
+        int forth = Rank(_looks[2 * p]), back = Rank(_looks[2 * p + 1]);
+        bool Drawn(int way, int other) => way != NoWay && (_linksOpen == null || way <= Math.Max(other, LastOpen));
+        var (dash, dim) = Looked(forth <= back ? _looks[2 * p] : _looks[2 * p + 1]);
+        return (dash, dim, Drawn(forth, back), Drawn(back, forth));
     }
 
-    private (ExportDash Dash, bool Dim) StepLook(int from, int to)
+    private int PairOf(int from, int to)
     {
         foreach (int p in _links.PairsOf(from))
-        {
-            ref readonly var pair = ref _links.Pairs[p];
-            if (pair.Other(from) != to) continue;
-            var kind = pair.From(from).Kind;
-            return _linksOpen is { } open && open[2 * p + (from == pair.A ? 0 : 1)] ? (OpenDash(kind), false) : ClosedLook(kind);
-        }
-        return (ExportDash.Solid, false);
+            if (_links.Pairs[p].Other(from) == to) return p;
+        return -1;
     }
 
-    private (ExportDash Dash, bool Dim) ClosedLook(WayKind kind)
-    {
-        var dash = ExportWay.DashOf(kind, _linksOpen != null);
-        return (dash, _linksOpen != null && dash == ExportDash.Dashed);
-    }
+    private (ExportDash Dash, bool Dim) StepLook(int from, int to) =>
+        PairOf(from, to) is >= 0 and int p ? Looked(_looks[2 * p + (from == _links.Pairs[p].A ? 0 : 1)]) : (ExportDash.Solid, false);
 
-    private static ExportDash OpenDash(WayKind kind) => kind == WayKind.Chance ? ExportDash.Dotted : ExportDash.Solid;
+    private (ExportDash Dash, bool Dim) Looked(ExportDash? dash) => (dash ?? ExportDash.Solid, _linksOpen != null && dash == ExportDash.Dashed);
 
     private static void Link(ImDrawListPtr dl, Vector2 from, Vector2 to, float thickness, uint color, float arrow, ExportDash dash = ExportDash.Solid)
     {

@@ -98,6 +98,11 @@ internal sealed partial class MapsTab
             ImGui.EndTabItem();
         }
         ImGui.EndTabBar();
+        if (asked == null) FollowTab(shown);
+    }
+
+    private void FollowTab(string shown)
+    {
         if (shown == _tabShown) return;
         _tabShown = shown;
         if (shown == TilesTab && _layer == EditLayer.Events) SetLayer(_paletteUpper ? EditLayer.Upper : EditLayer.Lower);

@@ -61,6 +61,7 @@ public sealed partial class Game
     internal IReadOnlySet<string> Lost => _lost;
 
     public IReadOnlyDictionary<int, string> MapFiles => _mapFiles;
+    public Action<int>? MapMade { get; set; }
 
     public string NameOf(string table, int id) => table == "Map" ? Tree.Name(id) : Database.NameOf(table, id);
 

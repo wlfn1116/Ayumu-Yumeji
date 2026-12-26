@@ -89,7 +89,7 @@ internal sealed partial class CommandListView
             : game.HasMap(id) ? (int.MaxValue, int.MaxValue) : null;
         var events = mapId > 0 && work.MapInMemory?.Invoke(mapId) is { } map ? new HashSet<int>(map.Events.Keys) : null;
         return new CommandContext(game.Database, Size, game.Runtime.Commands2003, mapId, events, (folder, name) => game.FilePath(folder, name) != null,
-                                  game.Runtime.ManiacLoops);
+                                  game.Runtime.ManiacLoops, game.Runtime.Maniac);
     }
 
     public void Set(EventCommand[] commands, CommandText text, Workspace work, int mapId)
@@ -254,7 +254,7 @@ internal sealed partial class CommandListView
             ImGui.SetScrollY(MathF.Max(0f, _mark * rowHeight - ImGui.GetWindowHeight() * 0.35f));
             _scrollToMark = false;
         }
-        bool take = _takeKeys && !AnyPopup;
+        bool take = _takeKeys && !PopupAbove;
         if (take)
         {
             _takeKeys = false;

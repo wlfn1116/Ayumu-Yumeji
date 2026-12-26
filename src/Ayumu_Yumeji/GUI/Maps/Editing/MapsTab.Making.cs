@@ -79,7 +79,7 @@ internal sealed partial class MapsTab
         }
         Record(making.Making, plan.Events, edits);
         if (plan.Events.Where(change => ReferenceEquals(change.Map, map)).ToList() is [{ Before: null } made]) Select(made.Id);
-        if (making.Opens is var (page, line)) (_selectedPage, _markLine) = (page, line);
+        if (making.Opens is var (page, line)) (_selectedPage, _markLine, work.Settings.Inspector.Minimized) = (page, line, false);
         string Said(string what, PlanStep step) => plan.Places.Where(place => place.Step == step).Select(place => place.Label).ToList() is { Count: > 0 } places ? $" {what}: {Words.Listed(places)}." : "";
         work.Log.Log($"Finished {making.Making}.{Said("New", PlanStep.Added)}{Said("Changed", PlanStep.Changed)}{Said("Deleted", PlanStep.Removed)}");
         work.WarnOutside(plan.Outside, making.Making);

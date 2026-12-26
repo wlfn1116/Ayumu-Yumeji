@@ -10,8 +10,17 @@ public sealed record CommandDef(int Code, string TextLabel, string TextFolder, b
     internal ParamDef[] Naming { get; } = Array.FindAll(Params, param => !param.Plain && !param.Ends && param.Kind is
         ParamKind.Switch or ParamKind.Variable or ParamKind.StringVariable or ParamKind.Item or ParamKind.Actor or ParamKind.Skill or ParamKind.State or ParamKind.CommonEvent);
 
+    private readonly bool _hasPlain = Array.Exists(Params, param => param.Plain);
+
+    public IEnumerable<ParamDef> ParamsFor(IReadOnlyList<int> args, bool is2003, bool maniac = false)
+    {
+        bool withoutPlain = _hasPlain && (maniac || HoldsManiac(args));
+        return Params.Where(param => param.AppliesTo(args, is2003) && !(param.Plain && withoutPlain));
+    }
+
     public bool Covered(ParamDef param, IReadOnlyList<int> args) =>
-        Array.Exists(Params, other => !other.Maniac && other.Used(args) && other.Index <= param.Index && param.Index < other.Index + other.Span);
+        Array.Exists(Params, other => !other.Maniac && other.Used(args) && other.Index <= param.Index && param.Index < other.Index + other.Span &&
+                                      (other.Knows(other.Read(args)) || !param.Knows(param.Read(args))));
 
     public bool ManiacOnly(ParamDef param, IReadOnlyList<int> args) =>
         param.ManiacHeld(args) && (param.Mask != 0 ? OnlyKnownFlags(param, args) : param.Nibble > 0 || !Covered(param, args));
@@ -52,7 +61,7 @@ public sealed record CommandDef(int Code, string TextLabel, string TextFolder, b
     {
         foreach (var (code, echo, source) in CommandForms.Echoes)
             if (code == Code && echo == index) return source < args.Count ? Echoed(args[source]) : 0;
-        return Array.Find(Params, param => param.Index == index && param.Absent != 0)?.Absent ?? 0;
+        return Array.Find(Params, param => param.At(args) == index && param.Absent != 0)?.Absent ?? 0;
     }
 
     public static int Echoed(int value) => Math.Clamp(value, 0, 0xFF);

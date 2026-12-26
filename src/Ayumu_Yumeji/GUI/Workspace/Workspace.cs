@@ -69,6 +69,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
     public void OpenMap(MapTarget target)
     {
         Asks.Put(target);
+        if (target.Page > 0) Settings.Inspector.Minimized = false;
         ShowTab("Editor");
     }
 

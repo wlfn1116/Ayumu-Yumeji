@@ -57,7 +57,7 @@ internal sealed partial class MapsTab
 
     private void SetSelected(int id)
     {
-        if (_selected != id) (_selected, _selectedPage) = (id, 0);
+        if (_selected != id) (_selected, _selectedPage, _markLine) = (id, 0, -1);
     }
 
     private void KeepSelected()

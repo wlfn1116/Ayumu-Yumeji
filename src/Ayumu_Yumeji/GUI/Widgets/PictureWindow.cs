@@ -24,7 +24,7 @@ internal sealed class PictureWindow(string name)
             (_asked, _open) = (false, true);
         }
         if (!BeginResizable(Id(title, popup), name, first, least, work.Settings.DialogSizes, ref _open)) return false;
-        bool outside = !opening && ImGui.GetMouseClickedCount(ImGuiMouseButton.Left) == 1 && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId) &&
+        bool outside = !opening && ImGui.GetMouseClickedCount(ImGuiMouseButton.Left) == 1 && !PopupAbove &&
                        !ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows) && !ImGui.IsAnyItemActive();
         if (shows && !EscapePressed() && !outside) return true;
         _open = false;

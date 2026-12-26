@@ -49,10 +49,10 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
         (_placed, _progress, _selected, _routeFrom, _hover) = (false, -1f, 0, 0, -1);
         _history.Clear();
         (_historyAt, _stepped, _previewRoute, _pictureTo) = (-1, 0, null, null);
-        (_menuSearch, _menuSearchOf, _namesOf, _labelsOf, _hiddenOf, _blocks, _paneOf) = (null, default, default, default, default, default, default);
+        (_menuSearch, _menuSearchOf, _solvedOf, _namesOf, _labelsOf, _hiddenOf, _blocks, _paneOf) = (null, default, default, default, default, default, default, default);
         (_overviewOf, _unsureOf, _linkKeyOf, _conditionsOf, _bookmarksOf, _markedOf) = (default, default, default, default, default, default);
         (_fit, _follow, _move, _glide) = (true, false, null, null);
-        (_styled, _open, _openOf, _links, _linksOf, _connectedOf, _nearFor) = (null, null, default, null!, default, default, default);
+        (_styled, _open, _openOf, _links, _linksOf, _connectedOf, _nearFor, _tickedOf) = (null, null, default, null!, default, default, default, default);
         ForgetRoutes();
         (_wasAlone, _viewBefore) = (false, null);
         _foundOf = (null, "");
@@ -119,6 +119,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
             DrawTabs(game, graph);
             _floatingPane.End();
         }
+        else if (floating) _previewRoute = null;
         Keys(graph);
         Remember();
         FollowMarks(graph);
@@ -140,26 +141,19 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
         _historyAt = _history.Count - 1;
     }
 
-    private bool CanStep(int by) => by < 0 ? (_selected == 0 && _historyAt >= 0) || _historyAt > 0 : _historyAt < _history.Count - 1;
+    private int StepTo(MapGraph graph, int by)
+    {
+        int at = by > 0 || _selected != 0 ? _historyAt + by : _historyAt;
+        while (at >= 0 && at < _history.Count && graph.NodeOf(_history[at]) < 0) at += by;
+        return at < _history.Count ? at : -1;
+    }
 
     private void Step(MapGraph graph, int by)
     {
-        if (!CanStep(by)) return;
-        bool moving = by > 0 || _selected != 0;
-        while (true)
-        {
-            if (moving)
-            {
-                if (by < 0 ? _historyAt <= 0 : _historyAt >= _history.Count - 1) return;
-                _historyAt += by;
-            }
-            moving = true;
-            int map = _history[_historyAt];
-            if (graph.NodeOf(map) is not (>= 0 and int node)) continue;
-            (_selected, _stepped) = (map, map);
-            Reveal(node);
-            return;
-        }
+        if (StepTo(graph, by) is not (>= 0 and int at)) return;
+        int map = _history[at];
+        (_historyAt, _selected, _stepped) = (at, map, map);
+        Reveal(graph.NodeOf(map));
     }
 
     private void TakeAsked(MapGraph graph)

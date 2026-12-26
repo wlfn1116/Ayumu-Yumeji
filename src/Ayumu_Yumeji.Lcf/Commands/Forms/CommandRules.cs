@@ -1,7 +1,7 @@
 namespace Ayumu_Yumeji.Lcf;
 
 public sealed record CommandContext(Database Database, Func<int, (int Width, int Height)?> MapSize, bool Commands2003, int Map = 0,
-                                    IReadOnlySet<int>? Events = null, Func<string, string, bool>? HasFile = null, bool ManiacLoops = false);
+                                    IReadOnlySet<int>? Events = null, Func<string, string, bool>? HasFile = null, bool ManiacLoops = false, bool Maniac = false);
 
 public readonly record struct CommandProblem(int Line, bool Error, string Text);
 
@@ -46,11 +46,12 @@ public static class CommandRules
             if (!problems.Contains(problem)) problems.Add(problem);
         }
         var args = command.Args;
-        foreach (var param in def.Params)
+        var fields = def.ParamsFor(args, is2003, context.Maniac).ToArray();
+        string label = "";
+        foreach (var param in fields)
         {
-            if (!param.AppliesTo(args, is2003)) continue;
             int value = param.Read(args);
-            string label = param.Name.Length > 0 ? param.Name : def.Params.TakeWhile(other => other != param).Select(other => other.Name).LastOrDefault(name => name.Length > 0) ?? "";
+            if (param.Name.Length > 0) label = param.Name;
             switch (param.Kind)
             {
                 case ParamKind.Number or ParamKind.Slider when param.Bounded:
@@ -62,7 +63,7 @@ public static class CommandRules
                     Warn($"{label} is {value}, where RPG Maker's editor writes 0 or 1.");
                     break;
                 case ParamKind.Choice or ParamKind.Options:
-                    if (!Array.Exists(def.Params, other => other.Kind is ParamKind.Choice or ParamKind.Options && other.Slot == param.Slot && other.AppliesTo(args, is2003) && Chooses(other, args, is2003)))
+                    if (!Array.Exists(fields, other => other.Kind is ParamKind.Choice or ParamKind.Options && other.Slot == param.Slot && Chooses(other, args, is2003)))
                         Warn($"{label} is {value}, which isn't one of its choices.");
                     break;
                 case ParamKind.Switch:
@@ -106,8 +107,8 @@ public static class CommandRules
     public static string? Note(EventCommand command, RuntimeLimits limits, bool is2003)
     {
         if (CommandForms.Of(command.Code, command.Args, is2003) is { } def)
-            foreach (var param in def.Params)
-                if (param.AppliesTo(command.Args, is2003) && limits.Line(MeasureOf(command.Code, param, command.Args), param.Read(command.Args)) is { } line)
+            foreach (var param in def.ParamsFor(command.Args, is2003))
+                if (limits.Line(MeasureOf(command.Code, param, command.Args), param.Read(command.Args)) is { } line)
                     return line;
         return limits.Runs(RuntimeSupport.Of(command, is2003));
     }
@@ -179,8 +180,8 @@ public static class CommandRules
     public static IEnumerable<(ParamKind Kind, int Id)> References(EventCommand command, bool is2003)
     {
         if (CommandForms.Of(command.Code, command.Args, is2003) is not { } def) yield break;
-        foreach (var param in def.Params)
-            if (param.AppliesTo(command.Args, is2003) && param.Read(command.Args) is > 0 and var id && (param.Kind == ParamKind.Place || RecordOf(param, id) != null))
+        foreach (var param in def.ParamsFor(command.Args, is2003))
+            if (param.Read(command.Args) is > 0 and var id && (param.Kind == ParamKind.Place || RecordOf(param, id) != null))
                 yield return (param.Kind, id);
     }
 

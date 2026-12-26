@@ -13,7 +13,7 @@ internal sealed partial class CollaborationTab
 
     private void ReadRanges() => (_ranges, _rangesOf, _mine, _outside) = ([.. work.Data.Ranges], work.Data.Ranges, work.Data.Collaborator, default);
 
-    private void DrawRanges(Game game, float width)
+    private void DrawRanges(float width)
     {
         if (!ReferenceEquals(_rangesOf, work.Data.Ranges)) ReadRanges();
         BeginCard("##number_ranges", width, "Number ranges");

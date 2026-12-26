@@ -116,15 +116,28 @@ internal static partial class UI
         return when;
     }
 
-    public static bool KeepPlace(uint id, bool open)
+    public static bool KeepPlace(uint id, bool open, bool grows = false)
     {
         if (!open) return false;
         Vector2 pos = ImGui.GetWindowPos(), size = ImGui.GetWindowSize();
         int frame = ImGui.GetFrameCount();
         if (ImGui.IsWindowAppearing() || !DialogPlaces.TryGetValue(id, out var place)) place = (ImGui.GetMainViewport().WorkSize, frame, frame, pos, size, null);
         if (place.Dragged != null && place.Size != size && Settling(place.Since)) DrawAgain();
-        DialogPlaces[id] = place with { Seen = frame, Pos = pos, Size = size, Dragged = pos != place.Pos && !Settling(place.Since) ? pos : place.Dragged };
+        var dragged = pos != place.Pos && !Settling(place.Since) ? pos : place.Dragged;
+        if (grows && InView(pos, size, place.Size) is var seen && seen != pos)
+        {
+            ImGui.SetWindowPos(pos = seen);
+            DrawAgain();
+        }
+        DialogPlaces[id] = place with { Seen = frame, Pos = pos, Size = size, Dragged = dragged };
         return true;
+    }
+
+    private static Vector2 InView(Vector2 pos, Vector2 size, Vector2 before)
+    {
+        var viewport = ImGui.GetMainViewport();
+        Vector2 edge = ImGui.GetStyle().DisplaySafeAreaPadding, first = viewport.WorkPos + edge, last = viewport.WorkPos + viewport.WorkSize - edge - size;
+        return new Vector2(size.X > before.X && pos.X > last.X ? MathF.Max(first.X, last.X) : pos.X, size.Y > before.Y && pos.Y > last.Y ? MathF.Max(first.Y, last.Y) : pos.Y);
     }
 
     public static Vector2 DialogRoom
@@ -141,8 +154,9 @@ internal static partial class UI
         uint id = ImGui.GetID(title);
         PlaceDialog(id);
         if (ImGuiP.FindWindowByName(title) is { IsNull: false } known && known.ContentSize.X > DialogRoom.X) flags |= ImGuiWindowFlags.HorizontalScrollbar;
-        if (!KeepPlace(id, ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize | flags))) return false;
-        if (DialogPlaces[id].Since == ImGui.GetFrameCount() && !ImGui.IsWindowAppearing()) MeasureAnew();
+        if (!KeepPlace(id, ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize | flags), grows: true)) return false;
+        if (ImGui.IsWindowAppearing()) _dialogOpened = ImGui.GetFrameCount();
+        else if (DialogPlaces[id].Since == ImGui.GetFrameCount()) MeasureAnew();
         return true;
     }
 
@@ -150,6 +164,11 @@ internal static partial class UI
 
     private static readonly Dictionary<uint, (Vector2 Size, Vector2 Drawn, Vector2 Room)> Bodies = [];
     private static bool _bodyScrolls;
+    private static int _dialogOpened;
+
+    public static bool DialogOpening => ImGui.IsWindowAppearing() && Settling(_dialogOpened);
+
+    public static float BodySeen => _bodyScrolls ? ImGui.GetWindowHeight() - ImGuiP.GetCurrentWindow().ScrollbarSizes.Y : float.MaxValue;
 
     public static void BeginBody()
     {
@@ -248,6 +267,8 @@ internal static partial class UI
     public static bool DialogOpen => !ImGuiP.GetTopMostAndVisiblePopupModal().IsNull;
 
     public static bool AnyPopup => ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+
+    public static bool PopupAbove => ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId);
 
     public static bool UnderPopup(Vector2 min, Vector2 max)
     {

@@ -60,11 +60,11 @@ public static partial class CommandScript
 
     internal static IEnumerable<(ParamDef Param, int Index, string Label, string Value)> Meant(CommandDef def, int[] values, bool is2003, Database? database)
     {
-        string row = "";
-        foreach (var param in def.Params)
+        ParamDef? row = null;
+        foreach (var param in def.ParamsFor(values, is2003))
         {
-            if (!param.SameRow && param.Name.Length > 0) row = param.Name;
-            if (!param.AppliesTo(values, is2003) || param.Kind is ParamKind.TintSample or ParamKind.FlashSample) continue;
+            if (!param.SameRow && param.Name.Length > 0) row = param;
+            if (param.Kind is ParamKind.TintSample or ParamKind.FlashSample) continue;
             for (int part = 0; part < param.Span; part++)
             {
                 int index = param.At(values) + part, value = param.Span > 1 ? (index < values.Length ? values[index] : 0) : param.Read(values);
@@ -76,10 +76,13 @@ public static partial class CommandScript
         }
     }
 
-    private static (string Label, string Value) Described(ParamDef param, string row, string meaning) =>
-        KindName(param.Kind) is { } kind
-            ? param.Name.Length > 0 && param.Name != kind ? (param.Name, $"{kind.ToLowerInvariant()} {meaning}") : (kind, meaning)
-            : (param.Name.Length > 0 ? param.Name : row, meaning);
+    private static (string Label, string Value) Described(ParamDef param, ParamDef? row, string meaning)
+    {
+        string name = param.Name.Length > 0 ? param.Name : row?.Name ?? "";
+        return KindName(param.Kind) is not { } kind ? (name, meaning)
+            : name != kind && (param.Name.Length > 0 || row?.IsMode == true) ? (name, $"{kind.ToLowerInvariant()} {meaning}")
+            : (kind, meaning);
+    }
 
     private static string? KindName(ParamKind kind) => kind switch
     {

@@ -62,9 +62,8 @@ internal static class EventNumbers
         if (c.Args.Length > 5 && ReadsEventName(c)) yield return 5;
         if (c.Args.Length > 3 && ClonesFrom(c, map)) yield return 3;
         if (CommandForms.Of(c.Code, c.Args, is2003) is not { } def) yield break;
-        foreach (var param in def.Params)
+        foreach (var param in def.ParamsFor(c.Args, is2003))
         {
-            if (!param.AppliesTo(c.Args, is2003)) continue;
             int at = param.At(c.Args);
             if (param.Kind is ParamKind.Target or ParamKind.Event && param.Nibble < 0 && at < c.Args.Length) yield return at;
             else if (param.Kind == ParamKind.Events)

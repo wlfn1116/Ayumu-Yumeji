@@ -59,7 +59,7 @@ internal sealed class EndingDialog : EventDialog
     {
         _label = LabelWidth("Name", "Page", "What it needs", "Graphic", "Until then", "Message", "Starts", "Scene", "Text", "Music", "Then", "New graphic");
         Row("Name");
-        if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
+        if (DialogOpening) ImGui.SetKeyboardFocusHere();
         Input("##name", ref _ending.Name);
         if (_ev != null && _page != null)
         {

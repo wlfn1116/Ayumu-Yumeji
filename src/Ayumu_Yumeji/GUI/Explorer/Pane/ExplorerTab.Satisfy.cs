@@ -16,6 +16,9 @@ internal sealed partial class ExplorerTab
     private (MapGraph? Graph, int From, int To, bool[]? Open) _menuSearchOf;
     private readonly List<FoundRoute> _menuFound = [];
 
+    private readonly Dictionary<string, Satisfaction> _solved = [];
+    private (MapGraph? Links, PageOverlay? State, int Names) _solvedOf;
+
     private List<FoundRoute> RoutesTo(MapGraph graph, int from, int to)
     {
         if (_shownRoutes.Where(route => route.Nodes.Contains(to)).ToList() is { Count: > 0 } through) return through;
@@ -141,15 +144,21 @@ internal sealed partial class ExplorerTab
     {
         if (work.Game is not { } game) return null;
         var state = work.Pages;
+        if (_solvedOf != (_links, state, _namesVersion))
+        {
+            _solvedOf = (_links, state, _namesVersion);
+            _solved.Clear();
+        }
+        string asked = string.Join('|', paths.Select(nodes => string.Join(' ', nodes)));
+        if (_solved.TryGetValue(asked, out var known)) return known;
         var steps = new List<IReadOnlyList<WayTeleport>>();
         var names = new List<string>();
-        foreach (int[] nodes in paths)
-            for (int step = 0; step + 1 < nodes.Length; step++)
-            {
-                steps.Add([.. graph.Ranked(_links.Way(nodes[step], nodes[step + 1]), state)]);
-                names.Add($"{Name(graph, nodes[step])} to {Name(graph, nodes[step + 1])}");
-            }
-        return Satisfaction.Of(steps, names, graph.Guards, state, game.Database, work.Translation);
+        foreach (var (from, to) in paths.SelectMany(nodes => nodes.Zip(nodes.Skip(1))).Distinct())
+        {
+            steps.Add([.. graph.Ranked(_links.Way(from, to), state)]);
+            names.Add($"{Name(graph, from)} to {Name(graph, to)}");
+        }
+        return _solved[asked] = Satisfaction.Of(steps, names, graph.Guards, state, game.Database, work.Translation);
     }
 
     private void SatisfyItem(MapGraph graph, Pick pick)

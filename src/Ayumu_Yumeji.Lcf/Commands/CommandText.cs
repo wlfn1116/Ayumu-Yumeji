@@ -184,7 +184,9 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
             case Cmd.EmptyLine or Cmd.End: return "";
             case Cmd.Comment: return "Comment: " + s;
             case Cmd.ShowMessage: return "Text: " + s;
-            case Cmd.Script: return Results(c) is { Length: > 0 } results ? Line($"{s}, Results: {results}") : Line(s);
+            case Cmd.Script:
+                string script = A(0) == 0 ? s : StringSide(A(0), A(1), s);
+                return Line(Results(c) is { Length: > 0 } results ? $"{script}, Results: {results}" : script);
             case Cmd.CommentLine or Cmd.MessageLine or Cmd.ScriptLine: return ": " + s;
             case Cmd.MessageOptions:
                 return Line($"{(A(0) == 0 ? "Normal" : "Transparent")}, {Named(["Top", "Middle", "Bottom"], A(1))}");
@@ -375,7 +377,7 @@ public sealed partial class CommandText(Database db, MapTree tree, Encoding enco
             5 => $"Actor {Picked(A(7), A(5), Actor)}'s {Named(ActorFields, A(6))}",
             6 => $"{Picked(A(7), A(5), EventName)}'s {Named(EventFields, A(6))}",
             7 => Named(db.Is2003 ? OtherFields2003 : OtherFields, A(5)),
-            8 => $"Enemy {Picked(A(7), A(5) + 1, id => id.ToString())}'s {Named(EnemyFields, A(6))}",
+            8 => $"Enemy {Picked(A(7), A(5), id => (id + 1).ToString())}'s {Named(EnemyFields, A(6))}",
             9 => $"Party member {Valued(A(7), A(5))}'s {Named(ActorFields, A(6))}",
             10 => A(6) == 0 ? "Switch " + Switch(A(5)) : "Switch ID " + Variable(A(5)),
             11 => $"pow({Part(7, 0, 5)}, {Part(7, 1, 6)})",

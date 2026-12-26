@@ -159,32 +159,39 @@ internal sealed partial class ExplorerTab
         if (size.X < 32f || size.Y < 32f) return;
         Vector2 origin = ImGui.GetCursorScreenPos();
         Canvas("##explorer_canvas", size);
+        if (_floatingPane.GivesKeys || _focusPane && work.Settings.IsMinimized(work.Settings.ExplorerPane))
+        {
+            _focusPane = false;
+            FocusOnItem();
+        }
         bool hovered = MouseOver(), active = ImGui.IsItemActive(), released = ImGui.IsItemDeactivated();
+        bool escape = ImGuiP.GetKeyOwner(ImGuiKey.Escape) == ImGui.GetItemID();
         bool keys = GridCursor.TakeKeys(escape: _selected != 0);
+        if (keys && escape && ImGui.IsKeyPressed(ImGuiKey.Escape, false)) _selected = 0;
         var dl = ImGui.GetWindowDrawList();
         dl.AddRectFilled(origin, origin + size, GameArt.Back);
         (_canvasMin, _canvasSize) = (origin, size);
         uint gray = ImGui.GetColorU32(Theme.Faint.OnCanvas);
         var pad = ImGui.GetStyle().WindowPadding;
         float high = ImGui.GetTextLineHeight();
-        static Vector2 Beside(Vector2 origin, Vector2 pad, float y, float high, ReadOnlySpan<(Vector2 Min, Vector2 Max)> covers) =>
-            new(PanePlace.Uncovered(origin.X, pad.X, y, y + high, covers), y);
         if (graph.Count == 0)
         {
-            dl.AddText(Beside(origin, pad, origin.Y + pad.Y, high, covers), gray, "The game has no maps.");
+            float top = origin.Y + pad.Y;
+            dl.AddText(new Vector2(PanePlace.Uncovered(origin.X, pad.X, top, top + high, covers), top), gray, "The game has no maps.");
             return;
         }
         dl.PushClipRect(origin, origin + size, true);
         if (_placed) DrawGraph(graph, dl, hovered, active, released, keys);
         else _hover = -1;
 
-        float line = ImGui.GetTextLineHeightWithSpacing(), statusY = origin.Y + size.Y - pad.Y - high;
+        float line = ImGui.GetTextLineHeightWithSpacing(), last = PanePlace.BesideTabs(origin.Y + size.Y - pad.Y - high, high, covers);
+        Vector2 status = new(PanePlace.Uncovered(origin.X, pad.X, last - line, last + high, covers), last);
         if (_thumbnails?.Progress is { Total: > 0 } drawn)
         {
-            dl.AddText(Beside(origin, pad, statusY, high, covers), gray, $"Drawing thumbnails: {drawn.Done} of {drawn.Total}");
-            statusY -= line;
+            dl.AddText(status, gray, $"Drawing thumbnails: {drawn.Done} of {drawn.Total}");
+            status.Y -= line;
         }
-        if (_progress >= 0f) dl.AddText(Beside(origin, pad, statusY, high, covers), gray, $"Arranging the maps: {(int)(_progress * 100f)}%");
+        if (_progress >= 0f) dl.AddText(status, gray, $"Arranging the maps: {(int)(_progress * 100f)}%");
         dl.PopClipRect();
         if (_pictureTo is { } path) SavePicture(dl, path);
     }

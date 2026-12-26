@@ -102,8 +102,7 @@ internal sealed partial class MapsTab
         if (_focusView || _takeKeys)
         {
             _focusView = false;
-            ImGui.SetWindowFocus();
-            ImGuiP.FocusItem();
+            FocusOnItem();
         }
         var dl = ImGui.GetWindowDrawList();
         dl.AddRectFilled(origin, origin + size, GameArt.Back);

@@ -57,7 +57,7 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
         DrawMode(game, width);
         DrawMerge(game, width);
         DrawOther(game, width);
-        DrawRanges(game, width);
+        DrawRanges(width);
         DrawShared(game, width);
         ImGui.EndChild();
         DrawPlan(game);

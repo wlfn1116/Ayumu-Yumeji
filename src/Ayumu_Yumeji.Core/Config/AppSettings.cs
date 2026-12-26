@@ -30,6 +30,7 @@ internal sealed partial class AppSettings
     public bool ShowLog;
     public string ButtonGlyphs = "only";
     public string SidePanes = "floating";
+    public bool IsMinimized(SidePane pane) => SidePanes == "floating" && pane.Minimized;
     public int SaveBackups = 5;
     public bool BackupsApart = true;
     public string BackupFolder = UsualBackupFolder;
@@ -248,6 +249,8 @@ internal sealed partial class AppSettings
             Place("inspector_free", s => ref s.Inspector.Float),
             Flag("map_tree_stuck", s => ref s.MapTree.Stuck),
             Flag("inspector_stuck", s => ref s.Inspector.Stuck),
+            Flag("map_tree_minimized", s => ref s.MapTree.Minimized),
+            Flag("inspector_minimized", s => ref s.Inspector.Minimized),
             Choice("map_tree_side", s => ref s.MapTree.Side, SidePane.Left, SidePane.Right),
             Choice("inspector_side", s => ref s.Inspector.Side, SidePane.Left, SidePane.Right),
             Text("active_tab", s => ref s.ActiveTab),
@@ -293,6 +296,7 @@ internal sealed partial class AppSettings
             Real("pane_width", s => ref s.ComparePane.Width),
             Place("pane_free", s => ref s.ComparePane.Float),
             Flag("pane_stuck", s => ref s.ComparePane.Stuck),
+            Flag("pane_minimized", s => ref s.ComparePane.Minimized),
             Choice("pane_side", s => ref s.ComparePane.Side, SidePane.Left, SidePane.Right),
             Real("sides_height", s => ref s.CompareSidesHeight),
             Choice("show", s => ref s.CompareView, CompareViews),

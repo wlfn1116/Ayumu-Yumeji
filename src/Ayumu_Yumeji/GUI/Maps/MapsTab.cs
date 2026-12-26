@@ -133,6 +133,8 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         TakeTabs(game);
         TakeAsksAndKeys(game);
         DrawPanes(game);
+        DrawTreeDialogs(game);
+        DrawDungeon(game);
         if (Map is { } open && work.Asks.Take(out EffectAsk effect)) AskEffect(open, effect);
     }
 
@@ -200,7 +202,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         if (tree.Width <= 0f) tree.Width = Math.Clamp(avail * 0.2f, Em(13f), Em(20f));
         if (inspector.Width <= 0f) inspector.Width = Math.Clamp(avail * 0.3f, Em(19f), Em(29.5f));
         DrawToolbar(game);
-        _takeKeys = ClickTookKeys();
+        _takeKeys = _treePane.GivesKeys || _inspectorPane.GivesKeys || ClickTookKeys();
         DrawTabs(game);
         if (settings.SidePanes == "floating")
         {
@@ -215,6 +217,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
                 DrawInspector(game);
                 _inspectorPane.End();
             }
+            else if (_tabAsked != null) FollowTab(_tabAsked);
             return;
         }
         float least = Em(Least), leastInspector = LeastInspectorWidth(), room = avail - least - FloatingPane.SplitterWidth * 2f - style.ItemSpacing.X * 4f;
@@ -268,13 +271,16 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         _inspectorPane.Follow(min, max, new Vector2(LeastInspectorWidth(), Em(Least)));
         _treePane.Place(_inspectorPane);
         _inspectorPane.Place(_treePane);
+        FloatingPane.PlaceTabs(_treePane, _inspectorPane);
     }
 
     private Map? InMemory(int id) => !ReferenceEquals(_sceneGame, work.Game) ? null : Edited(id)?.Map;
 
     private void ShowPane(string pane)
     {
-        switch (pane.ToLowerInvariant())
+        pane = pane.ToLowerInvariant();
+        work.Settings.Inspector.Minimized &= pane == "new-map";
+        switch (pane)
         {
             case "event": (_tabAsked, _pageSettings) = (EventTab, false); break;
             case "settings": (_tabAsked, _pageSettings) = (EventTab, true); break;
@@ -324,7 +330,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
             if (here != null) Select(here.Id);
         }
         if (work.Settings.MapZoom < 1f) work.Settings.MapZoom = 2f;
-        _focusView = !(target.Line >= 0 && map.Events.ContainsKey(target.Event));
+        _focusView = !(target.Line >= 0 && map.Events.ContainsKey(target.Event)) || work.Settings.IsMinimized(work.Settings.Inspector);
         return true;
     }
 

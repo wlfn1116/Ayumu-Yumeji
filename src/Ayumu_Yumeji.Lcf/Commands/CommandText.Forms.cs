@@ -73,7 +73,7 @@ public sealed partial class CommandText
         ParamKind.CommonEvent => Record(DbSections.CommonEvents, value),
         ParamKind.Tileset => Record(DbSections.Tilesets, value),
         ParamKind.Animation => Record(DbSections.Animations, value),
-        ParamKind.Variable => (param.Writes ? "" : param.Points || param.Through ? "Variable ID " : "Variable ") + Variable(value),
+        ParamKind.Variable => (param.Writes ? "" : param.Points || param.Through ? param.Pointed + " " : "Variable ") + Variable(value),
         ParamKind.Switch => (param.Writes ? "" : "Switch ") + Switch(value),
         ParamKind.StringVariable => "String " + Record(DbSections.StringVariables, value),
         ParamKind.Target or ParamKind.Event => EventName(value),

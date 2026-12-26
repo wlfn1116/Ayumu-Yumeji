@@ -30,7 +30,7 @@ internal sealed partial class ExplorerTab
     private void DrawStepButtons(ref OptionRow row, MapGraph graph)
     {
         row.Place(Glyphs.ArrowsWidth);
-        int step = Glyphs.Arrows(CanStep(-1), CanStep(1), "Back  Alt+Left", "Forward  Alt+Right");
+        int step = Glyphs.Arrows(StepTo(graph, -1) >= 0, StepTo(graph, 1) >= 0, "Back  Alt+Left", "Forward  Alt+Right");
         if (step != 0) Step(graph, step);
     }
 

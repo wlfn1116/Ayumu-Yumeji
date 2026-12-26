@@ -80,13 +80,12 @@ internal sealed partial class ExplorerTab
         {
             _linkKeyOf = (graph, _openVersion);
             var drawn = new int[4];
-            var state = UsedState;
             foreach (var pair in graph.Pairs)
             {
                 int kinds = 0;
                 foreach (var way in (ReadOnlySpan<MapWay>)[pair.Forth, pair.Back])
                     if (way.Any)
-                        foreach (var teleport in way.Teleports) kinds |= 1 << (int)TeleportDash(graph, teleport, state);
+                        foreach (var teleport in way.Teleports) kinds |= 1 << (int)DashOf(graph, teleport);
                 for (int i = 0; i < 4; i++) drawn[i] += kinds >> i & 1;
             }
             string[] names = open == null ? ["No conditions", "Chance", "Conditional", "Uncertain"] : ["Open", "Chance", "Closed", "Uncertain"];
@@ -101,7 +100,7 @@ internal sealed partial class ExplorerTab
         {
             Vector2 at = DrawKeyRow((int)dash, wide, ref settings.ExplorerLinkKinds[(int)dash]);
             if (dash == ExportDash.Dotted && ImGui.IsItemHovered())
-                WrappedTooltip("The teleports of these links depend on a random number, so no conditions close them.");
+                WrappedTooltip("The teleports of these links depend on a random number.");
             if (dash == ExportDash.Wavy && ImGui.IsItemHovered())
                 WrappedTooltip("The teleports of these links depend on something no save settles, such as a timer, or take their map from variables that can hold several maps.");
             Link(dl, at, at + new Vector2(wide, 0f), 1f, open != null && dash == ExportDash.Dashed ? Faded(ClosedRed, 0.9f * ClosedAlpha) : Faded(Line, 0.9f), 0f, dash);

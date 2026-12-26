@@ -12,9 +12,11 @@ internal sealed partial class ExplorerTab
     {
         var io = ImGui.GetIO();
         if (UI.AnyPopup) return;
-        if (CtrlNotAltGr && ImGui.IsKeyPressed(ImGuiKey.F, false)) _findFocus = true;
+        if (CtrlNotAltGr && ImGui.IsKeyPressed(ImGuiKey.F, false)) (_findFocus, work.Settings.ExplorerPane.Minimized) = (true, false);
         if (BackOrForward() is not 0 and int step) Step(graph, step);
-        if (io.WantTextInput) return;
+        var context = ImGui.GetCurrentContext();
+        bool reading = context.ActiveId != 0 && context.ActiveId == context.InputTextState.ID;
+        if (io.WantTextInput || reading) return;
         if (io.KeyAlt)
         {
             if (ImGui.IsKeyPressed(ImGuiKey.C, false)) ShowConnections(outward: false, inward: true);
@@ -47,7 +49,7 @@ internal sealed partial class ExplorerTab
         var step = GridCursor.Arrows();
         if (step != (0, 0) && !io.KeyCtrl && !io.KeyAlt)
         {
-            ImGui.SetNavCursorVisible(true);
+            ImGuiP.SetNavCursorVisibleAfterMove();
             if (Nearest(graph, _selectedNode, step) is >= 0 and int next)
             {
                 _selected = graph.Ids[next];
@@ -60,7 +62,6 @@ internal sealed partial class ExplorerTab
             (_menuMap, _menuAt) = (_selected, GridCursor.Beside(At(_selectedNode), At(_selectedNode)));
             ImGui.OpenPopup("##explorer_map_menu");
         }
-        else if (_selected != 0 && ImGui.IsKeyPressed(ImGuiKey.Escape, false)) _selected = 0;
     }
 
     private int Nearest(MapGraph graph, int from, (int X, int Y) step)

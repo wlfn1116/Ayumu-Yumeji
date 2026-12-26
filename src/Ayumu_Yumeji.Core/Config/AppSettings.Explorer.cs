@@ -56,6 +56,7 @@ internal sealed partial class AppSettings
         Real("pane_width", s => ref s.ExplorerPane.Width),
         Place("pane_free", s => ref s.ExplorerPane.Float),
         Flag("pane_stuck", s => ref s.ExplorerPane.Stuck),
+        Flag("pane_minimized", s => ref s.ExplorerPane.Minimized),
         Choice("pane_side", s => ref s.ExplorerPane.Side, SidePane.Left, SidePane.Right),
         Flag("use_conditions", s => ref s.ExplorerUseConditions),
         Flag("skip_closed", s => ref s.ExplorerSkipClosed),

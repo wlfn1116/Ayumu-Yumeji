@@ -91,9 +91,8 @@ public static class RuntimeSupport
                     : CommandEdit.IsManiac(code) ? new Feature(Maniac: 1)
                     : default;
         if (CommandForms.Of(code, args, is2003) is { } def)
-            foreach (var param in def.Params)
+            foreach (var param in def.ParamsFor(args, is2003))
             {
-                if (!param.AppliesTo(args, is2003)) continue;
                 if (NeedsManiac(def, param, args)) feature = feature.With(new Feature(Maniac: 1));
                 if (RunsOnlyInNewer(def, param, args))
                     feature = feature.With(ReadAsManiac(code, param.Index) ? new Feature(NewerOrManiac: true) : new Feature(Newer: true));

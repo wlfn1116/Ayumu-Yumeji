@@ -64,7 +64,7 @@ public static class Transcode
 
     public static bool Fits(string text, Encoding to)
     {
-        if (to.CodePage == Encoding.UTF8.CodePage) return true;
+        if (text.Length == 0 || to.CodePage == Encoding.UTF8.CodePage) return true;
         try
         {
             Encoding.GetEncoding(to.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ReplacementFallback).GetByteCount(text);

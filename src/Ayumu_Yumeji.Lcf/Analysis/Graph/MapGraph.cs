@@ -129,18 +129,16 @@ public sealed partial class MapGraph
         return default;
     }
 
-    public bool Holds(WayTeleport teleport, IPageState state) =>
-        !teleport.Several && (teleport.Guard == 0 || Guards[teleport.Guard].Checkable && Guards[teleport.Guard].Holds(state));
+    public bool? Status(WayTeleport teleport, IPageState state) => MapLeads.Open(Guards[teleport.Guard], teleport.Several, state);
 
-    public bool[] Open(IPageState state)
+    public bool[] Open(IPageState state, bool orUnsure = false)
     {
         var open = new bool[Pairs.Length * 2];
-        var holds = new Dictionary<int, bool>();
+        var holds = new Dictionary<(int Guard, bool Several), bool>();
         bool Known(WayTeleport teleport)
         {
-            if (teleport.Several) return false;
-            if (!holds.TryGetValue(teleport.Guard, out bool known))
-                holds[teleport.Guard] = known = Holds(teleport, state);
+            if (!holds.TryGetValue((teleport.Guard, teleport.Several), out bool known))
+                holds[(teleport.Guard, teleport.Several)] = known = Status(teleport, state) ?? orUnsure;
             return known;
         }
         for (int p = 0; p < Pairs.Length; p++)
@@ -159,7 +157,7 @@ public sealed partial class MapGraph
     {
         var guard = guards[guardNumber];
         return guard.Size + (guard.Checkable ? 0 : 1L << 20) + (several ? 1L << 30 : 0)
-             + (guard.Never || state != null && (several || !guard.Checkable || !guard.Holds(state)) ? 1L << 40 : 0);
+             + (guard.Never ? 1L << 42 : state == null ? 0 : (long)MapLeads.Rank(MapLeads.Open(guard, several, state)) << 40);
     }
 
     private void Group()

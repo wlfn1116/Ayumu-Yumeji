@@ -15,6 +15,7 @@ internal sealed partial class GameData
     public void Use(Game game)
     {
         _game = game;
+        game.MapMade = Forget;
         Reread(game);
         _marksWritten = _marksSeen = Marks.NotesVersion;
     }

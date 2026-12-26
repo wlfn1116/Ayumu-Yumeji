@@ -172,9 +172,8 @@ public static partial class CommandScript
             yield return 2;
         }
         if (CommandForms.Of(code, values, is2003) is not { } def) yield break;
-        foreach (var param in def.Params)
+        foreach (var param in def.ParamsFor(values, is2003))
         {
-            if (!param.AppliesTo(values, is2003)) continue;
             bool fits = kind switch
             {
                 ScriptReplace.Switches => param.Kind == ParamKind.Switch,

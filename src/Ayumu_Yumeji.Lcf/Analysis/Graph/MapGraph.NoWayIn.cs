@@ -4,7 +4,7 @@ public sealed partial class MapGraph
 {
     public bool[] NoWayIn { get; private set; } = [];
     public List<CommandPlace> Unsure { get; private set; } = [];
-    internal int[] RunsAnywhere { get; private set; } = [];
+    public int[] RunsAnywhere { get; private set; } = [];
     internal List<(int Common, Numbers Maps)> FromAnywhere { get; private set; } = [];
     private IReadOnlyDictionary<int, Numbers> _holdings = new Dictionary<int, Numbers>();
 

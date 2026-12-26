@@ -8,8 +8,8 @@ public static partial class GraphExport
 {
     private const float NodeWide = MapArrangement.NodeWidth, NodeTall = MapArrangement.NodeHeight, Frame = 2f, Arrow = 10f, Lane = 5f, RouteWide = 3f;
     private const int NameLimit = 22;
-    private const float ClosedOpacity = 0.8f;
-    private const string Ground = "#0c0d11", LineColour = "#8c95a6", ClosedColour = "#e5484d", NameColour = "#d0d5de", EmptyColour = "#1a1c23", XLink = "http://www.w3.org/1999/xlink";
+    private const float ClosedOpacity = 0.8f, BookmarkWide = 10f, BookmarkTall = 13f;
+    private const string Ground = "#0c0d11", LineColour = "#8c95a6", ClosedColour = "#e5484d", NameColour = "#d0d5de", BookmarkColour = "#f2c94c", EmptyColour = "#1a1c23", XLink = "http://www.w3.org/1999/xlink";
 
     public static byte[] Svg(ExportGraph graph, IReadOnlyDictionary<int, Picture>? pictures = null) => Xml(xml => new SvgDrawing(graph, pictures, xml).Write());
 
@@ -57,6 +57,7 @@ public static partial class GraphExport
             WriteRoutes();
             WriteMaps();
             WriteMarks();
+            WriteBookmarks();
             WriteNames();
             _xml.WriteEndElement();
         }
@@ -93,12 +94,17 @@ public static partial class GraphExport
         {
             Open("g", ("id", "links"));
             foreach (var link in _graph.DrawLinks ? _graph.Links : [])
-            {
-                if (!_nodeOf.TryGetValue(link.A, out int a) || !_nodeOf.TryGetValue(link.B, out int b) || Between(a, b, (0f, 0f), 3f, 3f) is not var (tail, head)) continue;
-                if (!link.ArrowForth && link.ArrowBack) (tail, head) = (head, tail);
-                Way(tail, head, 1f, LineColour, link.Opacity, link.Dim, link.Dash, link.ArrowForth != link.ArrowBack ? Arrow : 0f);
-            }
+                Link(link.A, link.B, 1f, LineColour, link.Opacity, link.Dim, link.Dash, link.ArrowForth, link.ArrowBack);
+            foreach (var change in _graph.DrawLinks ? _graph.Changes : [])
+                Link(change.A, change.B, 2f, Colour(change.Colour), 1f, false, change.Dash, change.ArrowForth, change.ArrowBack);
             _xml.WriteEndElement();
+        }
+
+        private void Link(int idA, int idB, float width, string colour, float opacity, bool closed, ExportDash dash, bool forth, bool back)
+        {
+            if (!_nodeOf.TryGetValue(idA, out int a) || !_nodeOf.TryGetValue(idB, out int b) || Between(a, b, (0f, 0f), 3f, 3f) is not var (tail, head)) return;
+            if (!forth && back) (tail, head) = (head, tail);
+            Way(tail, head, width, colour, opacity, closed, dash, forth != back ? Arrow : 0f);
         }
 
         private void WriteRoutes()
@@ -171,6 +177,19 @@ public static partial class GraphExport
         {
             Open("g", ("id", "marks"), ("fill", "none"), ("stroke-width", "2"));
             foreach (var (node, before, colour) in _marks) Box(node, -3f - before * 3f, ("stroke", Colour(colour)));
+            _xml.WriteEndElement();
+        }
+
+        private void WriteBookmarks()
+        {
+            Open("g", ("id", "bookmarks"), ("fill", BookmarkColour));
+            for (int i = 0; i < _maps.Count; i++)
+            {
+                if (!_maps[i].Bookmark) continue;
+                float right = _maps[i].X + _half[i].X, left = right - BookmarkWide, bottom = _maps[i].Y - _half[i].Y - 3f * _frames[i] - 2f, top = bottom - BookmarkTall;
+                Element("polygon", ("points", $"{Number(left)},{Number(top)} {Number(right)},{Number(top)} {Number(right)},{Number(bottom)} " +
+                                              $"{Number((left + right) * 0.5f)},{Number(bottom - BookmarkWide * 0.5f)} {Number(left)},{Number(bottom)}"));
+            }
             _xml.WriteEndElement();
         }
 

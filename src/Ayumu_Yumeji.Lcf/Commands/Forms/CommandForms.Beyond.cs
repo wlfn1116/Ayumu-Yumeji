@@ -10,8 +10,12 @@ public static partial class CommandForms
     private static string Mode(string mode, string label, string under = "", string modes = Modes, string flag = "") =>
         $"{mode}:{label}:C({modes}){flag}{under}";
 
-    private static string Values(string mode, string at, string label, string number = "N", string under = "", bool target = false, string flag = "") =>
-        $"{at}:{label}:{number}{flag}@{mode}=0{under};{at}:{label}:{(target ? "V~" : number is "V" or "S" or "Str" ? "V*" : "V")}{flag}@{mode}=1{under};{at}:{label}:{(target ? "V~" : "V*")}{flag}@{mode}=2{under}";
+    private static string Values(string mode, string at, string label, string number = "N", string under = "", bool target = false, string flag = "")
+    {
+        string held = number.TrimEnd('<', '*'), kind = held is "S" or "Str" ? held : "", points = target ? "~" : held is "V" or "S" or "Str" ? "*" : "";
+        return $"{at}:{label}:{number}{flag}@{mode}=0{under};{at}:{label}:V{points}{kind}{flag}@{mode}=1{under};" +
+               $"{at}:{label}:V{(points.Length > 0 ? points + points : "*")}{kind}{flag}@{mode}=2{under}";
+    }
 
     private static string Operand(string mode, string at, string label, string number = "N", string under = "", string modes = Modes, bool target = false,
                                   string flag = "") =>
@@ -20,7 +24,7 @@ public static partial class CommandForms
     private static string Easy(string mode, string at, string label, string number = "N") => Operand(mode, at, label, number, modes: EasyModes);
 
     private static string Wording(string mode, string at, string label, string under = "", string flag = "") =>
-        $"{Mode(mode, label, under, Wordings, flag)};{at}:+:Str{flag}@{mode}=1{under};{at}:+:V*{flag}@{mode}=2{under}";
+        $"{Mode(mode, label, under, Wordings, flag)};{at}:+:Str{flag}@{mode}=1{under};{at}:+:V*Str{flag}@{mode}=2{under}";
 
     private static string Beyond() => $"""
         2002;;{Easy("0", "1", "X")};{Easy("2", "3", "Y")};4:Option|Face the player:B(1)^1
@@ -55,7 +59,7 @@ public static partial class CommandForms
 
     private static string Pathfinding()
     {
-        string frequency = "C(=1;1;2;3;4;5;6;7;8)";
+        string frequency = "C(=1;1;2;3;4;5;6;7;8)^3";
         return string.Join(';',
             "10:Option|Wait when moving:B(1)", "10:Option|Skip when moving:B(8)", "10:Option|Allow diagonal:B(2)", "10:Option|Skippable route:B(16)",
             "10:Option|Debug log:B(4)", "11:Ignore events:O(Listed;Variable;Variable ID)", "12::V*@11=1,2", "13:Events:Events(12)@11=0",
@@ -67,7 +71,7 @@ public static partial class CommandForms
         var rows = new List<string>
         {
             Operand("0", "1", "Operation", "C(Get value;Set value;Get length;Get keys;Get type;Remove;Push;Pop;Contains)", modes: EasyModes),
-            Mode("2", "JSON", modes: Wordings + ";String by variable ID") + ";3:+:Str<@2=1@0=0@1=1,5,6,7;3:+:Str@2=1@0=0@1=0,2,3,4,8;3:+:Str@2=1@0=1,2;3:+:V*@2=2;3:+:V*@2=3",
+            Mode("2", "JSON", modes: Wordings + ";String by variable ID") + ";3:+:Str<@2=1@0=0@1=1,5,6,7;3:+:Str@2=1@0=0@1=0,2,3,4,8;3:+:Str@2=1@0=1,2;3:+:V*Str@2=2;3:+:V**Str@2=3",
             Wording("8", "9", "Path"), "*",
             Operand("4", "5", "Target type", "C(Switch;Variable;String)", modes: EasyModes),
         };

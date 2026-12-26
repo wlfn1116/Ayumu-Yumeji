@@ -6,7 +6,7 @@ internal sealed class SidePane(string home)
 
     public readonly string Home = home;
     public string Side = home;
-    public bool Stuck = true;
+    public bool Stuck = true, Minimized;
     public float Width;
     public PanePlace Float;
 

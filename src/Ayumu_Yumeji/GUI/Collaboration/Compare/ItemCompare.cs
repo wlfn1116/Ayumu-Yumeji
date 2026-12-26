@@ -353,8 +353,7 @@ internal sealed partial class ItemCompare(Workspace work)
         if (_takeKeys && selected)
         {
             (_takeKeys, _focused) = (false, row);
-            ImGui.SetWindowFocus();
-            ImGuiP.FocusItem();
+            FocusOnItem();
         }
         else if (focused && _focused != row)
         {

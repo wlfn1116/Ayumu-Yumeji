@@ -250,12 +250,12 @@ internal static partial class UI
     {
         float side = ImGui.GetFrameHeight();
         bool clicked = ImGui.Button(id, new Vector2(side, side));
-        Vector2 min = ImGui.GetItemRectMin(), middle = min + new Vector2(side * 0.5f);
+        float inset = MathF.Floor(side * 0.3f), over = MathF.Round(side * 0.04f), tall = side - (inset - over) * 2f;
+        Vector2 min = Snap(ImGui.GetItemRectMin()) + new Vector2(inset), tip = min - new Vector2(0f, over);
         uint color = ImGui.GetColorU32(ImGuiCol.Text);
-        float half = MathF.Round(side * 0.2f);
         var dl = ImGui.GetWindowDrawList();
-        if (playing) dl.AddRectFilled(middle - new Vector2(half), middle + new Vector2(half), color);
-        else dl.AddTriangleFilled(middle + new Vector2(-half, -half * 1.2f), middle + new Vector2(-half, half * 1.2f), middle + new Vector2(half * 1.2f, 0f), color);
+        if (playing) dl.AddRectFilled(min, min + new Vector2(side - inset * 2f), color);
+        else dl.AddTriangleFilled(tip, tip + new Vector2(0f, tall), tip + new Vector2(tall * 0.9f, tall * 0.5f), color);
         return clicked;
     }
 

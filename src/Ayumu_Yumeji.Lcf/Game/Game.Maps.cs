@@ -152,7 +152,11 @@ public sealed partial class Game
             files.Undo(ex);
             throw;
         }
-        foreach (var (map, path) in files.Created) _mapFiles.Put(map, path);
+        foreach (var (map, path) in files.Created)
+        {
+            _mapFiles.Put(map, path);
+            MapMade?.Invoke(map);
+        }
         foreach (int map in files.Deleted) _mapFiles.Remove(map);
         FilesVersion = Versions.Next();
         if (!keepDeleted || Delta != null) files.DeleteAside();

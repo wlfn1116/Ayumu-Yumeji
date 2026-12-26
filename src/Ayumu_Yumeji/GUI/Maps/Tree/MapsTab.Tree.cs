@@ -60,8 +60,6 @@ internal sealed partial class MapsTab
         OpenAsked("##tree_menu", ref _openTreeMenu);
         DrawTreeMenu(game);
         ImGui.EndChild();
-        DrawTreeDialogs(game);
-        DrawDungeon(game);
     }
 
     private string Label(MapInfo info)

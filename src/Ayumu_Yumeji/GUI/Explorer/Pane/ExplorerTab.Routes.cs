@@ -10,10 +10,11 @@ internal sealed partial class ExplorerTab
 {
     private RouteSearch? _search;
     private (MapGraph? Graph, int From, int To, bool[]? Open, int Hidden, bool Skip) _routesOf;
-    private bool _closed, _unticked;
+    private bool _closed, _unsureOpen, _unticked;
     private bool[]? _open;
     private (MapGraph? Graph, IPageState? State) _openOf;
     private int _openVersion;
+    private readonly Dictionary<(int Guard, bool Several), ExportDash> _dashes = [];
     private MapGraph _links = null!;
     private bool[]? _linksOpen;
     private (MapGraph? Graph, int Open, int Kinds) _linksOf;
@@ -25,6 +26,8 @@ internal sealed partial class ExplorerTab
     private FoundRoute? _previewRoute;
     private bool _findFocus;
     private bool _retick;
+    private readonly Dictionary<string, bool> _ticked = [];
+    private (int From, int To) _tickedOf;
     private float _stepHeight = 40f;
 
     private sealed class FoundRoute(int[] nodes, int number)
@@ -46,6 +49,7 @@ internal sealed partial class ExplorerTab
         var now = (graph, state);
         if (_openOf == now) return _open;
         (_openOf, _open) = (now, state == null ? null : graph.Open(state));
+        _dashes.Clear();
         _openVersion++;
         return _open;
     }
@@ -60,13 +64,21 @@ internal sealed partial class ExplorerTab
         _linksOf = now;
         _linksVersion++;
         var state = UsedState;
-        _links = ticks == 15 ? graph : graph.Keeping(teleport => kinds[(int)TeleportDash(graph, teleport, state)]);
+        _links = ticks == 15 ? graph : graph.Keeping(teleport => kinds[(int)DashOf(graph, teleport)]);
         _linksOpen = ticks == 15 || state == null ? open : _links.Open(state);
+        MakeLooks(graph);
         _previewRoute = null;
     }
 
-    private static ExportDash TeleportDash(MapGraph graph, WayTeleport teleport, IPageState? state) =>
-        state != null && graph.Holds(teleport, state) ? OpenDash(teleport.Kind(graph.Guards)) : ExportWay.DashOf(teleport.Kind(graph.Guards), state != null);
+    private ExportDash DashOf(MapGraph graph, WayTeleport teleport)
+    {
+        if (_dashes.TryGetValue((teleport.Guard, teleport.Several), out var known)) return known;
+        var kind = teleport.Kind(graph.Guards);
+        return _dashes[(teleport.Guard, teleport.Several)] = _openOf.State is not { } state ? ExportWay.DashOf(kind) : graph.Status(teleport, state) switch
+        {
+            true => kind == WayKind.Chance ? ExportDash.Dotted : ExportDash.Solid, false => ExportDash.Dashed, null => ExportDash.Wavy,
+        };
+    }
 
     private static readonly TimeSpan SearchTime = TimeSpan.FromMilliseconds(6);
     private const double SearchShownAfter = 0.3;
@@ -83,9 +95,14 @@ internal sealed partial class ExplorerTab
         {
             _routesOf = wanted;
             int to = graph.NodeOf(_selected), from = RouteStart(graph);
+            if (_tickedOf != (_routeFrom, _selected)) _ticked.Clear();
+            _tickedOf = (_routeFrom, _selected);
             var open = wanted.Item4;
             bool between = from >= 0 && to >= 0 && from != to;
-            _closed = open != null && between && _links.Route(from, to, open) == null && _links.Route(from, to) != null;
+            bool none = between && open != null && _links.Route(from, to, open) == null;
+            if (none && UsedState is { } state) open = _links.Open(state, orUnsure: true);
+            _unsureOpen = none && _links.Route(from, to, open) != null;
+            _closed = none && !_unsureOpen && _links.Route(from, to) != null;
             _unticked = _links != graph && between && _links.Route(from, to) == null && graph.Route(from, to) != null;
             if (_closed) open = null;
             _search = to < 0 || from < 0 || from == to || IsHidden(to) || IsHidden(from) || (_closed && wanted.Item6) ? null : new RouteSearch(_links, from, to, WantedRoutes, open);
@@ -107,7 +124,8 @@ internal sealed partial class ExplorerTab
     private void ListRoutes()
     {
         if (_search != null)
-            for (int i = _allRoutes.Count; i < _search.Found.Count; i++) _allRoutes.Add(new FoundRoute(_search.Found[i], i) { Ticked = i == 0 || work.Settings.ExplorerTickAll });
+            for (int i = _allRoutes.Count; i < _search.Found.Count; i++)
+                _allRoutes.Add(new FoundRoute(_search.Found[i], i) { Ticked = _ticked.TryGetValue(MapsOf(_search.Found[i]), out bool on) ? on : i == 0 || work.Settings.ExplorerTickAll });
         int listed = _search is { Wanted: > 0 } search ? Math.Min(search.Wanted, _allRoutes.Count) : _allRoutes.Count;
         if (listed != _routes.Count)
         {
@@ -116,6 +134,8 @@ internal sealed partial class ExplorerTab
         }
         Ticked();
     }
+
+    private string MapsOf(int[] nodes) => string.Join(' ', nodes.Select(node => _links.Ids[node]));
 
     private void Ticked()
     {
@@ -136,7 +156,7 @@ internal sealed partial class ExplorerTab
 
     private void ForgetRoutes()
     {
-        (_search, _routesOf, _searchedAt, _closed, _unticked) = (null, default, -1, false, false);
+        (_search, _routesOf, _searchedAt, _closed, _unsureOpen, _unticked) = (null, default, -1, false, false, false);
         _allRoutes.Clear();
         _routes.Clear();
         _shownRoutes.Clear();
@@ -183,6 +203,7 @@ internal sealed partial class ExplorerTab
     private void TickAll(bool on)
     {
         work.Settings.ExplorerTickAll = on;
+        _ticked.Clear();
         foreach (var found in _allRoutes) found.Ticked = on || found.Number == 0;
         Ticked();
     }
@@ -234,7 +255,7 @@ internal sealed partial class ExplorerTab
                 if (route.Nodes.Length > 1) _stepHeight = Math.Max(0f, (route.Height - rowHeight) / (route.Nodes.Length - 1));
             }
             if (on == route.Ticked) continue;
-            route.Ticked = on;
+            route.Ticked = _ticked[MapsOf(route.Nodes)] = on;
             _retick = true;
         }
         if (!_retick) return;
@@ -267,7 +288,7 @@ internal sealed partial class ExplorerTab
         }
         route.Needs = WayWords.Sentence(string.Join("; ", chances.Prepend(all.Text(game.Database, work.Translation)).Where(part => part.Length > 0)));
         route.Lacks = "";
-        if (!_closed || state == null || all.Status(state) == true) return steps;
+        if (!_closed && !_unsureOpen || state == null || all.Status(state) == true) return steps;
         if (all.Size + chances.Count > 1) route.Lacks = WayWords.Status(all, game.Database, work.Translation, state);
         else route.Needs = WayWords.Marked(route.Needs, all.Status(state));
         return steps;

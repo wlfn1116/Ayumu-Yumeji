@@ -87,7 +87,8 @@ internal sealed partial class ExplorerTab
             int world = BranchOf(graph, node);
             string caption = settings.ExplorerNames || alone || named.Contains(node) ? ShownCaption(graph, node) : "";
             maps.Add(new ExportMap(graph.Ids[node], IsHidden(node) ? "" : graph.Names[node], caption, _x[node], _y[node], graph.Distances[node], world >= 0 ? graph.Ids[world] : 0,
-                                   graph.NoWayIn.Length == graph.Count && graph.NoWayIn[node], Rgb(_tint[node]), _faint[node] && node != selected));
+                                   graph.NoWayIn.Length == graph.Count && graph.NoWayIn[node], Rgb(_tint[node]), _faint[node] && node != selected)
+                         { Bookmark = settings.ExplorerShowMarks && _bookmarked[node] });
         }
         var links = new List<ExportLink>();
         for (int p = 0; p < graph.Pairs.Length; p++)
@@ -111,6 +112,9 @@ internal sealed partial class ExplorerTab
         ExportLine[] lines = connections
             ? [.. _connections.Select(line => new ExportLine(graph.Ids[line.From], graph.Ids[line.To], Rgb(line.Colour), line.Dash, line.Dim, line.Beside, line.Both, ConnectionWide))]
             : [];
-        return new ExportGraph(graph.Center >= 0 ? graph.Ids[graph.Center] : 0, maps, links, routes, lines, rings, DrawLinks: !alone);
+        return new ExportGraph(graph.Center >= 0 ? graph.Ids[graph.Center] : 0, maps, links, routes, lines, rings, DrawLinks: !alone)
+        {
+            Changes = [.. ShownChanges(twoWay).Select(change => new ExportChange(graph.Ids[change.A], graph.Ids[change.B], Rgb(ChangeColours[change.Kind]), change.Dash, change.Forth, change.Back))],
+        };
     }
 }

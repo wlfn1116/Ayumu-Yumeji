@@ -97,7 +97,7 @@ public sealed partial class CommandText
     }
 
     private string Coordinates(int byVariable, int x, int y) =>
-        byVariable == 0 ? Square(x, y) : $"Variable {Variable(x)}, {Variable(y)}";
+        byVariable == 0 ? Square(x, y) : $"{Valued(byVariable, x)}, {Variable(y)}";
 
     private static string Access(int value) => value == 0 ? "Disable" : "Enable";
 

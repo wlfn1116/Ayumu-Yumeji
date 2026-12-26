@@ -23,7 +23,7 @@ public static partial class CommandForms
         $"{firstAt}:{first}:V*@{mode}=2;{secondAt}:+{second}:V*@{mode}=2";
 
     private static string Piece(string mode, int piece, string at, string label, string under = "", bool counted = true) =>
-        $"{Mode(mode, label, under, Wordings)};{piece}:+:Part({(counted ? at : "")};)@{mode}=0{under};{at}:+:Str@{mode}=1{under};{at}:+:V*@{mode}=2{under}";
+        $"{Mode(mode, label, under, Wordings)};{piece}:+:Part({(counted ? at : "")};)@{mode}=0{under};{at}:+:Str@{mode}=1{under};{at}:+:V*Str@{mode}=2{under}";
 
     private static string Battler(string mode, string at) =>
         $"{Operand(mode, at, "Actor", "A", "@0=0")};{Operand(mode, at, "Member", "N(0,3)", "@0=1")};" +
@@ -41,7 +41,7 @@ public static partial class CommandForms
         string[] rows =
         [
             Operand("7", "5", "Party member", "N(0,3)", "@4=9"), $"6::C({ActorFacts};ID;ATB gauge;Required experience)@4=9",
-            Mode("6", "Switch", "@4=10", "Switch;Switch by variable"), "5:+:S@4=10@6=0", "5:+:V*@4=10@6=1",
+            Mode("6", "Switch", "@4=10", "Switch;Switch by variable"), "5:+:S@4=10@6=0", "5:+:V*S@4=10@6=1",
             Operand("7.0", "5", "Base", Whole, "@4=11"), Operand("7.1", "6", "Exponent", Whole, "@4=11"),
             Operand("7.0", "5", "Number", Whole, "@4=12"), "6:Multiplier:N@4=12",
             Operand("7.0", "5", "Angle", Whole, "@4=13"), Operand("7.1", "8", "Divisor", Whole, "@4=13"), "6:Multiplier:N@4=13",
@@ -63,7 +63,7 @@ public static partial class CommandForms
     }
 
     private static string ConditionStrings() => string.Join(';',
-        Mode("1.0", "", "@0=15", "String;String by variable"), "2:+:Str@0=15@1.0=0", "2:+:V*@0=15@1.0=1",
+        Mode("1.0", "", "@0=15", "String;String by variable"), "2:+:Str@0=15@1.0=0", "2:+:V*Str@0=15@1.0=1",
         "4.0::C(Equal to;Not equal to;Contains;Does not contain)@0=15", Wording("1.1", "3", "", "@0=15"));
 
     private static string ConditionByVariable() => string.Join(';',
@@ -178,7 +178,7 @@ public static partial class CommandForms
     private static string ConsoleWindow() => string.Join(';',
         "1:Operation:C(Open;Close;Output;Input;Text color)",
         Wording("0.2", "3", "Output", "@1=2"), "*@1=2@0.2=0",
-        Mode("0.2", "Store input in", "@1=3", "String;String by variable"), "3:+:Str<@1=3@0.2=0", "3:+:V*@1=3@0.2=1",
+        Mode("0.2", "Store input in", "@1=3", "String;String by variable"), "3:+:Str<@1=3@0.2=0", "3:+:V*Str@1=3@0.2=1",
         Operand("0.3", "4", "Maximum length", Whole, "@1=3"),
         Operand("0.2", "3", "Text color", "N(0,15)", "@1=4"), Operand("0.3", "4", "Background color", "N(0,15)", "@1=4"),
         "2:Options|Extract text:B(1)@1=2,3", "2:Options|Hexadecimal:B(2)@1=2,3", "2:Options|No line break:B(4)@1=2",
@@ -273,7 +273,7 @@ public static partial class CommandForms
         string[] rows =
         [
             "0.0:Target:C(String;Strings;String by variable;Strings by variable)",
-            "1:+:Str<@0.0=0" + Changing, "1:+:Str@0.0=0" + Reading, "1:+:Str<..2@0.0=1" + Changing, "1:+:Str..2@0.0=1" + Reading, "2:+to:Str>@0.0=1", "1:+:V*@0.0=2", "1:+:V*@0.0=3", "2:+to:V*@0.0=3",
+            "1:+:Str<@0.0=0" + Changing, "1:+:Str@0.0=0" + Reading, "1:+:Str<..2@0.0=1" + Changing, "1:+:Str..2@0.0=1" + Reading, "2:+to:Str>@0.0=1", "1:+:V*Str@0.0=2", "1:+:V*Str@0.0=3", "2:+to:V*Str@0.0=3",
             "3.0x2:Operation:C(Set;Add;Convert to number;Get length;Find;Split;;Write to file;Pop line;Find with expression;Match with expression)",
             "3.2x2:Value:C(String;Number;Switch;Database name;Database description;;Concatenation;Insert;Replace;Substring;Join;;File;Remove;Replace with expression)@3.0x2=0,1",
             Text(0, "String", Fn + "0"), Number(1, "Minimum width", Fn + "0"),
@@ -286,7 +286,7 @@ public static partial class CommandForms
             Text(0, "Base string", Fn + "8"), Text(1, "Search string", Fn + "8"), Text(2, "Replacement string", Fn + "8"),
             Text(0, "Base string", Fn + "9"), Number(1, "Start", Fn + "9"), Number(2, "Length", Fn + "9"),
             Text(0, "Delimiter", Fn + "10"), "0.2:First:C(String;String by variable;Variable;Variable by variable)" + Fn + "10",
-            "5:+:Str" + Fn + "10@0.2=0", "5:+:V" + Fn + "10@0.2=2", "5:+:V*" + Fn + "10@0.2=1,3", Number(2, "Count", Fn + "10"),
+            "5:+:Str" + Fn + "10@0.2=0", "5:+:V" + Fn + "10@0.2=2", "5:+:V*Str" + Fn + "10@0.2=1", "5:+:V*" + Fn + "10@0.2=3", Number(2, "Count", Fn + "10"),
             Text(0, "File name", Fn + "12"), "5:Encoding:O(Shift-JIS;UTF-8)" + Fn + "12",
             Text(0, "Base string", Fn + "13"), Number(1, "Start", Fn + "13"), Number(2, "Length", Fn + "13"),
             Text(0, "Base string", Fn + "14"), Text(1, "Pattern", Fn + "14"), Text(2, "Replacement string", Fn + "14"), "3:Options|First match only:B(524288)" + Fn + "14",

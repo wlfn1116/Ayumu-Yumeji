@@ -86,7 +86,7 @@ internal sealed partial class CommandListView
         Tip("Replaces the commands with what the text says, and lists anything it had to fix or leave out.", disabled: true);
         ImGui.EndDisabled();
 
-        if (_report.Any) _report.Draw(report - style.ItemSpacing.Y, _box);
+        if (_report.Any && report > 0f) _report.Draw(report - style.ItemSpacing.Y, _box);
         DrawReplace(work.Settings, game);
         ImGui.PopID();
     }

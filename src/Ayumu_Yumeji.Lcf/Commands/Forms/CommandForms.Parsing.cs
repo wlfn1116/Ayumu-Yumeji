@@ -120,11 +120,17 @@ public static partial class CommandForms
         var def = new ParamDef(slot.Index, "", KindOf(kind), [], when)
         {
             Nibble = slot.Nibble, Shift = slot.Shift, Width = slot.Width, Plain = plain, Maniac = maniac, Newer = newer, Only2003 = only2003,
-            Absent = absent.Length > 0 ? int.Parse(absent) : 0, Until = until, Writes = use.StartsWith('<'), Points = use == "*", Through = use == "~",
+            Absent = absent.Length > 0 ? int.Parse(absent) : 0, Until = until, Writes = use.StartsWith('<'), Points = use.StartsWith('*'), Through = use.StartsWith('~'), Pointed = Pointed(use),
             Ends = use == ">", Run = use switch { "<*" => -1, ['<', _, ..] => int.Parse(use[1..]), _ => 1 },
         };
         def = Detailed(Labelled(def, fields[1]), inner);
         return def with { Order = Moved(def.Choices.Length, moves) };
+    }
+
+    private static string Pointed(string use)
+    {
+        string target = use.TrimStart('*', '~') switch { "S" => "Switch ID", "Str" => "String ID", _ => "Variable ID" };
+        return use.StartsWith("**", StringComparison.Ordinal) || use.StartsWith("~~", StringComparison.Ordinal) ? $"{target} from variable ID" : target;
     }
 
     private static ParamKind KindOf(string kind) => kind switch

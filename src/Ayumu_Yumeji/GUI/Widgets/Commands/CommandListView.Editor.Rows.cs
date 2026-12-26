@@ -49,19 +49,9 @@ internal sealed partial class CommandListView
                 ImGui.SetKeyboardFocusHere();
                 focus = false;
             }
-            int value = param.Read(_editArgs), at = param.At(_editArgs);
+            int value = param.Read(_editArgs);
             float natural = Natural(param, alone, is2003);
-            int previous = value;
-            if (DrawParam(game, work, def, param, ref value, natural < 0f ? share : natural, alone, is2003))
-            {
-                var waiting = Array.FindAll(def.Params, other => other.Kind is ParamKind.Number or ParamKind.Terrain && other.Absent != 0 && !other.Used(_editArgs));
-                var list = def.List(_editArgs);
-                _editArgs[at] = param.Slot.Written(_editArgs[at], value);
-                MoveList(list, def.List(_editArgs));
-                foreach (var other in waiting)
-                    if (other.Used(_editArgs) && other.Index < _editArgs.Count && _editArgs[other.Index] == 0) _editArgs[other.Index] = other.Absent;
-                if (param.Kind == ParamKind.Number) Follow(def, param.Index, previous, value);
-            }
+            if (DrawParam(game, work, def, param, ref value, natural < 0f ? share : natural, alone, is2003)) Take(def, param, value, is2003);
             ImGui.PopID();
             if (param.After.Length > 0)
             {
@@ -114,8 +104,8 @@ internal sealed partial class CommandListView
     private void NextTo(ParamDef param, float start, bool is2003)
     {
         float pad = param.Label.Length > 0 ? _joint - TextWidth(param.Label) : 0f, before = MathF.Floor(pad * 0.5f);
-        if (param.Kind == ParamKind.Options && param.Label.Length == 0) ImGui.SameLine(MathF.Round(start + _field - Natural(param, false, is2003)), 0);
-        else ImGui.SameLine(0, InnerGap + before);
+        ImGui.SameLine(0, InnerGap + before);
+        if (param.Kind == ParamKind.Options && param.Label.Length == 0) ImGui.SetCursorPosX(MathF.Round(start + _field - Natural(param, false, is2003)));
         if (param.Label.Length > 0)
         {
             ImGui.TextUnformatted(param.Label);
@@ -126,6 +116,47 @@ internal sealed partial class CommandListView
     private static bool TakesFocus(ParamKind kind) =>
         kind is not (ParamKind.Choice or ParamKind.Options or ParamKind.Flag or ParamKind.Target or ParamKind.Event or ParamKind.Slider or ParamKind.Place or
                      ParamKind.Square or ParamKind.Tile or ParamKind.TintSample or ParamKind.FlashSample or ParamKind.Segment);
+
+    private void Take(CommandDef def, ParamDef param, int value, bool is2003)
+    {
+        int at = param.At(_editArgs), before = param.Read(_editArgs);
+        var waiting = Array.FindAll(def.Params, other => !other.Used(_editArgs));
+        var list = def.List(_editArgs);
+        _editArgs[at] = param.Slot.Written(_editArgs[at], value);
+        MoveList(list, def.List(_editArgs));
+        for (int i = _started.Count - 1; i >= 0; i--)
+            if (!_started[i].Param.Used(_editArgs))
+            {
+                PutBack(_started[i]);
+                _started.RemoveAt(i);
+            }
+        foreach (var other in waiting.OrderBy(other => other.When.Length)) Start(def, other, is2003);
+        if (param.Kind == ParamKind.Number) Follow(def, param.Index, before, value);
+    }
+
+    private void Start(CommandDef def, ParamDef param, bool is2003)
+    {
+        if (!param.Used(_editArgs)) return;
+        int at = param.At(_editArgs);
+        if (Shown(param, is2003)) Pad(def, at + param.Length(_editArgs));
+        if (at >= _editArgs.Count) return;
+        int was = _editArgs[at], held = param.Read(_editArgs);
+        if (!_maniac && def.ManiacOnly(param, _editArgs) || param.Kind == ParamKind.Flag && param.Mask == 0 && held is not (0 or 1)) _editArgs[at] &= ~param.Bits;
+        else if (param.Kind is ParamKind.Choice or ParamKind.Options)
+        {
+            if (Array.Exists(def.Params, other => other.Slot == param.Slot && Shown(other, is2003) && Offered(other, held - other.First, is2003))) return;
+            int first = param.Listed.FirstOrDefault(choice => Offered(param, choice, is2003), -1);
+            if (first >= 0) _editArgs[at] = param.Slot.Written(was, param.First + first);
+        }
+        else if (param.Kind is ParamKind.Number or ParamKind.Terrain && param.Absent != 0 && held == 0) _editArgs[at] = param.Absent;
+        if (_editArgs[at] != was) _started.Add((param, was, _editArgs[at]));
+    }
+
+    private void PutBack((ParamDef Param, int Was, int Now) started)
+    {
+        int at = started.Param.At(_editArgs), bits = started.Param.Bits;
+        if (at < _editArgs.Count && ((_editArgs[at] ^ started.Now) & bits) == 0) _editArgs[at] = _editArgs[at] & ~bits | started.Was & bits;
+    }
 
     private void Follow(CommandDef def, int source, int before, int after)
     {

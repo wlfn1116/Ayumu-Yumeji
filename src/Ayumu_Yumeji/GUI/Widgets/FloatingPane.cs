@@ -6,7 +6,7 @@ using Ayumu_Yumeji.Config;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed class FloatingPane(string title, string content, SidePane pane, bool rows = false)
+internal sealed partial class FloatingPane(string title, string content, SidePane pane, bool rows = false)
 {
     private const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse |
                                            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing;
@@ -34,7 +34,8 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
 
     private float DockRoom => MathF.Min(MathF.Floor(_max.X) - MathF.Ceiling(_min.X) - Taken(pane.OnRight), MathF.Ceiling(MathF.Max(_most, _least.X)));
 
-    private FloatingPane? Outer(bool right) => _beyond is { Pane: { Stuck: true } other } && other.OnRight == right && other.Home == other.Side ? _beyond : null;
+    private FloatingPane? Outer(bool right) =>
+        _beyond is { Pane: { Stuck: true, Minimized: false } other } && other.OnRight == right && other.Home == other.Side ? _beyond : null;
 
     private float Taken(bool right) => Outer(right) is { } outer ? outer.Docked - ImGui.GetStyle().WindowBorderSize : 0f;
 
@@ -73,6 +74,7 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
     public void Place(FloatingPane? beyond = null)
     {
         _beyond = beyond;
+        if (pane.Minimized) return;
         var style = ImGui.GetStyle();
         if (pane.Stuck)
         {
@@ -81,10 +83,12 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
             _at = new Vector2(pane.OnRight ? MathF.Floor(_max.X) - taken - _size.X : MathF.Ceiling(_min.X) + taken, top);
         }
         else (_at, _size) = pane.Float.In(_min, _max, Em(1f), _least);
-        _fits = _size.X >= style.WindowMinSize.X && _size.Y >= MathF.Max(style.WindowMinSize.Y, ImGui.GetFrameHeight() + MathF.Max(0f, style.WindowRounding - 1f));
+        _fits = _size.X >= style.WindowMinSize.X && _size.Y >= LeastTall;
     }
 
-    private float Beside => _beyond is { Pane.Stuck: true } other && other.Pane.OnRight == pane.OnRight ? other.Docked : 0f;
+    private static float LeastTall => MathF.Max(ImGui.GetStyle().WindowMinSize.Y, ImGui.GetFrameHeight() + MathF.Max(0f, ImGui.GetStyle().WindowRounding - 1f));
+
+    private float Beside => _beyond is { Pane: { Stuck: true, Minimized: false } } other && other.Pane.OnRight == pane.OnRight ? other.Docked : 0f;
 
     private PanePlace First() => PanePlace.Freed(pane.OnRight, Beside, Width, _min, _max, Em(1f));
 
@@ -93,11 +97,19 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
         Vector2 min = ImGui.GetCursorScreenPos();
         Follow(min, min + ImGui.GetContentRegionAvail(), inside, most);
         Place();
+        PlaceTab();
     }
 
     public bool Begin()
     {
+        bool restored = _turned;
+        _turned = false;
         if (!_fits) return false;
+        if (pane.Minimized)
+        {
+            DrawTab();
+            return false;
+        }
         var outer = Outer(pane.OnRight);
         Vector2 pull = Pulled(_window);
         var (least, most) = !pane.Stuck ? PanePlace.Reach(_at, _size, _min, _max, _least, pull)
@@ -106,9 +118,13 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
         ImGui.SetNextWindowPos(_at);
         ImGui.SetNextWindowSize(_size);
         ImGui.SetNextWindowSizeConstraints(least, most);
+        if (restored) ImGui.SetNextWindowFocus();
         PushEdges();
         PopEdges(ImGui.Begin(title, Flags));
+        if (_window.IsNull) StayBehindFocus();
+        if (restored) ImGuiP.NavInitWindow(ImGuiP.GetCurrentWindow(), true);
         DrawMenu();
+        DrawMinimize();
         Vector2 at = ImGui.GetWindowPos(), size = ImGui.GetWindowSize(), pulled = Pulled(ImGuiP.GetCurrentWindow());
         if (pulled != Vector2.Zero && (at != _at || size != _size))
         {
@@ -127,6 +143,8 @@ internal sealed class FloatingPane(string title, string content, SidePane pane, 
     private void DrawMenu()
     {
         if (!ImGui.BeginPopupContextItem("##pane_menu")) return;
+        if (ImGui.MenuItem(pane.Minimized ? "Restore" : "Minimize")) Turn();
+        ImGui.Separator();
         if (ImGui.MenuItem("Dock to the left", "", pane.Stuck && !pane.OnRight)) pane.Dock(right: false);
         if (ImGui.MenuItem("Dock to the right", "", pane.Stuck && pane.OnRight)) pane.Dock(right: true);
         if (ImGui.MenuItem("Undock", "", false, pane.Stuck)) (pane.Stuck, pane.Float) = (false, pane.Float with { Across = First().Across });

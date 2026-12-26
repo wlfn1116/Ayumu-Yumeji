@@ -56,7 +56,12 @@ internal sealed partial class ItemCompare
         if (!floating && pane.OnRight)
             using (_pane.Column(last: true)) DrawChanges(of);
         ImGui.EndChild();
-        if (!floating || !_pane.Begin()) return;
+        if (!floating) return;
+        if (!_pane.Begin())
+        {
+            _listUsed = false;
+            return;
+        }
         DrawChanges(of);
         _pane.End();
     }

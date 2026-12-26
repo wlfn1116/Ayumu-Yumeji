@@ -41,6 +41,7 @@ public sealed record ParamDef(int Index, string Label, ParamKind Kind, string[] 
     public bool Writes { get; init; }
     public bool Points { get; init; }
     public bool Through { get; init; }
+    public string Pointed { get; init; } = "";
     public int Run { get; init; } = 1;
     public bool[] ChoiceManiac { get; init; } = [];
     public string Group { get; init; } = "";
@@ -104,6 +105,8 @@ public sealed record ParamDef(int Index, string Label, ParamKind Kind, string[] 
         Math.Clamp(Counted < args.Count ? args[Counted] : 0, 0, Math.Max(0, args.Count - At(args)) / (Kind == ParamKind.Results ? 2 : 1));
 
     public bool Used(IReadOnlyList<int> args) => CommandForms.Holds(When, args);
+
+    internal bool Knows(int value) => Kind is not (ParamKind.Choice or ParamKind.Options) || Choices.ElementAtOrDefault(value - First) is { Length: > 0 };
 
     internal bool Alternative(ParamDef other) =>
         Index == other.Index && When.Length == other.When.Length &&

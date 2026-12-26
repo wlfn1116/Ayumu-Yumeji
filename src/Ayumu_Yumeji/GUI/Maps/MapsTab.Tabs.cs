@@ -112,7 +112,7 @@ internal sealed partial class MapsTab
         TakeTyped();
         FinishStroke();
         Deselect();
-        (_dragEvent, _collapse) = (0, 0);
+        (_dragEvent, _collapse, _markLine) = (0, 0, -1);
         if (_tabs.Current is { } tab && Map is { } map && tab.Map == map.Id)
             tab.View = _fitOnDraw ? null : new MapView(_center, work.Settings.MapZoom, [.. _chosen], _selected, _selectedPage, _eventAnchor, _area);
         Shelve();

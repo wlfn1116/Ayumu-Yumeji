@@ -43,6 +43,12 @@ public static partial class CommandScript
             if (_noted.Add((_line, text))) _problems.Add(new CommandProblem(_line, false, text));
         }
 
+        private string Storable(string text)
+        {
+            if (!Transcode.Fits(text, encoding)) Note($"the text has characters that the game's code page ({encoding.CodePage}) can't store; they become similar letters or question marks.");
+            return text;
+        }
+
         private void Add(EventCommand command)
         {
             _commands.Add(command);
@@ -96,7 +102,7 @@ public static partial class CommandScript
             string text = words.Text == null ? "" : Expand(words.Text);
             string[] pieces = further != 0 ? text.Split(Break) : [text];
             for (int i = 0; i < pieces.Length; i++)
-                Add(new EventCommand(i == 0 ? code : further, depth, encoding.GetBytes(pieces[i]), i == 0 ? args : []));
+                Add(new EventCommand(i == 0 ? code : further, depth, encoding.GetBytes(Storable(pieces[i])), i == 0 ? args : []));
             if (code == Cmd.MoveEvent) _route = _commands.Count - 1;
         }
 
@@ -135,7 +141,7 @@ public static partial class CommandScript
                 return;
             }
             var moving = _commands[_route];
-            int[] bytes = MoveRoute.ArgsFromSteps([MoveStep.Of(shape.Code, words.Text == null ? "" : Expand(words.Text), numbers[1..])], encoding);
+            int[] bytes = MoveRoute.ArgsFromSteps([MoveStep.Of(shape.Code, words.Text == null ? "" : Storable(Expand(words.Text)), numbers[1..])], encoding);
             _commands[_route] = new EventCommand(moving.Code, moving.Indent, moving.RawText, [.. moving.Args, .. bytes]);
         }
 
@@ -183,7 +189,7 @@ public static partial class CommandScript
                 else if (i + 1 < text.Length && text[i + 1] is '\\' or 'n' or 'r') run.Append(text[++i] switch { 'n' => '\n', 'r' => '\r', _ => '\\' });
                 else if (i + 3 < text.Length && text[i + 1] == 'x' && byte.TryParse(text.AsSpan(i + 2, 2), NumberStyles.AllowHexSpecifier, null, out byte b))
                 {
-                    bytes.AddRange(encoding.GetBytes(run.ToString()));
+                    bytes.AddRange(encoding.GetBytes(Storable(run.ToString())));
                     run.Clear();
                     bytes.Add(b);
                     i += 3;
@@ -194,7 +200,7 @@ public static partial class CommandScript
                     return null;
                 }
             }
-            bytes.AddRange(encoding.GetBytes(run.ToString()));
+            bytes.AddRange(encoding.GetBytes(Storable(run.ToString())));
             return [.. bytes];
         }
     }

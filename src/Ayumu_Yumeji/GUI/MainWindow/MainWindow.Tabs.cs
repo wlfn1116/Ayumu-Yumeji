@@ -82,7 +82,7 @@ internal sealed partial class MainWindow
         }
         if (!context.NavIdIsAlive) return;
         var rect = ImGuiP.WindowRectRelToAbs(window, window.NavRectRel[context.NavLayer == ImGuiNavLayer.Main ? 0 : 1]);
-        var clip = window.InnerClipRect;
+        var clip = rect.Max.Y <= window.InnerRect.Min.Y ? window.OuterRectClipped : window.InnerClipRect;
         list.PushClipRect(clip.Min - Vector2.One, clip.Max + Vector2.One, false);
         Vector2 min = new(MathF.Floor(rect.Min.X) - 1f, MathF.Floor(rect.Min.Y) - 1f), max = new(MathF.Ceiling(rect.Max.X) + 1f, MathF.Ceiling(rect.Max.Y) + 1f);
         list.AddOutline(min, max, color, rounding: ImGui.GetStyle().FrameRounding);

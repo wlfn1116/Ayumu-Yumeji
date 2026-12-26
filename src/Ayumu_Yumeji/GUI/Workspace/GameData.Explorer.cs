@@ -43,12 +43,20 @@ internal sealed partial class GameData
         else OwnFile.StartOver(NotesFile, "it isn't a list of notes");
     }
 
-    public bool IsCenter(int map) => map == (Center != 0 ? Center : _game!.Tree.StartMap);
+    public bool IsCenter(int map) => map == (_game!.MapFiles.ContainsKey(Center) ? Center : _game.Tree.StartMap);
 
     public void SetCenter(int map, bool on)
     {
         Center = on && map != _game!.Tree.StartMap ? map : 0;
         _writes.Put(CenterFile, Center == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"{Center}\n"));
+    }
+
+    private void Forget(int map)
+    {
+        Marks.SetNote(map, "");
+        Marks.SetBookmark(map, false);
+        Marks.SetDebugRoom(map, false);
+        if (Center == map) SetCenter(map, false);
     }
 
     public Dictionary<int, (float X, float Y, bool Linked)>? TakeArrangement()

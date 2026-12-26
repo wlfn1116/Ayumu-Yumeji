@@ -107,6 +107,12 @@ internal static partial class UI
 
     public static bool ItemOpened() => DoubleClicked() || EnterOnItem();
 
+    public static void FocusOnItem()
+    {
+        ImGui.SetWindowFocus();
+        ImGuiP.FocusItem();
+    }
+
     public static bool EnterOnItem() => EnterKey() && !ImGui.GetIO().WantTextInput && KeyboardOnItem();
 
     public static bool KeyboardOnItem()

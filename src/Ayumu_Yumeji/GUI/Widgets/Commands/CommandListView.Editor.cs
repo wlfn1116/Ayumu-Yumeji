@@ -21,6 +21,7 @@ internal sealed partial class CommandListView
     private string[] _openedChoices = [];
     private int _leastChoices;
     private (int[] List, int Variable) _otherwise;
+    private readonly List<(ParamDef Param, int Was, int Now)> _started = [];
     private bool _editAdded;
     private readonly string[] _editPieces = new string[TextPieces.Segments];
     private bool _maniac;
@@ -74,6 +75,7 @@ internal sealed partial class CommandListView
         TakeExpressions(form, is2003);
         if (form?.List(_editArgs) is { } listed) _editArgs[listed.Counted] = listed.Entries(_editArgs);
         _otherwise = ([], 1);
+        _started.Clear();
         _editOriginal = _editArgs.Count;
         Array.Fill(_editPieces, "");
         if (form is { HasPieces: true })
@@ -135,13 +137,15 @@ internal sealed partial class CommandListView
             Array.Exists(def.Params, param => param.Maniac && param.Slot == condition.Slot && !Shown(param, is2003)))));
 
     private bool ChoiceShown(ParamDef param, int choice, bool is2003) =>
-        param.Choices[choice].Length > 0 && (param.Offers(choice, is2003) || param.Read(_editArgs) == param.First + choice) &&
-        (_maniac || choice >= param.ChoiceManiac.Length || !param.ChoiceManiac[choice] || param.Read(_editArgs) == param.First + choice);
+        param.Choices[choice].Length > 0 && (Offered(param, choice, is2003) || param.Read(_editArgs) == param.First + choice);
+
+    private bool Offered(ParamDef param, int choice, bool is2003) =>
+        param.Choices.ElementAtOrDefault(choice) is { Length: > 0 } && param.Offers(choice, is2003) && (_maniac || !param.ChoiceManiac.ElementAtOrDefault(choice));
 
     private void DrawEditor(Workspace work)
     {
         OpenAsked("###edit_command", ref _openEdit);
-        if (!BeginDialog(Id(CommandEdit.Name(_editCode), "###edit_command")))
+        if (!BeginDialog(Id(CommandEdit.Name(_editCode), "###edit_command"), BodyScrolls))
         {
             _places.Release();
             _picture.Release();
@@ -156,12 +160,14 @@ internal sealed partial class CommandListView
         bool is2003 = game.Runtime.Commands2003, lines = _editCode is Cmd.ShowMessage or Cmd.Comment or Cmd.Script, all = CtrlEnterInDialog();
         _maniac = game.Runtime.Maniac;
         var def = Form(_editCode, is2003);
-        bool focus = ImGui.IsWindowAppearing();
         if (def != null) Pad(def, FieldsEnd(def, param => Shown(param, is2003)));
         _field = Layout(def, is2003, Em(lines ? 34f : 26f));
         float label = EditorLabel(def, is2003);
         if (_editCode == Cmd.MoveEvent) _field = MathF.Max(_field, RouteEditor.Width - label);
 
+        ImGui.PushID(_editCode);
+        BeginBody();
+        bool focus = DialogOpening;
         ImGui.BeginDisabled(_locked);
         if (_editCode == Cmd.ShowChoice) DrawChoices(label, ref focus);
         bool taken = false;
@@ -182,10 +188,13 @@ internal sealed partial class CommandListView
         if (_editCode == Cmd.OpenShop && _editArgs.Count >= 4) DrawShopItems(work, label);
         if (_editCode == Cmd.MoveEvent && _editArgs.Count >= 4) DrawRoute(game, work);
         ImGui.EndDisabled();
+        bool focused = ImGui.IsWindowFocused();
+        EndBody();
+        ImGui.PopID();
         _opened ??= Assembled(def);
 
         ImGui.Spacing();
-        bool enter = EnterInEditor(lines, all), refused = DrawFindings(game, work, def, is2003, label + _field);
+        bool enter = EnterInEditor(all, !lines && (focused || ImGui.IsWindowFocused())), refused = DrawFindings(game, work, def, is2003, label + _field);
         ImGui.BeginDisabled(refused || _locked);
         bool ok = Theme.PrimaryButton("OK", DialogButton);
         ImGui.EndDisabled();
@@ -224,11 +233,11 @@ internal sealed partial class CommandListView
         return taken;
     }
 
-    private bool EnterInEditor(bool lines, bool all)
+    private bool EnterInEditor(bool all, bool focused)
     {
         if (_locked || !EnterKey() || ImGui.GetFrameCount() - NamePicker.PickedAt <= 1 || _editCode == Cmd.Teleport && _places.TookEnter) return false;
         var io = ImGui.GetIO();
-        return all || !io.KeyCtrl && ImGui.IsWindowFocused() && !lines && (io.WantTextInput || !io.NavVisible);
+        return all || !io.KeyCtrl && focused && (io.WantTextInput || !io.NavVisible);
     }
 
     private bool DrawFindings(Game game, Workspace work, CommandDef? def, bool is2003, float width)
@@ -238,6 +247,8 @@ internal sealed partial class CommandListView
         var edited = new EventCommand(_editCode, 0, game.Encoding.GetBytes(text), args);
         var problems = CommandRules.Check(edited, Rules(work, game, _mapId));
         foreach (var problem in problems) ColoredText(problem.Error ? Red : Yellow, problem.Text);
+        if (!Transcode.Fits(text, game.Encoding))
+            WrappedText(Yellow, $"The text has characters that the game's code page ({game.Encoding.CodePage}) can't store. They become similar letters or question marks.", width);
         bool unread = false;
         foreach (var box in UsedExpressions)
             if (box.Error.Length > 0)

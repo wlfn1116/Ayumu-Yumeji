@@ -59,7 +59,8 @@ public sealed partial class GameIndex
             }
             switch (c.Code)
             {
-                case Cmd.Comment or Cmd.CommentLine or Cmd.EmptyLine or Cmd.End or Cmd.PlaySound or Cmd.PlayBgm or Cmd.MessageLine: return;
+                case Cmd.Comment or Cmd.CommentLine or Cmd.EmptyLine or Cmd.End or Cmd.PlaySound or Cmd.PlayBgm or Cmd.FadeOutBgm or Cmd.MemorizeBgm or
+                     Cmd.PlayMemorizedBgm or Cmd.MessageLine: return;
                 case Cmd.Variable or Cmd.MemorizeLocation or Cmd.StoreTerrainId or Cmd.StoreEventId:
                     Assign(c, at);
                     return;
