@@ -24,7 +24,7 @@ internal sealed partial class MapsTab
             ImGui.BeginDisabled(Locked);
             FactName("Name", framed: true);
             ImGui.SetNextItemWidth(Fill);
-            if (Input("##area_name", ref _areaName) && Stored(_areaName) is var name && name != area.Name)
+            if (Input("##area_name", ref _areaName) && work.Stored(_areaName) is var name && name != area.Name)
             {
                 tree.Rename(area.Id, name);
                 TreeChanged();

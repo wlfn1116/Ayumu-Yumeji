@@ -177,10 +177,13 @@ internal sealed partial class ExplorerTab
     private void Satisfy(Game game, string subject, Satisfaction result)
     {
         var set = result.Changes.Select(change => (change.Kind, change.Id, change.Becomes)).ToList();
-        if (set.Count > 0) work.Pages = work.Pages.With(set);
-        string changes = Values(game.Database, set, "");
-        string text = $"Satisfied {subject}" + (result.Problems.Length > 0 ? " as far as possible" : "") + (changes.Length > 0 ? ": " + changes : "") + ".";
-        work.Log.Log(string.Join(" ", [text, .. result.Problems, .. result.Chances]));
+        var said = new List<string>();
+        if (set.Count > 0)
+        {
+            work.Pages = work.Pages.With(set);
+            said.Add($"Satisfied {subject}{(result.Problems.Length > 0 ? " as far as possible" : "")}: {Values(game.Database, set, "")}.");
+        }
+        work.Log.Log(string.Join(" ", [.. said, .. result.Problems, .. result.Chances]));
     }
 
     private List<(NeedKind Kind, int Id, int Value)> Changed(MapGraph graph, IReadOnlyList<int[]> paths)

@@ -242,7 +242,7 @@ internal sealed partial class MapsTab
         {
             var before = ev.Clone();
             if (charSet.Length == 0 || page.CharSet.Length == 0) page.CharIndex = 0;
-            page.CharSet = Stored(charSet);
+            page.CharSet = work.Stored(charSet);
             Commit(map, ev, before, merge: false);
         }
         if (GraphicPreview(page)) _focusGraphic = true;

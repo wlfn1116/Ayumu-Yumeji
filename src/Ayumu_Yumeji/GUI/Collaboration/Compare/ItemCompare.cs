@@ -304,7 +304,7 @@ internal sealed partial class ItemCompare(Workspace work)
                     _next = Beside(by);
                 }
         if (!io.KeyCtrl) return;
-        if (UndoPressed() is not 0 and var way) TakeBack(again: way > 0);
+        if (UndoPressed() is not 0 and var way) _takeKeys |= TakeBack(again: way > 0);
         else if (_map != null) ZoomKeys(_lens, ref _fit);
     }
 
@@ -350,7 +350,7 @@ internal sealed partial class ItemCompare(Workspace work)
         bool selected = row.Change == _selected;
         bool pressed = RowSelectable("##change", selected, framed, overlap: true, tall), focused = ImGui.IsItemFocused();
         _twice |= RowDoubleClicked() || EnterOnItem();
-        if (_takeKeys && selected)
+        if (_takeKeys && selected && _chosen == null)
         {
             (_takeKeys, _focused) = (false, row);
             FocusOnItem();

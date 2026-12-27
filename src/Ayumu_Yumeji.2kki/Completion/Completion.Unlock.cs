@@ -126,7 +126,7 @@ public sealed partial class Completion
         {
             NeedKind.Switch => !need.On || Scan.FirstOn.ContainsKey(need.Id),
             NeedKind.Variable when need.Op == 0 => _scheme.Constants.TryGetValue(variable, out var values) && values.Contains(need.Value),
-            NeedKind.Variable => Scan.FirstWrite.ContainsKey(variable),
+            NeedKind.Variable => Scan.FirstWrites.ContainsKey(variable),
             NeedKind.Skill => Scan.Learned.ContainsKey(need.Value),
             _ => true,
         };
@@ -151,7 +151,7 @@ public sealed partial class Completion
                 entry.Unlockable = needs.Count > 0;
                 entry.Needs = needs.Count > 0 ? needs : Chosen(entry, state, tally, all: true);
             }
-            entry.Place = PlaceOf(entry, state) ?? Anywhere(entry, state);
+            entry.Place = PlaceOf(entry, state) ?? (entry.Done ? Anywhere(entry, state) : null);
         }
     }
 
@@ -206,13 +206,14 @@ public sealed partial class Completion
             return best ?? [];
         }
         var flips = new List<Need>();
-        foreach (var way in ways)
+        bool Stands((EventCommand Branch, bool Want) atom) =>
+            flips.Find(f => f.Branch == atom.Branch) is { } met ? met.Want == atom.Want : Holds(Describe(atom.Branch, atom.Want), state);
+        while (ways.Find(way => way.Atoms.TrueForAll(Stands)) is { } way)
         {
-            var atoms = way.Atoms.Select(a => Describe(a.Branch, a.Want)).ToList();
-            if (!atoms.All(n => Holds(n, state))) continue;
-            var flip = way.Atoms.Select(a => Describe(a.Branch, !a.Want)).Where(n => Makeable(n, state, tally, all)).OrderBy(n => Natural(n) ? 0 : 1).FirstOrDefault();
+            var flip = way.Atoms.Where(a => !flips.Exists(f => f.Branch == a.Branch)).Select(a => Describe(a.Branch, !a.Want))
+                .Where(n => Makeable(n, state, tally, all)).OrderBy(n => Natural(n) ? 0 : 1).FirstOrDefault();
             if (flip == null) return [];
-            if (!flips.Any(f => f.Branch == flip.Branch)) flips.Add(flip);
+            flips.Add(flip);
         }
         return flips;
     }
@@ -333,7 +334,8 @@ public sealed partial class Completion
             : Scan.Effects.FirstOrDefault(e => e.Item == need.Id) is { } effect ? At(effect.First) : null,
         NeedKind.Effects or NeedKind.AllEffects => _scheme.EffectSwitches.FirstOrDefault(e => !state.Switch(e.Switch) && _scheme.Pickups.ContainsKey(e.Switch)) is ({ } id, _) &&
                                                    _scheme.Pickups.TryGetValue(id, out var pickup) ? At(pickup.Effect.First) : null,
-        NeedKind.Variable or NeedKind.Nights when need.Branch != null => At(Scan.FirstWrite.GetValueOrDefault(need.Branch.Arg(1))),
+        NeedKind.Variable or NeedKind.Nights when need.Branch is { } asked && Scan.FirstWrites.TryGetValue(asked.Arg(1), out var writes) =>
+            At(writes.Where(w => w.Key.LeadsTo(need.Op, asked.Arg(3))).Select(w => w.Value).DefaultIfEmpty().Min()),
         _ => null,
     };
 

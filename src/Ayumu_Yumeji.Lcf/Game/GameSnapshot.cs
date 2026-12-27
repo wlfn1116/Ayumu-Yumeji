@@ -64,7 +64,7 @@ public sealed class GameSnapshot
     {
         (Layers, RtpFolder, Encoding, CodePage) = (game.Layers, game.RtpFolder, game.Encoding, game.CodePage);
         (Is2003, ManiacLoops) = (game.Database.Is2003, game.Runtime.ManiacLoops);
-        MapFiles = new Dictionary<int, string>(game.MapFiles);
+        MapFiles = new Dictionary<int, string>(game.RemainingMaps);
         Tree = new TreeView(game.Tree);
         Database = new DatabaseView(game.Database);
     }

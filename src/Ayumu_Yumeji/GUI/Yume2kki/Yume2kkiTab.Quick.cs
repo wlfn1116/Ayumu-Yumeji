@@ -62,11 +62,19 @@ internal sealed partial class Yume2kkiTab
         HelpMarker(help);
     }
 
-    private void Clock(ref OptionRow row, Game game, SaveFile save, string label, int[] ids, string help)
+    private static float QuickWidth => LabelCol + ClockWidths().All + HelpMarkerWidth + ImGui.GetStyle().WindowPadding.X * 2f;
+
+    private static (float Hours, float Box, float All) ClockWidths()
     {
         var style = ImGui.GetStyle();
         float box = TextWidth("000000") + style.FramePadding.X * 2f, hours = NumberFits(box, 0, PlayerLimits.MostInt);
-        Field(ref row, label, hours + box * 2f + style.ItemSpacing.X * 2f + style.ItemInnerSpacing.X * 3f + TextWidth("h") + TextWidth("m") + TextWidth("s"));
+        return (hours, box, hours + box * 2f + style.ItemSpacing.X * 2f + style.ItemInnerSpacing.X * 3f + TextWidth("h") + TextWidth("m") + TextWidth("s"));
+    }
+
+    private void Clock(ref OptionRow row, Game game, SaveFile save, string label, int[] ids, string help)
+    {
+        var (hours, box, all) = ClockWidths();
+        Field(ref row, label, all);
         ImGui.PushID(label);
         for (int part = 0; part < 3; part++)
         {
@@ -78,7 +86,7 @@ internal sealed partial class Yume2kkiTab
                 save.SetVariable(ids[part], value);
                 work.SaveChanged();
             }
-            ImGui.SameLine(0, style.ItemInnerSpacing.X);
+            ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
             ImGui.TextUnformatted(Units[part]);
         }
         ImGui.PopID();

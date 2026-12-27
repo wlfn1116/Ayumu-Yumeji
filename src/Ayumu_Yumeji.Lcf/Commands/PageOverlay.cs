@@ -19,9 +19,24 @@ public sealed partial class PageOverlay : IPageState
 
     public IPageState Under { get; }
 
+    public SaveFile? Save => Under.Save;
+
+    public IReadOnlyList<int> Party
+    {
+        get
+        {
+            List<int> party = [.. Under.Party.Where(InParty)];
+            party.AddRange(Changes.Where(change => change is { Kind: NeedKind.Actor, Value: not 0 }).Select(change => change.Id).Take(SaveFile.MostParty - party.Count));
+            return party;
+        }
+    }
+
     public bool Changed => _set.Any(fact => Of(Under, fact.Key) != fact.Value);
 
     public IEnumerable<(NeedKind Kind, int Id, int Value)> Facts => _set.Select(fact => (fact.Key.Kind, fact.Key.Id, fact.Value));
+
+    public IEnumerable<(NeedKind Kind, int Id, int Value)> Changes =>
+        Facts.Where(fact => fact.Value != Beneath(fact.Kind, fact.Id)).OrderBy(fact => fact.Kind == NeedKind.Actor ? fact.Value : int.MaxValue);
 
     public bool Switch(int id) => Value(new Fact(NeedKind.Switch, id)) != 0;
 

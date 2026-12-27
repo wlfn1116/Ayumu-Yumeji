@@ -53,9 +53,9 @@ internal sealed partial class ItemCompare
 
     private string UndoHelp(bool again) => Undoable(again)?.Name ?? (_of!.Next(again) == null ? "" : "This choice was made in the merge list. Go back to the list for it.");
 
-    private void TakeBack(bool again)
+    private bool TakeBack(bool again)
     {
-        if (Undoable(again) is not { } step) return;
+        if (Undoable(again) is not { } step) return false;
         var merge = _of!.TakeBack!(again);
         if (step.About != _of.Item!.Change) (_next, _nextChange) = (_all.First(other => other.Item?.Change == step.About), step.Change);
         else if (merge != null && merge != _merge) (_chosen, _nextChange) = (merge, step.Change ?? _selected);
@@ -64,5 +64,6 @@ internal sealed partial class ItemCompare
             Changed();
             if (step.Change != null && _merge!.Find(step.Change) is { } change) Select(change);
         }
+        return true;
     }
 }

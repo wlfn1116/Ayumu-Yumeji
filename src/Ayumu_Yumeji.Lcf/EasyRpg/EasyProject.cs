@@ -99,9 +99,10 @@ public static class EasyProject
 
     private static void StateEncoding(string path, Encoding encoding)
     {
-        var ini = IniText.Of(File.Exists(path) ? File.ReadAllBytes(path) : []);
+        byte[] bytes = File.Exists(path) ? File.ReadAllBytes(path) : [];
         string page = encoding.CodePage.ToString(CultureInfo.InvariantCulture);
-        if (ini.Get("EasyRPG", "Encoding", Encoding.ASCII) == page) return;
+        if (IniText.Of(bytes).Get("EasyRPG", "Encoding", Encoding.ASCII) == page) return;
+        var ini = IniText.Of(IniText.FromUtf16(bytes, encoding));
         ini.Set("EasyRPG", "Encoding", Encoding.ASCII.GetBytes(page));
         File.WriteAllBytes(path, ini.ToBytes());
     }

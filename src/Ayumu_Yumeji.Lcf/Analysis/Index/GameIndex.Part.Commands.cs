@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -16,11 +17,7 @@ public sealed partial class GameIndex
                 var at = place with { Line = line };
                 var c = commands[line];
                 Land(line);
-                if (c.RawText.Length > 0)
-                {
-                    tables.Texts.Add(at, c.Code, c.RawText);
-                    CommandTexts++;
-                }
+                Texts(c, at);
                 Uses(c, at);
                 if (c.PartyTarget is { } to) Links.Add(new MapLink(at, x, y, to.Map, to.X, to.Y, GuardId(line, to.Map)));
                 else if (c.PartyMapVariable > 0)
@@ -36,6 +33,29 @@ public sealed partial class GameIndex
             if (_carries && Page is { } page) Enter(page);
         }
 
+        private void Texts(EventCommand c, CommandPlace at)
+        {
+            if (c.RawText.Length > 0) tables.Texts.Add(at, c.Code, c.RawText);
+            else if (!RouteNames(c, at)) return;
+            CommandTexts++;
+        }
+
+        private bool RouteNames(EventCommand c, CommandPlace at)
+        {
+            if (c.Code != Cmd.MoveEvent || !MoveRoute.MayNameFiles(c.Args)) return false;
+            byte[] route = Array.ConvertAll(c.Args, number => (byte)number);
+            route.AsSpan(0, MoveRoute.FirstStepArg).Clear();
+            byte[][] names = shared.RouteNames.GetOrAdd(route, NamesIn);
+            foreach (byte[] name in names) tables.Texts.Add(at, c.Code, name);
+            return names.Length > 0;
+        }
+
+        private static byte[][] NamesIn(byte[] route)
+        {
+            var texts = MoveRoute.ParseSteps(route.AsMemory(MoveRoute.FirstStepArg), Encoding.Latin1).Select(step => step.Text);
+            return [.. texts.Where(text => text.Length > 0).Distinct().Select(Encoding.Latin1.GetBytes)];
+        }
+
         private (int Variable, Numbers? Maps, int X, int Y, Picked Picked) Destination(EventCommand c, int line)
         {
             var (maps, variable) = Held(c.PartyMapVariable);
@@ -49,6 +69,9 @@ public sealed partial class GameIndex
         }
 
         private const int Equips = 2, Reads = 2, Sets = 3;
+
+        private static readonly DbSection[] Numbered = [DbSections.Switches, DbSections.Variables, DbSections.StringVariables],
+                                            Given = [.. Numbered, DbSections.Items, DbSections.Actors, DbSections.Skills, DbSections.States, DbSections.CommonEvents];
 
         private void Uses(EventCommand c, CommandPlace at)
         {
@@ -71,7 +94,7 @@ public sealed partial class GameIndex
                     break;
                 case Cmd.CallCommand:
                     FormUses(c, at);
-                    GivenUses(c, at);
+                    if (!GivenUses(c, at)) ByVariable.UnionWith(Given);
                     break;
                 default: FormUses(c, at); break;
             }
@@ -140,8 +163,13 @@ public sealed partial class GameIndex
 
         private void Named(List<Entry> table, int mode, int id, CommandPlace at)
         {
-            if (mode == 0) Add(table, id, at, UseKind.Read);
-            else ValueRead(mode, id, at);
+            if (mode == 0)
+            {
+                Add(table, id, at, UseKind.Read);
+                return;
+            }
+            ValueRead(mode, id, at);
+            ByVariable.Add(table == Items ? DbSections.Items : DbSections.Actors);
         }
 
         private void ValueRead(int mode, int id, CommandPlace at)
@@ -158,6 +186,8 @@ public sealed partial class GameIndex
             foreach (int id in uses.ReadItems) Add(Items, id, at, UseKind.Read);
             foreach (int id in uses.ReadActors) Add(Actors, id, at, UseKind.Read);
             foreach (int id in uses.WriteSwitches) Add(Switches, id, at, UseKind.Write, Sets);
+            foreach (var kind in uses.ByNumber)
+                ByVariable.UnionWith(kind switch { ExpressionKind.Item => [DbSections.Items], ExpressionKind.Actor => [DbSections.Actors], _ => Numbered });
             foreach (var run in uses.Runs)
                 (run.Kind == ExpressionKind.Switch ? SwitchRanges : VariableRanges).Add(new RangeUse(at, run.First, run.Last, run.Written ? UseKind.Write : UseKind.Read, (byte)(run.Kind != ExpressionKind.Switch ? 0 : run.Written ? Sets : Reads)));
         }
@@ -212,16 +242,26 @@ public sealed partial class GameIndex
                     case ParamKind.Actor: Add(Actors, id, at, UseKind.Write, c.Code == Cmd.Party ? c.Arg(0) + 1 : 0); break;
                     case ParamKind.CommonEvent: Add(Calls, id, at, UseKind.Read, !at.InBattle && shared.Transfers(id) && Skips(at.Line) ? Use.Skipped : 0); break;
                     case ParamKind.Switch: NumberUses(c, at, param, id, Switches, SwitchRanges); break;
-                    case ParamKind.Variable: NumberUses(c, at, param, id, Variables, VariableRanges); break;
+                    case ParamKind.Variable:
+                        NumberUses(c, at, param, id, Variables, VariableRanges);
+                        if ((c.Code != Cmd.CallEvent || c.Arg(0) > 2) && PickedBy(param, def) is { } picked) ByVariable.Add(picked);
+                        break;
                     case ParamKind.StringVariable: NumberUses(c, at, param, id, Strings, StringRanges); break;
                 }
             }
         }
 
+        private static DbSection? PickedBy(ParamDef variable, CommandDef def)
+        {
+            foreach (var other in def.Naming)
+                if (other.Slot == variable.Slot && CommandRules.Table(other.Kind) is { } section) return section;
+            return null;
+        }
+
         private void NumberUses(EventCommand c, CommandPlace at, ParamDef param, int id, List<Entry> table, List<RangeUse> ranges)
         {
             if (param.Points || param.Through) Add(table, id, at, UseKind.Pointer);
-            else if (param.Until >= 0 && id > 0) ranges.Add(RangeUse.Of(at, id, c.Arg(param.Until), param.Writes ? UseKind.Write : UseKind.Read));
+            else if (param.Until >= 0) ranges.Add(RangeUse.Of(at, id, c.Arg(param.Until), param.Writes ? UseKind.Write : UseKind.Read));
             else if (!param.Writes) ArrayUses(table, ranges, id, Count(c, param), at, UseKind.Read, param.Kind == ParamKind.Switch ? Reads : 0);
             else ArrayUses(table, ranges, id, Count(c, param), at, UseKind.Write, param.Kind == ParamKind.Switch ? Turned(c) : 0);
         }
@@ -236,6 +276,7 @@ public sealed partial class GameIndex
         private void TextUses(EventCommand c, CommandPlace at)
         {
             if (TextCodes.Expanded(c, encoding) is not { } text) return;
+            if (text.Contains(@"\N[\V[", StringComparison.OrdinalIgnoreCase)) ByVariable.Add(DbSections.Actors);
             foreach (Match code in TextCodes.Number().Matches(text))
             {
                 if (!int.TryParse(code.Groups[1].ValueSpan, out int id)) continue;
@@ -263,7 +304,7 @@ public sealed partial class GameIndex
         private void NameUses(EventCommand c, CommandPlace at)
         {
             if ((c.Arg(3) & 0xFF) > 1 || (c.Arg(3) >> 8 & 0xFF) is not (3 or 4) || (c.Arg(0) >> 8 & 15) != 0) return;
-            List<Entry>? table = c.Arg(4) switch { 0 => Actors, 1 => Skills, 2 => Items, 7 => States, 10 => Switches, 11 => Variables, 12 => Strings, _ => null };
+            List<Entry>? table = c.Arg(4) switch { 0 => Actors, 1 => Skills, 2 => Items, 7 => States, 10 => Switches, 11 => Variables, 12 => Strings, 13 => CommonNames, _ => null };
             if (table != null) Add(table, c.Arg(5), at, UseKind.Name);
         }
 

@@ -14,6 +14,8 @@ public sealed class MapEvent
 
     public static string DefaultName(int id) => $"EV{id:0000}";
 
+    internal static bool IsDefaultName(string name) => name.Length == 6 && name.StartsWith("EV", StringComparison.Ordinal) && name[2..].All(char.IsAsciiDigit);
+
     internal string On(Map map) => $"{DefaultName(Id)} on {map.Id:0000}";
 
     public int Id { get; init; }
@@ -24,7 +26,9 @@ public sealed class MapEvent
     public ChunkList Raw => _raw.All;
     public bool Changed { get; internal set; }
 
-    public string NameFor(int id) => Regex.Replace(Name, $"(?<![A-Za-z0-9]){DefaultName(Id)}(?![0-9])", DefaultName(id));
+    public string NameFor(int id) => NameFor(Name, Id, id);
+
+    internal static string NameFor(string name, int from, int to) => Regex.Replace(name, $"(?<![A-Za-z0-9]){DefaultName(from)}(?![0-9])", DefaultName(to));
 
     public EventPage? Page(int number)
     {

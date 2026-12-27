@@ -43,7 +43,7 @@ internal sealed partial class RecordForm
 
     private bool Put(ChunkList c, FieldDef f, string text)
     {
-        LcfValue.SetText(c, f, text, Db.Encoding);
+        LcfValue.SetText(c, f, work.Stored(text), Db.Encoding);
         return Touched = true;
     }
 
@@ -77,7 +77,7 @@ internal sealed partial class RecordForm
         ImGui.BeginDisabled(Locked);
         bool typed = hint == null ? Input(Id("##", key), ref text) : InputHint(Id("##", key), hint, ref text);
         ImGui.EndDisabled();
-        if (!typed || Transcode.Stored(text, Db.Encoding) == was) return false;
+        if (!typed || work.Stored(text) == was) return false;
         if (hint == null || text.Length > 0) return Put(c, f, text);
         c.Drop(f.Id);
         return Touched = true;
@@ -246,7 +246,7 @@ internal sealed partial class RecordForm
         SoundButton.Draw(work, "##play", folder, Lcf.Sound.Of(sound, Db), _game!);
         if (NamePicker.FileInside(ref name, work, folder, Words.Silence))
         {
-            LcfValue.SetText(sound, file, name, Db.Encoding);
+            LcfValue.SetText(sound, file, work.Stored(name), Db.Encoding);
             changed = true;
         }
         ImGui.PopID();

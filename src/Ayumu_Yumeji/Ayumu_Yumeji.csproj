@@ -43,22 +43,22 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.3" />
+    <PackageReference Include="Concentus.Oggfile" Version="1.0.7" />
     <PackageReference Include="Hexa.NET.ImGui" Version="3.1.0-experimental" />
     <PackageReference Include="Hexa.NET.ImGui.Backends" Version="3.1.0-experimental" />
     <PackageReference Include="Hexa.NET.ImGui.Backends.SDL3" Version="3.1.0-experimental" />
     <PackageReference Include="Hexa.NET.SDL3" Version="1.2.17" />
     <PackageReference Include="Hexa.NET.OpenGL3" Version="1.1.0" />
     <PackageReference Include="Hexa.NET.Utilities" Version="2.2.12" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Portable)' == 'true'">
     <Compile Remove="**\*.Windows.cs" />
     <EmbeddedResource Include="..\..\packaging\icon.ico" LogicalName="icon.ico" />
-    <PackageReference Include="Concentus" Version="2.2.3" />
-    <PackageReference Include="Concentus.Oggfile" Version="1.0.7" />
     <PackageReference Include="MeltySynth" Version="2.4.1" />
     <PackageReference Include="NLayer" Version="3.1.1" />
-    <PackageReference Include="NVorbis" Version="0.10.5" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Portable)' != 'true'">

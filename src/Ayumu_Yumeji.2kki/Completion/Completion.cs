@@ -41,6 +41,7 @@ public sealed partial class Completion
         var state = RunState.Blank(_code.Db);
         for (int id = 1; id < state.Variables.Length; id++)
             if (_code.Db.VariableName(id).StartsWith(TextEvents, StringComparison.Ordinal)) state.Variables[id] = 1;
+        Guard(state, () => new EventRun(_code, state).Common(_scheme.PuzzleEvent));
         return new(state);
     }
 

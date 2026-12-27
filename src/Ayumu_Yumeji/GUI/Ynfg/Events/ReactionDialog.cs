@@ -53,6 +53,7 @@ internal sealed class ReactionDialog(Workspace workspace, Map map, MapEvent ev, 
         FormLabel("Message otherwise", _label);
         InputLines("##refusal", ref _reaction.Refusal, new Vector2(Field, LinesTall(3)));
         ImGui.EndDisabled();
+        if (_reaction.Kind == ReactionKind.OnlyWork) StoredNote("message", _reaction.Refusal, game.Encoding, Field, _label);
         return _when.Shape is { } when ? _reaction.Problem(game.Database, when) : "Pick what it reacts to.";
     }
 }

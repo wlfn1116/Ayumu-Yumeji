@@ -41,6 +41,7 @@ internal sealed class GiverDialog(Workspace workspace, Map map, int x, int y, in
         FormLabel("Message", _label);
         string text = _giver.Text ?? game.Database.ItemName(_giver.Item);
         if (InputLines("##message", ref text, new Vector2(Field, LinesTall(3)))) _giver.Text = text;
+        StoredNote("message", text, game.Encoding, Field, _label);
         FormLabel("", _label);
         ImGui.Checkbox("Raises the player's level by 1", ref _giver.RaisesLevel);
         Tip("In Yume Nikki and its fangames, the level goes up with every effect the player finds.");

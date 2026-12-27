@@ -15,6 +15,8 @@ internal sealed partial class MainWindow
         ("SDL", "https://www.libsdl.org", "By Sam Lantinga, under the zlib License"),
         ("Tomlyn", "https://github.com/xoofx/Tomlyn", "By Alexandre Mutel, under the BSD 2-Clause License"),
         (".NET", "https://dotnet.microsoft.com", "By the .NET Foundation, under the MIT License"),
+        ("Concentus", "https://github.com/lostromb/concentus", "By Logan Stromberg, for Opus sounds; under the BSD 3-Clause License"),
+        ("NVorbis", "https://github.com/NVorbis/NVorbis", "By Andrew Ward, for Ogg Vorbis sounds; under the MIT License"),
         .. Platform.MadeWith,
     ];
 

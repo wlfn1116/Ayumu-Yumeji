@@ -87,12 +87,13 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
         ImGui.BeginChild("##y2_scroll");
         if (Viewing) HelpLine("Open a save on the Game tab to see its progress and unlock what's missing.");
         else DrawTop();
+        bool beside = Unlocking && _tally != null && QuickWidth <= MostGroups(ImGui.GetWindowWidth() - ImGui.GetStyle().ScrollbarSize);
+        if (Unlocking && !beside && work.Save is { } save) DrawQuick(game, save, ImGui.GetContentRegionAvail().X);
         if (_tally != null)
         {
             DrawFilter();
-            DrawPanes(game);
+            DrawPanes(game, beside);
         }
-        else if (Unlocking && work.Save is { } save) DrawQuick(game, save, ImGui.GetContentRegionAvail().X);
         DrawAlso();
         DrawPicture(game);
         ImGui.EndChild();
@@ -111,8 +112,8 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
         if (!ReferenceEquals(_saveSeen.Save, save) || _saveSeen.Version != work.SaveVersion) _saveSeen = (save, work.SaveVersion, now);
         if (_countFor == (completion, save, work.SaveVersion) || (save != null && ReferenceEquals(_tallyFor.Save, save) && now - _saveSeen.Since < Settle)) return;
         _countFor = (completion, save, work.SaveVersion);
-        var copy = save != null ? completion.Copy(save) : completion.NewGame();
-        _counting.Start((cancel, _) => completion.Count(copy, cancel));
+        var copy = save != null ? completion.Copy(save) : null;
+        _counting.Start((cancel, _) => completion.Count(copy ?? completion.NewGame(), cancel));
     }
 
     private void Build(Game game)

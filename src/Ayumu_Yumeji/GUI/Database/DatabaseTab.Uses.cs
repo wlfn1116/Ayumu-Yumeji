@@ -56,7 +56,7 @@ internal sealed partial class DatabaseTab
         int count = _references.Count + _uses.Count;
         if (count == 0)
         {
-            ColoredText(Gray, $"Nothing {(index?.Failed.Count > 0 || game.Database.ReadInPart ? "that could be read" : "in the game")} uses it.");
+            WrappedText(Gray, Words.Capital(RecordUses.Nothing(index, game.Database, _section)));
             return;
         }
         ImGui.SetNextItemWidth(-(ClearButtonSize + InnerGap));

@@ -7,6 +7,8 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class MapsTab
 {
+    private const float NameWidth = 26f;
+
     private bool _openNew, _openNewArea, _openRename, _openDelete, _openShift;
     private int _newParent, _newChipset = 1, _newWidth = 20, _newHeight = 15, _renameNode, _deleteNode;
     private string _newName = "", _renameText = "", _deleteText = "";
@@ -77,11 +79,12 @@ internal sealed partial class MapsTab
     private void DrawNewMap(Game game, bool appearing)
     {
         if (!BeginDialog("New map")) return;
-        float label = LabelWidth("Tileset", "Under", "Name", "Size"), field = Em(26f), inner = InnerGap;
+        float label = LabelWidth("Tileset", "Under", "Name", "Size"), field = Em(NameWidth), inner = InnerGap;
         FormLabel("Name", label);
         ImGui.SetNextItemWidth(field);
         if (appearing) ImGui.SetKeyboardFocusHere();
         Input("##new_name", ref _newName);
+        StoredNote("name", _newName, game.Encoding, field, label);
 
         FormLabel("Under", label);
         ImGui.SetNextItemWidth(field);
@@ -106,9 +109,10 @@ internal sealed partial class MapsTab
         if (!BeginDialog("New area")) return;
         float label = LabelWidth("Name", "Map");
         FormLabel("Name", label);
-        ImGui.SetNextItemWidth(Em(26f));
+        ImGui.SetNextItemWidth(Em(NameWidth));
         if (appearing) ImGui.SetKeyboardFocusHere();
         Input("##new_area_name", ref _newAreaName);
+        StoredNote("name", _newAreaName, game.Encoding, Em(NameWidth), label);
         FormLabel("Map", label);
         ImGui.TextUnformatted(_newAreaOn);
 
@@ -120,12 +124,13 @@ internal sealed partial class MapsTab
     {
         if (appearing) _renameArea = game.Tree.Maps.TryGetValue(_renameNode, out var renamed) && renamed.IsArea;
         if (!BeginDialog(_renameArea ? "Rename area###rename_node" : "Rename map###rename_node")) return;
-        ImGui.SetNextItemWidth(Em(26f));
+        ImGui.SetNextItemWidth(Em(NameWidth));
         if (appearing) ImGui.SetKeyboardFocusHere();
         Input("##rename", ref _renameText);
+        StoredNote("name", _renameText, game.Encoding, Em(NameWidth));
         if (DialogButtons("Rename"))
         {
-            game.Tree.Rename(_renameNode, Stored(_renameText));
+            game.Tree.Rename(_renameNode, Transcode.Stored(_renameText, game.Encoding));
             TreeChanged();
         }
         ImGui.EndPopup();

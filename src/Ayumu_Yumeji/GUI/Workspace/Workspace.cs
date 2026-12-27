@@ -123,8 +123,8 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         var player = Player(folder);
         player.Stop();
         if ((from ?? Game) is not { } game || !sound.Plays) return;
-        if (game.FilePath(folder, sound.Name) is not { } path) Log.LogError($"{folder}\\{sound.Name} is not in the game folder.");
-        else player.Play(path, sound, Loops(folder));
+        if (game.FilePath(folder, sound.Name) is { } path) player.Play(path, sound, Loops(folder));
+        else if (!ResourceUses.SilentWithoutFile(folder, sound.Name)) Log.LogError($"{folder}\\{sound.Name} is not in the game folder.");
     }
 
     public bool Loops(string folder) => folder == "Music" && Settings.LoopMusic;
@@ -250,7 +250,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
             Settings.GameFolder = game.Folder;
             Settings.Remember(game.Folder);
             GameChanged();
-            Log.Log($"Opened {LogColor.White(game.Title)}: {Words.Counted(game.MapFiles.Count, "map")}, {Words.Counted(game.Database.SwitchCount, "switch")}, " +
+            Log.Log($"Opened {LogColor.White(game.Title)}: {Words.Counted(snapshot.MapFiles.Count, "map")}, {Words.Counted(game.Database.SwitchCount, "switch")}, " +
                     $"{Words.Counted(game.Database.VariableCount, "variable")}, {Words.Counted(game.Database.CommonEvents.Count, "common event")}, " +
                     $"code page {game.Encoding.CodePage}, RPG Maker {(game.Database.Is2003 ? "2003" : "2000")}" +
                     (readOnly ? ", read-only" : "") + (game.Delta is not { } layer ? "." : readOnly ? $", with the {Words.Delta} folder {layer} on top." : $", saving changes to the {Words.Delta} folder {layer}."));
@@ -290,6 +290,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         _readAll = true;
         _changedMaps.Clear();
         _told.Clear();
+        _unstorable.Clear();
         _unread.Clear();
         Asks.Clear();
         Text = null;

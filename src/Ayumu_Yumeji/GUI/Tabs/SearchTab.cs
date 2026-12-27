@@ -12,7 +12,6 @@ internal sealed class SearchTab(Workspace work) : ITab
     private const string Failed = "Could not search the maps: ";
 
     private string _query = "", _problem = "", _leftOut = "";
-    private bool _messages = true, _comments = true, _names = true, _events = true;
     private (string Query, bool Messages, bool Comments, bool Names, bool Events, int Most, int Game, int Translation) _searched = ("\0", false, false, false, false, 0, -1, -1);
     private List<(TextEntry Entry, string Text)> _results = [];
     private List<(TextEntry Entry, string Text)>? _orderOf;
@@ -51,7 +50,9 @@ internal sealed class SearchTab(Workspace work) : ITab
             ColoredText(Gray, work.MapsUnread);
             return;
         }
-        var wanted = (_query.Trim(), _messages, _comments, _names, _events, work.Settings.SearchResults, work.GameVersion, work.TranslationVersion);
+        var settings = work.Settings;
+        var wanted = (_query.Trim(), settings.SearchMessages, settings.SearchComments, settings.SearchNames, settings.SearchEvents, settings.SearchResults,
+                      work.GameVersion, work.TranslationVersion);
         if (wanted != _searched)
         {
             _searched = wanted;
@@ -92,10 +93,10 @@ internal sealed class SearchTab(Workspace work) : ITab
         InputHint("##query", FittingHint("Text to look for in every map and common event", "Text to look for"), ref _query);
         if (oneLine) ImGui.SameLine(0, OptionGap);
         var row = new OptionRow();
-        row.Checkbox("Messages", ref _messages);
-        row.Checkbox("Comments", ref _comments);
-        row.Checkbox("Names", ref _names, namesHelp);
-        row.Checkbox("Event names", ref _events);
+        row.Checkbox("Messages", ref work.Settings.SearchMessages);
+        row.Checkbox("Comments", ref work.Settings.SearchComments);
+        row.Checkbox("Names", ref work.Settings.SearchNames, namesHelp);
+        row.Checkbox("Event names", ref work.Settings.SearchEvents);
     }
 
     private void DrawResults(List<(TextEntry Entry, string Line)> results)
@@ -161,8 +162,9 @@ internal sealed class SearchTab(Workspace work) : ITab
             Forget();
             return;
         }
-        bool messages = _messages, comments = _comments, names = _names, events = _events;
-        int most = work.Settings.SearchResults;
+        var settings = work.Settings;
+        bool messages = settings.SearchMessages, comments = settings.SearchComments, names = settings.SearchNames, events = settings.SearchEvents;
+        int most = settings.SearchResults;
         var text = work.Translation != null ? work.Text : null;
         var snapshot = text != null ? GameSnapshot.Take(game) : null;
         _searching.Start((cancel, _) =>

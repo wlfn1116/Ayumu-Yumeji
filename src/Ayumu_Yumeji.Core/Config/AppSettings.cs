@@ -73,7 +73,11 @@ internal sealed partial class AppSettings
     public bool PagesFromSave = true;
     public bool ConditionsAll;
 
+    public bool SearchMessages = true, SearchComments = true, SearchNames = true, SearchEvents = true;
+
     public List<string> ProblemsHidden = [];
+
+    public bool SaveOnlyHeld = true;
 
     public bool TranslationOnlyUnfinished;
     public string TranslationShow = "all";
@@ -236,9 +240,20 @@ internal sealed partial class AppSettings
                 if (t.ContainsKey("debug_areas") && StrList(t, "debug_areas") is var areas && (areas is [] or [None] || DebugArea.Mask(areas) != 0)) s.DebugAreas = areas;
             }, s => Ticked(s.DebugAreas)),
         ]),
+        ("search",
+        [
+            Flag("messages", s => ref s.SearchMessages),
+            Flag("comments", s => ref s.SearchComments),
+            Flag("names", s => ref s.SearchNames),
+            Flag("event_names", s => ref s.SearchEvents),
+        ]),
         ("problems",
         [
             Texts("hidden", s => ref s.ProblemsHidden),
+        ]),
+        ("save",
+        [
+            Flag("only_held", s => ref s.SaveOnlyHeld),
         ]),
         ("window",
         [

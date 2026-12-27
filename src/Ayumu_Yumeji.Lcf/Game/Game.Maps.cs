@@ -174,7 +174,7 @@ public sealed partial class Game
             map.Reencode(Encoding, lost);
             lock (_lost) _lost.UnionWith(lost);
         }
-        if (Delta != null && path != null)
+        if (Delta != null)
         {
             SafeWrite.CheckThere(Delta);
             map.File = InWriteFolder(map.File);
@@ -185,7 +185,10 @@ public sealed partial class Game
     public byte[] ReadMapBytes(int id) =>
         _mapFiles.TryGetValue(id, out string? path) ? _stored == null ? ProjectFiles.Read(path, LcfPart.Map, Encoding, Database.Is2003) : LoadMap(id).ToBytes() : EmptyMap(id);
 
-    public bool HasMap(int id) => _mapFiles.ContainsKey(id) || (Tree.Maps.TryGetValue(id, out var info) && info.IsMap);
+    public bool HasMap(int id) =>
+        Tree.Maps.TryGetValue(id, out var info) ? info.IsMap || _mapFiles.ContainsKey(id) : _mapFiles.TryGetValue(id, out string? path) && !IsBaseFile(path);
+
+    public IEnumerable<KeyValuePair<int, string>> RemainingMaps => _mapFiles.Where(map => Tree.Maps.ContainsKey(map.Key) || !IsBaseFile(map.Value));
 
     public string? SaveMap(Map map, int keep, bool force = false)
     {

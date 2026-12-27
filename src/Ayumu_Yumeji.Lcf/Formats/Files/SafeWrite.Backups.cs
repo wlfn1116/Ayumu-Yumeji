@@ -91,10 +91,10 @@ public static partial class SafeWrite
         return names.Length > 1 ? $"{names[^1]} ({string.Join(" - ", names[..^1])})" : string.Concat(names);
     }
 
-    private static bool Reaches(string folder, string beside)
+    public static bool Reaches(string folder, string? beside = null)
     {
-        if (PlayFolder.SameDrive(folder, beside)) return true;
-        string drive = Path.GetPathRoot(folder)!;
+        if (beside != null && PlayFolder.SameDrive(folder, beside)) return true;
+        string drive = Path.GetPathRoot(Path.GetFullPath(folder))!;
         lock (Drives)
         {
             if (Drives.TryGetValue(drive, out var asking) && !asking.IsCompleted) return false;
@@ -169,6 +169,11 @@ public static partial class SafeWrite
 
     internal static List<string> Backups(string path, string? game = null) => Dated(path, game).ConvertAll(backup => backup.File);
 
+    internal static void DeleteOldest(IEnumerable<string> paths, int keep, string game)
+    {
+        foreach (string stale in paths.SelectMany(path => Backups(path, game).Skip(keep))) TryDelete(stale);
+    }
+
     private static List<(string Time, int N, string File)> Dated(string path, string? game)
     {
         string full = Path.GetFullPath(path), name = Path.GetFileName(full), beside = Path.GetDirectoryName(full)!, pattern = name + ".*.bak";
@@ -176,8 +181,8 @@ public static partial class SafeWrite
         foreach (string file in Directory.EnumerateFiles(beside, pattern).Concat(InBackupFolder(beside, game, pattern)).DistinctBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
             if (BackupName().Match(Path.GetFileName(file)) is { Success: true } parts && parts.Groups["of"].ValueSpan.Equals(name, StringComparison.OrdinalIgnoreCase))
                 backups.Add((parts.Groups["time"].Value, parts.Groups["n"].Success ? int.Parse(parts.Groups["n"].ValueSpan, CultureInfo.InvariantCulture) : 1, file));
-        backups.Sort((a, b) => a.Time != b.Time ? string.CompareOrdinal(b.Time, a.Time) : b.N.CompareTo(a.N));
-        return backups;
+        string now = TimeOf(DateTime.Now);
+        return [.. backups.OrderBy(backup => string.CompareOrdinal(backup.Time, now) > 0).ThenByDescending(backup => backup.Time, StringComparer.Ordinal).ThenByDescending(backup => backup.N)];
     }
 
     [GeneratedRegex(@"^(?<of>.+)\.(?<time>[0-9]{8}-[0-9]{6})(-(?<n>[0-9]{1,9}))?\.bak$", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture)]

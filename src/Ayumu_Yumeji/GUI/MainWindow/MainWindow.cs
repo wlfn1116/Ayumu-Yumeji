@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
     private long _inputAt;
 
     private const int LastGameMs = 2000;
-    private readonly DiskCheck _lastCheck = new();
+    private readonly DiskCheck _lastCheck = new(), _disksCheck = new();
     private (string Folder, bool ReadOnly)? _last;
     private StartOptions? _asked;
 
@@ -189,10 +189,17 @@ internal sealed partial class MainWindow
     {
         long now = Environment.TickCount64;
         if (ImGui.IsAnyItemActive() || UI.AnyPopup ||
-            !(_refocused || (now - _lookedAt >= LookEveryMs && !ImGui.IsAnyMouseDown()))) return false;
+            !(_refocused || (now - _lookedAt >= LookEveryMs && !ImGui.IsAnyMouseDown())) || !DisksAnswer()) return false;
         if (_refocused) _work.Game?.RefreshFiles();
         (_refocused, _lookedAt) = (false, now);
         return true;
+    }
+
+    private bool DisksAnswer()
+    {
+        if (_work.Game is not { } game) return true;
+        string?[] used = [game.Folder, game.WriteFolder, _work.Save?.File.Path];
+        return _disksCheck.Answers(string.Join('|', used), () => used.Count(Path.Exists) == used.Count(path => path != null));
     }
 
     private const long LookEveryMs = 1000;

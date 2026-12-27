@@ -73,7 +73,7 @@ public sealed class Picture(int width, int height, uint[] pixels)
     {
         int across = Whole(Width, width), down = Whole(Height, height);
         if ((across, down) == (Width, Height)) return this;
-        var whole = new uint[across * down];
+        var whole = Blank(across, down);
         for (int y = 0; y < Height; y++) Pixels.AsSpan(y * Width, Width).CopyTo(whole.AsSpan(y * across));
         return new Picture(across, down, whole) { Blends = Blends };
     }
@@ -82,13 +82,19 @@ public sealed class Picture(int width, int height, uint[] pixels)
     {
         int width = Whole(least, Width), height = Whole(least, Height);
         if ((width, height) == (Width, Height)) return this;
-        var repeated = new uint[width * height];
+        var repeated = Blank(width, height);
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++) repeated[y * width + x] = Pixels[y % Height * Width + x % Width];
         return new Picture(width, height, repeated);
     }
 
     private static int Whole(int length, int step) => (length + step - 1) / step * step;
+
+    private static uint[] Blank(int width, int height)
+    {
+        PictureFile.CheckPixels(width, height, FileLimits.PicturePixels);
+        return new uint[width * height];
+    }
 
     public Picture Within(int side)
     {

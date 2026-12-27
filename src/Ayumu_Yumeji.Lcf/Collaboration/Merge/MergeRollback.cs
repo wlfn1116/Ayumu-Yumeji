@@ -55,7 +55,7 @@ public sealed class MergeRollback : IDisposable
         }
         catch
         {
-            Done();
+            using (_file) Done();
             throw;
         }
     }
@@ -88,8 +88,8 @@ public sealed class MergeRollback : IDisposable
         try { return new MergeRollback(game, history, file); }
         catch (Exception ex) when (LcfIO.Failed(ex) || ex is FormatException)
         {
-            if (readOnly || ex is UnauthorizedAccessException or IOException and not EndOfStreamException) file.Dispose();
-            else Delete(file);
+            using (file)
+                if (!readOnly && ex is not (UnauthorizedAccessException or IOException and not EndOfStreamException)) Delete(file);
             return null;
         }
     }
@@ -109,11 +109,10 @@ public sealed class MergeRollback : IDisposable
     internal void Step()
     {
         long now = Environment.TickCount64;
-        bool flush = now - _flushed >= FlushMs;
-        _file.Position = _end - 1;
-        _file.WriteByte(1);
-        _file.Flush(flush);
-        if (flush) _flushed = now;
+        RandomAccess.Write(_file.SafeFileHandle, [1], _end - 1);
+        if (now - _flushed < FlushMs) return;
+        RandomAccess.FlushToDisk(_file.SafeFileHandle);
+        _flushed = now;
     }
 
     private IEnumerable<Kept> Changed() => _kept.Where(kept => FileStamp.Of(kept.Path) != kept.Stamp);
@@ -156,10 +155,15 @@ public sealed class MergeRollback : IDisposable
     internal List<string> Undo(string? except = null)
     {
         SafeWrite.StopGathering();
-        _file.SetLength(_end);
-        Step();
+        var changed = Changed().Where(kept => !kept.Path.Equals(except, OnDisk.PathCase)).OrderBy(kept => kept.Stamp.Exists).ToList();
+        try
+        {
+            _file.SetLength(_end);
+            Step();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return changed.ConvertAll(kept => Path.GetFileName(kept.Path)); }
         var left = new List<string>();
-        foreach (var kept in Changed().Where(kept => !kept.Path.Equals(except, OnDisk.PathCase)).OrderBy(kept => kept.Stamp.Exists).ToList())
+        foreach (var kept in changed)
             try { Undo(kept); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { left.Add(Path.GetFileName(kept.Path)); }
         return left;
@@ -191,10 +195,10 @@ public sealed class MergeRollback : IDisposable
 
     public void Dispose() => _file.Dispose();
 
-    private static void Delete(FileStream file)
+    private static void Delete(FileStream file) => SafeWrite.TryMove(() =>
     {
         file.SetLength(0);
         file.Dispose();
         SafeWrite.TryDelete(file.Name);
-    }
+    });
 }

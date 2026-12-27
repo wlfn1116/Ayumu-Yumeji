@@ -300,5 +300,6 @@ internal sealed partial class DatabaseTab
         if (last - first > 1) _chosen.UnionWith(Enumerable.Range(first, last - first));
         (_picked[_section.Key], _anchor) = (first, first);
         work.LogPasted(records.Count == 1 ? "record" : "records", lost, lacks);
+        if (last - first < records.Count) work.Log.LogWarning($"Only {last - first} of the {records.Count} copied records {(last - first == 1 ? "was" : "were")} pasted, because this list ends at {last - 1:0000}.");
     }
 }

@@ -19,6 +19,7 @@ public sealed partial class SaveFile
     private int[] _fileParty = [];
     private (int Map, int X, int Y) _filePlace;
     private (string Name, int Level, int Hp) _hero = ("", 0, 0), _fileHero;
+    private (ReadOnlyMemory<byte> Name, int Index)[]? _faces;
     private readonly Dictionary<int, (string? Name, int Level, int Exp, int HpBonus, int Hp, short[] Skills, short[] Equipment)> _fileActors = [];
 
     public bool Dirty => _systemDirty || _inventoryDirty || _locationDirty || _actorsDirty || _mapStateDropped;
@@ -27,7 +28,7 @@ public sealed partial class SaveFile
     {
         (_fileSwitches, _fileVariables) = ([.. Switches], [.. Variables]);
         (_fileItems, _fileUses, _fileGold, _fileParty) = (new(Items), new(_itemUses), Gold, [.. Party]);
-        (_filePlace, _fileHero) = ((MapId, X, Y), _hero);
+        (_filePlace, _fileHero, _faces) = ((MapId, X, Y), _hero, null);
         _timers.Clear();
         _fileActors.Clear();
         foreach (var (id, actor) in Actors) _fileActors[id] = (actor.Name, actor.Level, actor.Exp, actor.HpBonus, actor.Hp, [.. actor.Skills], actor.Equipment);
@@ -61,19 +62,36 @@ public sealed partial class SaveFile
         _actorsDirty = Actors.Any(a => !_fileActors.TryGetValue(a.Key, out var file) || a.Value.Name != file.Name ||
                                        a.Value.Level != file.Level || a.Value.HpBonus != file.HpBonus || a.Value.Hp != file.Hp ||
                                        !a.Value.Skills.SequenceEqual(file.Skills) || !a.Value.Equipment.AsSpan().SequenceEqual(file.Equipment));
-        if (!_actorsDirty) _hero = _fileHero;
+        if (!_actorsDirty && SameLeader) _hero = _fileHero;
     }
+
+    private bool SameLeader => Party.FirstOrDefault() == _fileParty.FirstOrDefault();
 
     private bool Leads(int actor) => Party.Count > 0 && Party[0] == actor;
 
-    public bool SetInParty(int actor, bool on)
+    public bool SetInParty(Database db, int actor, bool on)
     {
         if (actor <= 0 || InParty(actor) == on) return true;
         if (on && Party.Count >= MostParty) return false;
+        int led = Party.FirstOrDefault();
         if (on) Party.Add(actor);
         else Party.Remove(actor);
+        if (Party.FirstOrDefault() is var leader && leader != led)
+            _hero = SameLeader && !_actorsDirty ? _fileHero
+                : Actors.TryGetValue(leader, out var hero) ? (hero.Name ?? db.ActorName(leader), hero.Level, hero.Hp)
+                : ("", 0, 0);
+        _faces = Party.SequenceEqual(_fileParty) ? null : [.. Party.Select(id => Face(db, id))];
         InventoryChanged();
         return true;
+    }
+
+    private (ReadOnlyMemory<byte> Name, int Index) Face(Database db, int actor)
+    {
+        if (_parts.Actors.GetValueOrDefault(actor) is { } own && own.Get(0x15) is { Length: > 0 } face) return (face, own.Int(0x16));
+        var def = LcfSchema.Struct(DbSections.Actors.Struct);
+        return db.Table(DbSections.Actors).GetValueOrDefault(actor) is { } record
+            ? (record.Get(def.Field("face_name")!.Id) ?? default, LcfValue.Int(record, def.Field("face_index")!, db.Is2003))
+            : default;
     }
 
     private static T[] Grown<T>(T[] values, int id)

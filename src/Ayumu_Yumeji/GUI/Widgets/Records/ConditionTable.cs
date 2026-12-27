@@ -61,14 +61,14 @@ internal sealed class ConditionTable(string id)
     {
         var pages = work.Pages;
         int written = 0, left = 0;
-        foreach (var (kind, id, value) in pages.Facts.Where(fact => fact.Value != pages.Beneath(fact.Kind, fact.Id)).OrderBy(fact => fact.Value).ToList())
+        foreach (var (kind, id, value) in pages.Changes.ToList())
         {
-            if (kind != NeedKind.Other && save.Set(kind, id, value)) written++;
+            if (kind != NeedKind.Other && save.Set(work.Game!.Database, kind, id, value)) written++;
             else left++;
         }
         work.SaveChanged();
         var now = work.Pages;
-        work.Pages = PageOverlay.From(now.Under, now.Facts.Where(fact => fact.Value != now.Beneath(fact.Kind, fact.Id)));
+        work.Pages = PageOverlay.From(now.Under, now.Changes);
         work.Log.Log($"Wrote {Words.Counted(written, "change")} into {save.File.Name}; save it on the Save tab to keep them." +
                      (left > 0 ? $" {Words.Counted(left, "change")} couldn't be written (timers, or a party that's already full), so they stay here." : ""));
     }

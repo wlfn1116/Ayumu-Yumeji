@@ -83,7 +83,6 @@ public sealed partial class SaveFile : IPageState
             Actors[id] = new SaveActor
             {
                 Name = Name(c.Get(1)),
-                Title = Name(c.Get(2)),
                 Level = c.Int(0x1F, 1),
                 Exp = c.Int(0x20),
                 HpBonus = c.Int(0x21, -1),
@@ -141,6 +140,10 @@ public sealed partial class SaveFile : IPageState
         ItemCount(item) > 0 || (item > 0 && Party.Exists(id => Actors.TryGetValue(id, out var actor) && Array.Exists(actor.Equipment, worn => worn == item)));
 
     public bool InParty(int actor) => Party.Contains(actor);
+
+    SaveFile IPageState.Save => this;
+
+    IReadOnlyList<int> IPageState.Party => Party;
 
     public int TimerSeconds(int timer) => _timers.TryGetValue(timer, out int seconds) ? seconds : _parts.Inventory.Int(TimerField(timer)) / Fps;
 

@@ -9,12 +9,12 @@ public sealed partial class GameIndex
     private sealed class Tables(TextPart.Collector? texts = null)
     {
         public readonly TextPart.Collector Texts = texts ?? new();
-        public readonly List<Entry> Switches = [], Variables = [], Strings = [], Items = [], Actors = [], Skills = [], States = [], Calls = [];
+        public readonly List<Entry> Switches = [], Variables = [], Strings = [], Items = [], Actors = [], Skills = [], States = [], Calls = [], CommonNames = [];
         public readonly List<Assignment> Assignments = [];
     }
 
     private sealed record Findings(PartInfo Info, Entry[] Switches, Entry[] Variables, Entry[] Strings, Entry[] Items, Entry[] Actors, Entry[] Skills, Entry[] States, Entry[] Calls,
-                                   List<Assignment> Assignments, List<RangeUse> SwitchRanges, List<RangeUse> VariableRanges, List<RangeUse> StringRanges,
+                                   Entry[] CommonNames, List<Assignment> Assignments, List<RangeUse> SwitchRanges, List<RangeUse> VariableRanges, List<RangeUse> StringRanges,
                                    List<MapLink> Links, List<PickedCall> PickedCalls, List<LoopBreak> LoopBreaks, List<WeatherUse> Weathers,
                                    List<VariableTeleport> VariableTeleports, List<CalledTeleport> Called,
                                    List<(int Map, int Events, int Width, int Height)> Sizes, List<(int Map, int Chipset)> Chipsets);
@@ -22,7 +22,7 @@ public sealed partial class GameIndex
     private sealed partial class Part(Encoding encoding, bool is2003, Shared shared, Tables tables)
     {
         public readonly List<Entry> Switches = tables.Switches, Variables = tables.Variables, Strings = tables.Strings, Items = tables.Items,
-                                    Actors = tables.Actors, Skills = tables.Skills, States = tables.States, Calls = tables.Calls;
+                                    Actors = tables.Actors, Skills = tables.Skills, States = tables.States, Calls = tables.Calls, CommonNames = tables.CommonNames;
         public readonly List<RangeUse> SwitchRanges = [], VariableRanges = [], StringRanges = [];
         public readonly List<MapLink> Links = [];
         public readonly List<PickedCall> PickedCalls = [];
@@ -35,6 +35,7 @@ public sealed partial class GameIndex
         public readonly List<int> BattleCalls = [];
         public readonly List<int> PointMaps = [];
         public readonly HashSet<int> MapPictures = [];
+        public readonly HashSet<DbSection> ByVariable = [];
         public readonly List<(int Map, int Events, int Width, int Height)> Sizes = [];
         public readonly List<(int Map, int Chipset)> Chipsets = [];
         public int Events, Commands, CommandTexts;
@@ -52,9 +53,9 @@ public sealed partial class GameIndex
             InOrder(LoopBreaks, loop => loop.At);
             InOrder(Weathers, weather => weather.At);
             var info = new PartInfo(map, Failed, VariableTeleports.Count, Called.Count, Assignments.Count, CommandTexts, tables.Texts.Take(), Events, Commands, Guards.ToArray(),
-                                    ArrivedIds == null ? [] : [.. ArrivedIds.Order()], [.. PointMaps.Distinct()], [.. BattleCalls.Distinct()], [.. MapPictures]);
-            var found = new Findings(info, [.. Switches], [.. Variables], [.. Strings], [.. Items], [.. Actors], [.. Skills], [.. States], [.. Calls], [.. Assignments],
-                                     SwitchRanges, VariableRanges, StringRanges, Links, PickedCalls, LoopBreaks, Weathers, VariableTeleports, Called, Sizes, Chipsets);
+                                    ArrivedIds == null ? [] : [.. ArrivedIds.Order()], [.. PointMaps.Distinct()], [.. BattleCalls.Distinct()], [.. MapPictures], [.. ByVariable]);
+            var found = new Findings(info, [.. Switches], [.. Variables], [.. Strings], [.. Items], [.. Actors], [.. Skills], [.. States], [.. Calls],
+                                     [.. CommonNames], [.. Assignments], SwitchRanges, VariableRanges, StringRanges, Links, PickedCalls, LoopBreaks, Weathers, VariableTeleports, Called, Sizes, Chipsets);
             foreach (var table in UseLists) table.Clear();
             Assignments.Clear();
             return found;
@@ -75,7 +76,7 @@ public sealed partial class GameIndex
             if (name.Length > 0) tables.Texts.Add(new CommandPlace(map, ev, 0, -1), EventName, encoding.GetBytes(name));
         }
 
-        private List<Entry>[] UseLists => [Switches, Variables, Strings, Items, Actors, Skills, States, Calls];
+        private List<Entry>[] UseLists => [Switches, Variables, Strings, Items, Actors, Skills, States, Calls, CommonNames];
 
         public void Take(Part from)
         {
@@ -85,12 +86,14 @@ public sealed partial class GameIndex
             StringRanges.AddRange(from.StringRanges);
             PickedCalls.AddRange(from.PickedCalls);
             LoopBreaks.AddRange(from.LoopBreaks);
+            ByVariable.UnionWith(from.ByVariable);
             CommandTexts += from.CommandTexts;
         }
 
         public void Add(List<Entry> to, int id, CommandPlace at, UseKind kind, int op = 0, int value = int.MinValue)
         {
             if (id > 0) to.Add(new Entry(id, new Use(at, kind, (byte)op, value)));
+            if (kind == UseKind.Pointer) ByVariable.UnionWith(Numbered);
         }
 
         public void Scan(Map map)

@@ -9,7 +9,8 @@ public enum ProblemKind
     OneWay, BlockedChangeable, UnusedSwitch, UnusedVariable, BreakLoop,
 }
 
-public readonly record struct GameProblem(ProblemKind Kind, Func<Func<int, string>, string> What, CommandPlace? At = null, int Switch = 0, int Variable = 0, string Where = "");
+public readonly record struct GameProblem(ProblemKind Kind, Func<Func<int, string>, string> What, CommandPlace? At = null, int Switch = 0, int Variable = 0, string Where = "",
+                                          (DbSection Section, int Id)? Record = null, int Map = 0);
 
 public static class GameProblems
 {
@@ -175,20 +176,22 @@ public static class GameProblems
                 if (!files.TryGetValue(kind, out var names)) files[kind] = names = game.FileNames(place.Folder, kind.Kind);
                 if (names.Contains(place.Name)) continue;
             }
+            if (ResourceUses.SilentWithoutFile(folder, name)) continue;
             missing[(folder, name)] = missing.TryGetValue((folder, name), out var seen) ? seen with { Count = seen.Count + uses.Count } : uses;
         }
         foreach (var ((folder, name), (first, count)) in missing)
             problems.Add(new GameProblem(ProblemKind.MissingFile, _ => $"{folder}\\{name} is missing" + (count > 1 ? $"; {count} places name it." : "."),
-                                         first.At, Where: first.Where));
+                                         first.At, Where: first.Where, Record: first.Record, Map: first.Map));
     }
 
     private static void Unused(GameSnapshot game, GameIndex index, List<GameProblem> problems)
     {
         var db = game.Database;
         var (switches, variables) = (UsedNumbers.Of(index, db, switches: true), UsedNumbers.Of(index, db, switches: false));
-        string unused = $"Has a name, but nothing {(index.Failed.Count > 0 || db.ReadInPart ? "that could be read" : "in the game")} uses it.";
-        foreach (int id in Unused(db.SwitchNames, switches)) problems.Add(new GameProblem(ProblemKind.UnusedSwitch, _ => unused, Switch: id));
-        foreach (int id in Unused(db.VariableNames, variables)) problems.Add(new GameProblem(ProblemKind.UnusedVariable, _ => unused, Variable: id));
+        string Told(DbSection section) => $"Has a name, but {RecordUses.Nothing(index, db, section)}";
+        var (ofSwitch, ofVariable) = (Told(DbSections.Switches), Told(DbSections.Variables));
+        foreach (int id in Unused(db.SwitchNames, switches)) problems.Add(new GameProblem(ProblemKind.UnusedSwitch, _ => ofSwitch, Switch: id));
+        foreach (int id in Unused(db.VariableNames, variables)) problems.Add(new GameProblem(ProblemKind.UnusedVariable, _ => ofVariable, Variable: id));
     }
 
     private static IEnumerable<int> Unused(string[] names, HashSet<int> used)

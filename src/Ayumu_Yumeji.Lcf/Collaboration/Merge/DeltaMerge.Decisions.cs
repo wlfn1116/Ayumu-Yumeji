@@ -87,6 +87,7 @@ public sealed partial class DeltaMerge
     {
         if (change.Part != DeltaChange.FilePart || _game.FileOf(change.File) != null || InUse(_game, change.File) is not { } used || _game.IsRtpFile(used) || _game.IsBaseFile(used) ||
             !string.Equals(InUse(_over, change.File), _over.FileOf(change.File), StringComparison.OrdinalIgnoreCase)) return null;
+        _found.TryAdd(used, FileStamp.Of(used));
         return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Take], $"This game has {Path.GetFileName(used)}, and only one of the two is used.") { Replaces = used };
     }
 
@@ -207,6 +208,7 @@ public sealed partial class DeltaMerge
 
     private (DeltaAction[] Options, string Why) Offered(ItemMerge? merge, DeltaAction act, string clash) => merge switch
     {
+        MapMerge { Another: { } another } => ([DeltaAction.Keep, DeltaAction.Renumber, act, .. merge.Whole == null ? [DeltaAction.Merge] : (DeltaAction[])[]], another),
         not { Whole: null } => ([DeltaAction.Keep, act], merge?.Whole ?? clash),
         MapMerge { Known: true } => ([DeltaAction.Merge, DeltaAction.Keep, act], clash),
         { Known: true } when merge.Changes.All(change => change.Side == MergeSide.Delta && !change.LeftBefore) => ([act], ""),
@@ -225,8 +227,16 @@ public sealed partial class DeltaMerge
         byte[]? merged = was == null || _lost.ContainsKey(Key(change)) ? null : _merged?.Map(change.Id, was.Hash);
         var original = merged != null ? MapOriginal.Of(Read(merged)) : exact ? _originals.Map(change, Read(made)) : null;
         if (_unmarked && exact && _before.TryGetValue(Key(change), out var before)) was ??= before with { LeftOut = null };
-        return new MapMerge(here, mine, made, lcf => renumber.MapBytes(lcf, here), original, was, merged != null, _renames, _reserved.Value, Context);
+        return new MapMerge(here, mine, made, lcf => renumber.MapBytes(lcf, here), original, was, merged != null, _renames, _reserved.Value, Context,
+                            Name(_game, change, here) == change.Name ? null : Another);
+
+        string? Another(MergePick by) => HasOriginalEntry(change, here, by) ? null
+            : $"{(by == MergePick.Here ? "This game" : Words.Capital(Theirs))} may have another map {(by == MergePick.Here && here != change.Id ? $"as {here:0000}" : "under this number")} now: " +
+              "the name is different and most of the original map is gone.";
     }
+
+    private bool HasOriginalEntry(DeltaChange map, int here, MergePick by) =>
+        _treeChanges.TryGetValue(map.Id, out var change) ? by == MergePick.Here && HashOf(_game, change, here) == change.Base : by == MergePick.Delta && map.Kind == DeltaKind.Changed;
 
     private MergeContext Context => _context ??= new(Theirs, _game.Encoding, _game.Database.Is2003)
     {

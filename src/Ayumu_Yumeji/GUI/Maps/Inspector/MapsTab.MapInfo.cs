@@ -76,7 +76,7 @@ internal sealed partial class MapsTab
         FactName("Parallax background", framed: true);
         string picture = settings.HasParallax ? settings.ParallaxName : "";
         ImGui.SetNextItemWidth(Fill);
-        if (NamePicker.File("##parallax", ref picture, work, "Panorama", Words.None)) to = to with { HasParallax = picture.Length > 0, ParallaxName = Stored(picture) };
+        if (NamePicker.File("##parallax", ref picture, work, "Panorama", Words.None)) to = to with { HasParallax = picture.Length > 0, ParallaxName = work.Stored(picture) };
         if (settings.HasParallax) to = DrawParallaxRows(settings, to);
         if (info != null)
         {
@@ -93,7 +93,7 @@ internal sealed partial class MapsTab
     {
         FactName("Name", framed: true);
         ImGui.SetNextItemWidth(Fill);
-        if (Input("##map_name", ref _mapName) && Stored(_mapName) is var name && name != info.Name)
+        if (Input("##map_name", ref _mapName) && work.Stored(_mapName) is var name && name != info.Name)
         {
             tree.Rename(info.Id, name);
             TreeChanged();
@@ -159,7 +159,7 @@ internal sealed partial class MapsTab
             ImGui.PopID();
             ImGui.BeginDisabled(Locked);
         }
-        if (musicSet) game.Tree.SetMusic(info.Id, musicType, music);
+        if (musicSet) game.Tree.SetMusic(info.Id, musicType, work.Stored(music));
         if (musicType != 2 || ResourceUses.IsNone(music)) return;
         foreach (var part in LcfSchema.Struct("Music").Fields)
         {
@@ -185,7 +185,7 @@ internal sealed partial class MapsTab
             ImGui.SetNextItemWidth(Fill);
             backSet |= NamePicker.File("##background", ref backdrop, work, "Backdrop", Words.None);
         }
-        if (backSet) tree.SetBackground(info.Id, backType, backdrop);
+        if (backSet) tree.SetBackground(info.Id, backType, work.Stored(backdrop));
     }
 
     private static void DrawAccessRows(MapTree tree, MapInfo info)

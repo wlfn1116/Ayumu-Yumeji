@@ -18,6 +18,8 @@ public sealed partial class GameIndex
     public Dictionary<int, List<Use>> Skills { get; } = [];
     public Dictionary<int, List<Use>> States { get; } = [];
     public Dictionary<int, List<Use>> CommonEventCalls { get; } = [];
+    public Dictionary<int, List<Use>> CommonEventNames { get; } = [];
+    public HashSet<DbSection> ByVariable { get; } = [];
     public List<RangeUse> SwitchRanges { get; } = [];
     public List<RangeUse> VariableRanges { get; } = [];
     public List<RangeUse> StringRanges { get; } = [];
@@ -80,6 +82,7 @@ public sealed partial class GameIndex
         public readonly HashSet<int> Starters = [.. Switched.SelectMany(item => item.Switches)];
         public readonly ConcurrentDictionary<int, CommandWrites?> Arrivals = new();
         public readonly ConcurrentDictionary<int, SwitchChanges> SwitchesBy = new();
+        public readonly ConcurrentDictionary<byte[], byte[][]> RouteNames = new(BytesComparer.Instance);
         private CommonEffects? _picking;
         private PageCalls? _started;
         private List<TroopPage>? _battlePages;
@@ -306,6 +309,8 @@ public sealed partial class GameIndex
             foreach (var use in list) yield return use;
         foreach (var range in Ranges(section))
             if (id >= range.First && id <= range.Last) yield return new Use(range.At, range.Kind, range.Op, range.Value);
+        if (section != DbSections.CommonEvents || !CommonEventNames.TryGetValue(id, out var names)) yield break;
+        foreach (var use in names) yield return use;
     }
 
     public static long Hits(int low, int high, IEnumerable<Need> needs) =>

@@ -265,6 +265,7 @@ public static partial class ManiacExpression
         {
             if (node.Kids.Length > 0 && node.Kids[0] is { } first && IsLiteral(first.Op) && node.Op is Op.Var or Op.Switch or Op.VarIndirect or Op.SwitchIndirect)
                 yield return (node.Op is Op.Switch ? NeedKind.Switch : NeedKind.Variable, first.Value);
+            if (node is { Op: Op.Function, Value: ItemFunction, Kids: [{ Op: var index, Value: >= 1 and var item }, ..] } && IsLiteral(index)) yield return (NeedKind.Item, item);
             foreach (var kid in node.Kids)
                 foreach (var read in Reads(kid)) yield return read;
         }
@@ -276,7 +277,7 @@ public static partial class ManiacExpression
             (ItemFunction, [var item, { Op: Op.U8, Value: var field }]) => Value(item, state) is int number ? Items(number, field, state) : null,
             (ActorFunction or MemberFunction, [var who, { Op: Op.U8, Value: var field }]) =>
                 Value(who, state) is int index ? Stat(call.Value == MemberFunction, index, field, state) : null,
-            (MiscFunction, [{ Op: Op.U8, Value: var field }]) => PageRules.SaveBeneath(state) is { } save ? field switch { 0 => save.Gold, 2 => save.Party.Count, 3 => save.SaveCount, _ => null } : null,
+            (MiscFunction, [{ Op: Op.U8, Value: var field }]) => state.Save is { } save ? field switch { 0 => save.Gold, 2 => state.Party.Count, 3 => save.SaveCount, _ => null } : null,
             (MinFunction, [var a, var b]) => Both(a, b, state, (x, y) => Math.Min(x, y)),
             (MaxFunction, [var a, var b]) => Both(a, b, state, (x, y) => Math.Max(x, y)),
             (AbsFunction, [var a]) => Value(a, state) is int x ? (int)Math.Abs((long)x) : null,
@@ -287,22 +288,24 @@ public static partial class ManiacExpression
 
         private static int? Items(int item, int field, IPageState state)
         {
-            if (PageRules.SaveBeneath(state) is not { } save) return null;
-            if (field == CountField) return save.ItemCount(item);
+            if (state.Save is not { } save) return null;
+            if (field == CountField) return state.Held(item) == save.Held(item) ? save.ItemCount(item) : state.Held(item) ? 1 : 0;
             if (field != EquipCountField) return null;
             int worn = 0;
-            foreach (int member in save.Party)
+            foreach (int member in state.Party)
             {
                 if (!save.Actors.TryGetValue(member, out var actor)) return null;
-                worn += actor.Equipment.Count(slot => slot == item);
+                worn += actor.Equipment.Count(slot => Worn(slot, state, save) == item);
             }
             return worn;
         }
 
+        private static int Worn(int item, IPageState state, SaveFile save) => save.Held(item) && !state.Held(item) ? 0 : item;
+
         private static int? Stat(bool member, int index, int field, IPageState state)
         {
-            if (PageRules.SaveBeneath(state) is not { } save) return null;
-            int id = member ? (index >= 0 && index < save.Party.Count ? save.Party[index] : -1) : index;
+            if (state.Save is not { } save) return null;
+            int id = member ? (index >= 0 && index < state.Party.Count ? state.Party[index] : -1) : index;
             if (!save.Actors.TryGetValue(id, out var actor)) return null;
             return field switch
             {
@@ -311,7 +314,7 @@ public static partial class ManiacExpression
                 2 => actor.Hp,
                 IdField => id,
                 >= FirstEquipmentField and < FirstEquipmentField + EquipmentSlots when field - FirstEquipmentField < actor.Equipment.Length =>
-                    actor.Equipment[field - FirstEquipmentField],
+                    actor.Equipment[field - FirstEquipmentField] is var worn && state.Party.Contains(id) ? Worn(worn, state, save) : worn,
                 _ => null,
             };
         }

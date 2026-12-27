@@ -116,14 +116,15 @@ internal sealed partial class ItemCompare
 
     private void DrawWhole()
     {
-        if (_merge!.Whole is { } whole)
+        if ((_merge!.Whole ?? _map!.Another) is { } why)
         {
-            WrappedText(Yellow, whole);
-            if (ImGui.RadioButton("This game's map", _merge.Pick == MergePick.Here)) ChooseWhole(MergePick.Here);
-            ImGui.SameLine(0, OptionGap);
-            if (ImGui.RadioButton($"{Theirs} map", _merge.Pick == MergePick.Delta)) ChooseWhole(MergePick.Delta);
-            return;
+            WrappedText(Yellow, why);
+            var row = new OptionRow();
+            if (row.Radio("This game's map", _merge.Pick == MergePick.Here)) ChooseWhole(MergePick.Here);
+            if (row.Radio($"{Theirs} map", _merge.Pick == MergePick.Delta)) ChooseWhole(MergePick.Delta);
+            DrawAsNew(ref row, _of!.Item!);
         }
+        if (_merge.Whole != null) return;
         DrawFilter(Fill);
         float room = ImGui.GetContentRegionAvail().X, half = MathF.Floor((room - ImGui.GetStyle().ItemSpacing.X) * 0.5f);
         bool beside = half >= BulkWidth;

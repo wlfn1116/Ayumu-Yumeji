@@ -14,23 +14,21 @@ public static class Experience
 
     public static int Total(int level, int start, int extra, int correction, (bool Is2003, int Most) rules)
     {
-        int steps = level - 1;
-        long sum = 0;
-        if (rules.Is2003)
-        {
-            for (int i = 1; i <= steps; i++) sum += start + (long)i * extra + correction;
-        }
+        int steps = Math.Max(0, level - 1);
+        Int128 sum = 0;
+        if (rules.Is2003) sum = steps * ((Int128)start + correction) + steps * (steps + 1L) / 2 * (Int128)extra;
+        else if (start == 0) sum = steps * (Int128)correction;
         else
         {
             // Keep the game's order of operations. Any other order rounds differently.
             double value = start, rate = 1.5 + extra * 0.01;
-            for (int i = 0; i < steps; i++)
+            for (int i = 0; i < steps && (sum < rules.Most || rate < 1); i++)
             {
                 sum += (long)Math.Min(correction + value, int.MaxValue);
                 value *= rate;
                 rate = (level * 0.002 + 0.8) * (rate - 1) + 1;
             }
         }
-        return (int)Math.Clamp(sum, int.MinValue, rules.Most);
+        return (int)Int128.Clamp(sum, int.MinValue, rules.Most);
     }
 }

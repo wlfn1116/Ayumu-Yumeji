@@ -37,5 +37,7 @@ public sealed class CommandMerge : LineMerge<EventCommand>
 
     private protected override bool Stands(EventCommand[] list, int from, int to) => to > from && LineDiff.IsWhole(list, from, to);
 
+    private protected override bool HasContent(EventCommand line) => line.Args.Length > 0 || line.RawText.Length > 0;
+
     private protected override int Owner(EventCommand[] list, int line) => CommandEdit.Head(list, line);
 }

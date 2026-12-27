@@ -88,7 +88,7 @@ public sealed partial class Game
             ldb = Layered("EASY_RT.edb") ?? throw new FileNotFoundException("The folder has no RPG_RT.ldb.");
             lmt = Layered("EASY_RT.emt") ?? throw new FileNotFoundException("The folder has no RPG_RT.lmt.");
         }
-        var ini = ReadIni(Layered("RPG_RT.ini"), out bool utf8);
+        var ini = ReadIni(Layered("RPG_RT.ini"), out bool utf8, out bool utf16);
         if (!ini.TryGetValue("encoding", out string? named) || !int.TryParse(named, out int stated) || Transcode.Known(stated) == null) stated = 0;
         if (codePage == 0) codePage = stated;
         if (Transcode.Known(codePage) == null) codePage = 0;
@@ -101,7 +101,7 @@ public sealed partial class Game
         if (ini.TryGetValue("gametitle", out string? raw) && raw.Length > 0)
         {
             byte[] bytes = Encoding.Latin1.GetBytes(raw);
-            title = (utf8 ? Encoding.UTF8 : known ? iniEncoding : Guess(bytes)).GetString(bytes);
+            title = (utf8 || utf16 ? Encoding.UTF8 : known ? iniEncoding : Guess(bytes)).GetString(bytes);
         }
         var database = Database.Load(ldb!, encoding);
         var game = new Game
@@ -199,10 +199,10 @@ public sealed partial class Game
     }
 
     // Read as Latin-1 to keep the raw bytes. The game's code page isn't known yet, so the title is decoded later.
-    internal static Dictionary<string, string> ReadIni(string? path, out bool utf8)
+    internal static Dictionary<string, string> ReadIni(string? path, out bool utf8, out bool utf16)
     {
         var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        utf8 = false;
+        utf8 = utf16 = false;
         if (path == null) return keys;
         byte[] bytes;
         try { bytes = File.ReadAllBytes(path); }
@@ -211,8 +211,8 @@ public sealed partial class Game
             CouldNotRead(Path.GetFileName(path), ex.Message);
             return keys;
         }
-        utf8 = LooksUtf8(bytes);
-        foreach (string line in Encoding.Latin1.GetString(bytes).Split('\n'))
+        (utf8, utf16) = (LooksUtf8(bytes), IniText.IsUtf16(bytes));
+        foreach (string line in Encoding.Latin1.GetString(IniText.FromUtf16(bytes, Encoding.UTF8)).Split('\n'))
         {
             int eq = line.IndexOf('=');
             if (eq > 0) keys.TryAdd(line[..eq].Trim().ToLowerInvariant(), line[(eq + 1)..].Trim(IniBlanks));
@@ -233,7 +233,7 @@ public sealed partial class Game
         name = Find(Folder, name) is { } found ? Path.GetFileName(found) : name;
         string path = FileOf(name) ?? Path.Combine(Folder, name), target = Path.Combine(WriteFolder, name);
         var stamp = FileStamp.None;
-        var ini = IniOf(name, File.Exists(path) ? FileStamp.Read(path, out stamp) : []);
+        var ini = IniOf(name, File.Exists(path) ? IniText.FromUtf16(FileStamp.Read(path, out stamp), IniEncoding) : []);
         edit(ini);
         SafeWrite.Over(target, Delta == null ? null : Under(name), ini.ToBytes(), keep, stamp);
         _runtime = null;

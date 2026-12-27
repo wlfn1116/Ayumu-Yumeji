@@ -5,8 +5,10 @@ public interface IPageState
     bool Switch(int id);
     int Variable(int id);
     bool Held(int item);
-    bool InParty(int actor);
+    IReadOnlyList<int> Party { get; }
+    bool InParty(int actor) => Party.Contains(actor);
     int TimerSeconds(int timer);
+    SaveFile? Save => null;
 }
 
 public static class PageRules
@@ -16,13 +18,6 @@ public static class PageRules
         int[] members = [.. party.Where(actors.ContainsKey)];
         return new Fresh(members, [.. members.SelectMany(id => actors[id].Equipment).Select(id => (int)id).Where(items.ContainsKey)]);
     }
-
-    public static SaveFile? SaveBeneath(IPageState state) => state switch
-    {
-        SaveFile save => save,
-        PageOverlay overlay => SaveBeneath(overlay.Under),
-        _ => null,
-    };
 
     public static bool Holds(PageCondition c, IPageState state, bool is2003) =>
         ((c.Flags & PageCondition.UsesSwitchA) == 0 || state.Switch(c.SwitchA)) &&
@@ -81,7 +76,7 @@ public static class PageRules
         public bool Switch(int id) => false;
         public int Variable(int id) => 0;
         public bool Held(int item) => worn.Contains(item);
-        public bool InParty(int actor) => party.Contains(actor);
+        public IReadOnlyList<int> Party => party;
         public int TimerSeconds(int timer) => 0;
     }
 }

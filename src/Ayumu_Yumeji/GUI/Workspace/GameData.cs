@@ -93,9 +93,9 @@ internal sealed partial class GameData(string configDir, string key)
     {
         if (OwnFile.Read(path) is not { } text) return otherwise;
         try { return JsonSerializer.Deserialize(text, type) ?? otherwise; }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            OwnFile.StartOver(path, ex.Message);
+            OwnFile.StartOver(path, "it's damaged");
             return null;
         }
     }

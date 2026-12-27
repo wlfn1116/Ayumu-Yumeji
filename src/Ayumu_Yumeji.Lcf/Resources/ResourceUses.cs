@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
 
-public readonly record struct ResourceUse(string Folder, string Name, CommandPlace? At, string Where = "");
+public readonly record struct ResourceUse(string Folder, string Name, CommandPlace? At, string Where = "", (DbSection Section, int Id)? Record = null, int Map = 0);
 
 public readonly record struct FileUses(ResourceUse First, int Count);
 
@@ -12,6 +12,8 @@ public static class ResourceUses
     public const string FontFolder = "Font";
 
     public static bool IsNone(string name) => name.Length == 0 || name == Words.Silence;
+
+    public static bool SilentWithoutFile(string folder, string name) => folder is "Music" or "Sound" && name is ['(', .., ')'];
 
     public static bool ReplacesName(EventCommand command) => command.Code == Cmd.ShowPicture && command.Arg(18) > 0 && command.Arg(19) != 0;
 
@@ -73,7 +75,7 @@ public static class ResourceUses
 
     public static void InMap(Map map, Encoding encoding, Action<ResourceUse> found, Func<byte[], string>? decode = null)
     {
-        if (map.HasParallax && !IsNone(map.ParallaxName)) found(new ResourceUse("Panorama", map.ParallaxName, null, $"Map {map.Id:0000}: background"));
+        if (map.HasParallax && !IsNone(map.ParallaxName)) found(new ResourceUse("Panorama", map.ParallaxName, null, $"Map {map.Id:0000}: background", Map: map.Id));
         foreach (var ev in map.Events.Values) InEvent(ev, map.Id, encoding, found, decode);
     }
 
@@ -137,8 +139,8 @@ public static class ResourceUses
 
     public static IEnumerable<ResourceUse> InMapSettings(int id, int musicType, string music, int backgroundType, string background)
     {
-        if (musicType == 2 && !IsNone(music)) yield return new ResourceUse("Music", music, null, $"Map {id:0000}: BGM");
-        if (backgroundType == 2 && !IsNone(background)) yield return new ResourceUse("Backdrop", background, null, $"Map {id:0000}: battle background");
+        if (musicType == 2 && !IsNone(music)) yield return new ResourceUse("Music", music, null, $"Map {id:0000}: BGM", Map: id);
+        if (backgroundType == 2 && !IsNone(background)) yield return new ResourceUse("Backdrop", background, null, $"Map {id:0000}: battle background", Map: id);
     }
 
     public static IEnumerable<ResourceUse> InDatabase(IReadOnlyDictionary<int, ReadOnlyMemory<byte>?> parts, Encoding encoding, bool is2003) =>
@@ -151,15 +153,15 @@ public static class ResourceUses
         var def = LcfSchema.Struct(section.Struct);
         if (section.IsTable)
             foreach (var (id, record) in LcfIO.ReadItems(bytes))
-                Walk(record, def, encoding, is2003, $"{section.Label} {id:0000}", uses, section == DbSections.CommonEvents ? id : 0);
-        else Walk(LcfIO.ReadStruct(bytes), def, encoding, is2003, section.Label, uses, 0);
+                Walk(record, def, encoding, is2003, $"{section.Label} {id:0000}", uses, (section, id));
+        else Walk(LcfIO.ReadStruct(bytes), def, encoding, is2003, section.Label, uses, (section, 0));
         return uses;
     }
 
     public static Dictionary<int, ReadOnlyMemory<byte>?> Parts(Database database) =>
         DbSections.All.ToDictionary(section => section.Chunk, section => database.Raw.Get(section.Chunk));
 
-    private static void Walk(ChunkList record, StructDef def, Encoding encoding, bool is2003, string where, List<ResourceUse> uses, int commonEvent)
+    private static void Walk(ChunkList record, StructDef def, Encoding encoding, bool is2003, string where, List<ResourceUse> uses, (DbSection Section, int Id) of)
     {
         string At(FieldDef field) => $"{where}: {field.LabelFor(is2003)}";
         foreach (var field in def.Fields)
@@ -169,18 +171,18 @@ public static class ResourceUses
             {
                 case FieldKind.Text when field.Of.Length > 0:
                     if (record.Get(field.Id) is { Length: > 0 } text && encoding.GetString(text.Span) is var name && !IsNone(name))
-                        uses.Add(new ResourceUse(FolderOf(def, field, record), name, null, At(field)));
+                        uses.Add(new ResourceUse(FolderOf(def, field, record), name, null, At(field), of));
                     break;
                 case FieldKind.Struct when record.Get(field.Id) is { } inner:
-                    Walk(LcfIO.ReadStruct(inner), LcfSchema.Struct(field.Of), encoding, is2003, At(field), uses, 0);
+                    Walk(LcfIO.ReadStruct(inner), LcfSchema.Struct(field.Of), encoding, is2003, At(field), uses, of);
                     break;
                 case FieldKind.Records when record.Get(field.Id) is { } records:
                     foreach (var (id, sub) in LcfIO.ReadItems(records))
-                        Walk(sub, LcfSchema.Struct(field.Of), encoding, is2003, $"{At(field)} {id}", uses, 0);
+                        Walk(sub, LcfSchema.Struct(field.Of), encoding, is2003, $"{At(field)} {id}", uses, of);
                     break;
                 case FieldKind.Commands when record.Get(field.Id) is { } list:
-                    InCommands(EventCommand.ReadList(list), encoding, new CommandPlace(0, commonEvent, 0, 0), use =>
-                        uses.Add(commonEvent > 0 ? use : new ResourceUse(use.Folder, use.Name, null, $"{where}, line {use.At!.Value.Line + 1}")));
+                    InCommands(EventCommand.ReadList(list), encoding, new CommandPlace(0, of.Id, 0, 0), use =>
+                        uses.Add(of.Section == DbSections.CommonEvents ? use : new ResourceUse(use.Folder, use.Name, null, $"{where}, line {use.At!.Value.Line + 1}", of)));
                     break;
             }
         }

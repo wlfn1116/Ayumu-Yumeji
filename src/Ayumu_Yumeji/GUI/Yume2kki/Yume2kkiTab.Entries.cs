@@ -9,7 +9,9 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class Yume2kkiTab
 {
-    private void DrawPanes(Game game)
+    private static float MostGroups(float room) => MathF.Max(Em(10f), room - Em(24f));
+
+    private void DrawPanes(Game game, bool quick)
     {
         var style = ImGui.GetStyle();
         float height = MathF.Floor(MathF.Max(ImGui.GetContentRegionAvail().Y, ImGui.GetFrameHeightWithSpacing() * 10f));
@@ -17,11 +19,12 @@ internal sealed partial class Yume2kkiTab
         foreach (var line in _lines) (name, count) = (MathF.Max(name, TextWidth(line.Name)), MathF.Max(count, TextWidth(line.Count)));
         float natural = name + count + (Viewing ? 0f : TextWidth("100%")) + (Unlocking ? Toggle(named: false) : 0f) +
                         GroupColumns * (style.CellPadding.X * 2f + 1f) + style.ScrollbarSize;
-        float most = MathF.Max(Em(10f), ImGui.GetContentRegionAvail().X - Em(24f));
+        if (quick) natural = MathF.Max(natural, QuickWidth);
+        float most = MostGroups(ImGui.GetContentRegionAvail().X);
         var width = PaneSize.Of(natural + _wider, MathF.Min(natural, most), most);
         ImGui.BeginGroup();
-        DrawGroups(new Vector2(width.Shown, MathF.Max(ImGui.GetFrameHeightWithSpacing() * 4f, height - (Unlocking ? _quick + style.ItemSpacing.Y : 0f))), name);
-        if (Unlocking && work.Save is { } save)
+        DrawGroups(new Vector2(width.Shown, MathF.Max(ImGui.GetFrameHeightWithSpacing() * 4f, height - (quick ? _quick + style.ItemSpacing.Y : 0f))), name);
+        if (quick && work.Save is { } save)
         {
             DrawQuick(game, save, width.Shown);
             Remember(ref _quick, ImGui.GetItemRectSize().Y);

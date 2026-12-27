@@ -21,7 +21,7 @@ internal static class GameIdentity
         uint[] print = Fingerprint(game);
         var here = entries.FindAll(e => IsAt(e, folder));
         var gone = entries.Where((e, at) => e.Print[0] == print[0] && Similarity(e.Print, print) >= Elsewhere &&
-                                            (entries.FindLastIndex(other => IsAt(other, e.Folder)) > at || !Directory.Exists(e.Folder)));
+                                            (entries.FindLastIndex(other => IsAt(other, e.Folder)) > at || !SafeWrite.Reaches(e.Folder, folder) || !Directory.Exists(e.Folder)));
         string key = open ?? (Closest(here.Where(e => Shared(e.Print, print) >= AtFolder), print) ?? Closest(gone, print))?.Key
             ?? (here.Count == 0 ? Legacy(folder, configDir) : null) ?? NewKey(folder);
         entries.RemoveAll(e => e.Key == key);
@@ -120,7 +120,7 @@ internal static class GameIdentity
             return entries;
         }
         while (lines.ReadLine() is { } line)
-            if (line.Split('\t') is [var key, var folder, var print] &&
+            if (line.Split('\t') is [var key, { Length: > 0 } folder, var print] &&
                 print.Split(',').Select(n => uint.TryParse(n, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint v) ? v : 0u).ToArray() is { Length: Hashes } numbers)
                 entries.Add(new Entry(key, folder, numbers));
         return entries;

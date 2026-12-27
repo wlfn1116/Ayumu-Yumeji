@@ -34,7 +34,7 @@ internal sealed partial class MapsTab
         _tabs.Restore(work.Settings.MapTabs, work.Settings.MapId, game.HasMap);
         if (_tabs.Current == null)
         {
-            int first = game.HasMap(game.Tree.StartMap) ? game.Tree.StartMap : game.MapFiles.Keys.DefaultIfEmpty(0).Min();
+            int first = game.HasMap(game.Tree.StartMap) ? game.Tree.StartMap : game.RemainingMaps.Select(map => map.Key).DefaultIfEmpty(0).Min();
             if (first > 0) _tabs.Open(first);
         }
         Follow(game);

@@ -118,6 +118,11 @@ public sealed partial class MapMerge
         foreach (var ev in result.Events.Values.Where(_ => fresh.Count > 0))
             foreach (int used in OwnUses(ev).Distinct().Where(fresh.Contains))
                 problems.Add(new($"{MapEvent.DefaultName(ev.Id)} uses {MapEvent.DefaultName(used)}, which wasn't on this map before. It's {Theirs}'s event now.", ev.Id, used));
+        var replaced = _replaced.Where(id => arrived.GetValueOrDefault(id)?.Pick == MergePick.Delta).ToHashSet();
+        foreach (var ev in result.Events.Values.Where(_ => replaced.Count > 0))
+            foreach (int used in OwnUses(ev).Distinct().Where(replaced.Contains))
+                if (There.Events.GetValueOrDefault(ev.Id) is not { } there || !Uses([there]).Contains(used))
+                    problems.Add(new($"{MapEvent.DefaultName(ev.Id)} uses {MapEvent.DefaultName(used)}, which {Theirs} has replaced with another event.", ev.Id, used));
         foreach (var (from, to) in FinalNumbers())
             foreach (var (who, _) in Context.Outside().Where(outside => EventNumbers.Uses(outside.Commands, Here.Id, from, Context.Is2003)))
                 problems.Add(new($"{who} uses {MapEvent.DefaultName(from)}, but {Theirs}'s event is {MapEvent.DefaultName(to)} here.", to));

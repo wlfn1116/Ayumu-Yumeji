@@ -216,5 +216,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
         if (problem.At is { } at) work.Open(at);
         else if (problem.Switch > 0) work.OpenRecord(DbSections.Switches, problem.Switch);
         else if (problem.Variable > 0) work.OpenRecord(DbSections.Variables, problem.Variable);
+        else if (problem.Record is var (section, id)) work.OpenRecord(section, id);
+        else work.OpenMap(new MapTarget(problem.Map, -1, -1));
     }
 }

@@ -29,7 +29,7 @@ public sealed partial class ProgressScan
         public readonly Dictionary<int, Dictionary<int, HashSet<int>>> Named = [], Stepped = [];
         public readonly Dictionary<int, int> EventCounts = [];
         public readonly List<(int Map, int Event, int X, int Y)> Squares = [];
-        public readonly Dictionary<int, CommandPlace> FirstWrite = [];
+        public readonly Dictionary<int, Dictionary<VariableWrite, CommandPlace>> FirstWrites = [];
         public readonly HashSet<int> Replays = [];
         public bool Whole = true;
 
@@ -221,7 +221,7 @@ public sealed partial class ProgressScan
         {
             int target = c.Arg(1);
             Writes[target]++;
-            if (at.Map != 0) FirstWrite[target] = FirstWrite.TryGetValue(target, out var known) ? Earlier(known, at) : at;
+            if (at.Map != 0) Remember(FirstWrites, target, VariableWrite.Of(c), at);
             _page.Written.Add(target);
             if (c.Arg(4) != 0) return;
             bool noted = at.Map != 0 && !scratch[target];

@@ -102,7 +102,7 @@ internal sealed partial class MapsTab
         ImGui.SetNextItemWidth(oneLine ? -beside : Fill);
         ImGui.BeginDisabled(Locked);
         ImGui.PushID(_headId);
-        if (InputHint("##event_name", "Name", ref _headName) && Stored(_headName) is var name && name != ev.Name)
+        if (InputHint("##event_name", "Name", ref _headName) && work.Stored(_headName) is var name && name != ev.Name)
         {
             var before = ev.Clone();
             ev.Name = name;

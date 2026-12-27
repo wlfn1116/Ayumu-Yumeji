@@ -61,6 +61,7 @@ internal sealed class EndingDialog : EventDialog
         Row("Name");
         if (DialogOpening) ImGui.SetKeyboardFocusHere();
         Input("##name", ref _ending.Name);
+        StoredNote("name", _ending.Name, game.Encoding, Field, _label);
         if (_ev != null && _page != null)
         {
             PageRow(_ev, ref _page);
@@ -116,6 +117,7 @@ internal sealed class EndingDialog : EventDialog
         FormLabel("Message", _label);
         InputLines("##refusal", ref _ending.Refusal, new Vector2(Field, LinesTall(2)));
         ImGui.EndDisabled();
+        if (!_ending.Hidden) StoredNote("message", _ending.Refusal, game.Encoding, Field, _label);
     }
 
     private void DrawCredits()

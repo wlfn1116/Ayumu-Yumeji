@@ -16,9 +16,7 @@ internal static partial class Platform
 
     public static readonly (string Name, string Url, string Text)[] MadeWith =
     [
-        ("Concentus", "https://github.com/lostromb/concentus", "By Logan Stromberg, for Opus sounds; under the BSD 3-Clause License"),
         ("NLayer", "https://github.com/naudio/NLayer", "By Mark Heath and Andrew Ward, for MP3 sounds; under the MIT License"),
-        ("NVorbis", "https://github.com/NVorbis/NVorbis", "By Andrew Ward, for Ogg Vorbis sounds; under the MIT License"),
         ("MeltySynth", "https://github.com/sinshu/meltysynth", "By Nobuaki Tanaka, for MIDI music; under the MIT License"),
         ("Lucide", "https://lucide.dev", "The icons on the buttons, by the Lucide contributors, under the ISC License, and by Cole Bemis, under the MIT License"),
         ("VL Gothic", "http://vlgothic.dicey.org", "The font for messages and code, by Daisuke Suzuki and the M+ Fonts Project, under the VL Gothic font licence"),

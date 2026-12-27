@@ -159,8 +159,7 @@ internal sealed partial class SoundPlayer
     {
         byte[] file = File.ReadAllBytes(path);
         return WaveUnpacker.Retimed(file, tempo)
-            ?? (WaveUnpacker.Unpack(path) is { } unpacked ? WaveUnpacker.Retimed(unpacked, tempo) : null)
-            ?? (Decoded(path) is { } decoded ? WaveUnpacker.Retimed(decoded, tempo) : null);
+            ?? ((WaveUnpacker.Unpack(path) ?? WaveUnpacker.UnpackOgg(file) ?? Decoded(path)) is { } wave ? WaveUnpacker.Retimed(wave, tempo) : null);
     }
 
     private static byte[]? Decoded(string path)

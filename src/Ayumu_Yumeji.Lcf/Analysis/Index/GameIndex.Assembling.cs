@@ -5,7 +5,7 @@ namespace Ayumu_Yumeji.Lcf;
 public sealed partial class GameIndex
 {
     private sealed record PartInfo(int Map, bool Failed, int Teleports, int Called, int Assignments, int CommandTexts, TextPart? Text,
-                                   int Events, int Commands, Guard[] Guards, int[] Arrived, int[] PointMaps, int[] BattleCalls, int[] MapPictures);
+                                   int Events, int Commands, Guard[] Guards, int[] Arrived, int[] PointMaps, int[] BattleCalls, int[] MapPictures, DbSection[] ByVariable);
 
     private readonly record struct Slot(int Map, Findings? Fresh, int Old);
 
@@ -69,6 +69,7 @@ public sealed partial class GameIndex
                 () => Join(index => index.Skills, part => part.Skills),
                 () => Join(index => index.States, part => part.States),
                 () => Join(index => index.CommonEventCalls, part => part.Calls),
+                () => Join(index => index.CommonEventNames, part => part.CommonNames),
                 () => Join(index => index.SwitchRanges, part => part.SwitchRanges, range => range.At),
                 () => Join(index => index.VariableRanges, part => part.VariableRanges, range => range.At),
                 () => Join(index => index.StringRanges, part => part.StringRanges, range => range.At),
@@ -148,6 +149,7 @@ public sealed partial class GameIndex
                 _index.BattleCalls.UnionWith(info.BattleCalls);
                 _index.PointMaps.UnionWith(info.PointMaps);
                 _index.MapPictures.UnionWith(info.MapPictures);
+                _index.ByVariable.UnionWith(info.ByVariable);
                 _index.EventCount += info.Events;
                 _index.CommandCount += info.Commands;
                 _index.CommandTexts += info.CommandTexts;

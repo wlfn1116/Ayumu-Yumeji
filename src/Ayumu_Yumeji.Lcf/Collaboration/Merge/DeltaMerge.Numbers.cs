@@ -106,6 +106,7 @@ public sealed partial class DeltaMerge
         _given.Clear();
         foreach (var item in _settled)
             if (Group(item.Change) is { } group) _given.Add((group, item.To));
+        foreach (var translation in _translations.Keys) _given.Add((Maps, DeltaFolder.TranslatedMap(translation.Change)));
         foreach (var item in _items)
         {
             item.To = item.Action switch
@@ -127,7 +128,8 @@ public sealed partial class DeltaMerge
     {
         int map = DeltaFolder.TranslatedMap(translation.Change), to = Renumbering().Get(Maps, map);
         translation.To = to == map ? translation.Match : to;
-        if (translation.To == translation.Match) translation.Turn(options, why);
+        if (to == map && _items.Concat(_settled).Any(item => Moved(item) && Group(item.Change) == Maps && item.To == map)) translation.Turn([DeltaAction.Keep], "");
+        else if (translation.To == translation.Match) translation.Turn(options, why);
         else if (_game.FileOf(DeltaFolder.FileFor(translation.Change.File, to)) == null) translation.Turn([DeltaAction.Renumber], "");
         else translation.Turn([DeltaAction.Keep, DeltaAction.Renumber], AnotherFile);
     }

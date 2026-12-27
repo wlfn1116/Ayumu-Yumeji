@@ -186,16 +186,19 @@ internal sealed partial class ItemCompare
                     if (pick == MergePick.Parts) _commands.GoToOpen();
                 }
         if (mixed) row.Radio(MixedAs, active: true);
-        if (change == null && item.Options.Contains(DeltaAction.Renumber) && item.Theirs != DeltaAction.Renumber)
-        {
-            string label = CollaborationTab.Label(_merge!.Theirs, item, DeltaAction.Renumber);
-            if (row.Radio(label, item.Action == DeltaAction.Renumber && !waits)) Decide(label, null, () => item.Pick(DeltaAction.Renumber));
-        }
+        if (change == null) DrawAsNew(ref row, item);
         string note = open > 0 ? $"{open} to choose" : why;
         if (note.Length == 0) return;
         row.Place(TextWidth(note));
         ImGui.AlignTextToFramePadding();
         TextFitted(open > 0 ? Yellow : Gray, note);
+    }
+
+    private void DrawAsNew(ref OptionRow row, DeltaItem item)
+    {
+        if (!item.Options.Contains(DeltaAction.Renumber) || item.Theirs == DeltaAction.Renumber) return;
+        string label = CollaborationTab.Label(_merge!.Theirs, item, DeltaAction.Renumber);
+        if (row.Radio(label, item.Action == DeltaAction.Renumber && !item.Waits)) Decide(label, null, () => item.Pick(DeltaAction.Renumber));
     }
 
     private bool Ticks(MergeChange change, bool here) => _map != null && Chooses && !change.Conflict && change.Side == MergeSide.Here == here;

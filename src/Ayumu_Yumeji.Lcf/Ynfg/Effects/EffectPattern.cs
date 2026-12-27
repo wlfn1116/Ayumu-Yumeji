@@ -4,7 +4,7 @@ namespace Ayumu_Yumeji.Lcf;
 
 internal sealed class EffectPattern
 {
-    private const int FewestToCompare = 3, Starts = -1, Equipped = -2, Item = -3;
+    private const int FewestToCompare = 3, Starts = int.MaxValue, Equipped = Starts - 1, Item = Starts - 2;
 
     private readonly Database _db;
     private readonly int _normalSpeed;

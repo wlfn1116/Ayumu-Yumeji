@@ -17,6 +17,7 @@ public sealed partial class SaveFile
         if (_locationDirty) WriteLocation(parts);
         if (_mapStateDropped) DropMapState(parts.File.Top);
         if (_actorsDirty) WriteActors(parts);
+        WriteTitle(parts.File.Top);
         return parts;
     }
 
@@ -89,31 +90,36 @@ public sealed partial class SaveFile
         foreach (var (id, actor) in Actors)
         {
             var c = parts.Actors[id] = [.. parts.Actors[id]];
-            if (actor.Name != null) c.Set(1, Encode(actor.Name));
-            else if (c.Get(1) is { } named && !IsDefaultMark(named.Span)) c.Set(1, DefaultMark);
-            if (actor.Title != null) c.Set(2, Encode(actor.Title));
-            c.SetInt(0x1F, actor.Level);
-            c.SetInt(0x20, actor.Exp);
-            if (_fileActors.TryGetValue(id, out var file))
-            {
-                if (actor.HpBonus != file.HpBonus) c.SetInt(0x21, actor.HpBonus);
-                if (actor.Hp != file.Hp) c.SetInt(0x47, actor.Hp);
-                if (!actor.Equipment.AsSpan().SequenceEqual(file.Equipment)) c.Set(0x3D, LcfIO.NumberBytes<short>(actor.Equipment));
-            }
+            var file = _fileActors[id];
+            if (actor.Name != file.Name) c.Set(1, actor.Name == null ? DefaultMark : Encode(actor.Name));
+            if (actor.Level != file.Level) c.SetInt(0x1F, actor.Level);
+            if (actor.Exp != file.Exp) c.SetInt(0x20, actor.Exp);
+            if (actor.HpBonus != file.HpBonus) c.SetInt(0x21, actor.HpBonus);
+            if (actor.Hp != file.Hp) c.SetInt(0x47, actor.Hp);
+            if (!actor.Equipment.AsSpan().SequenceEqual(file.Equipment)) c.Set(0x3D, LcfIO.NumberBytes<short>(actor.Equipment));
+            if (actor.Skills.SequenceEqual(file.Skills)) continue;
             c.SetInt(0x33, actor.Skills.Count);
             c.Set(0x34, LcfIO.NumberBytes<short>([.. actor.Skills]));
         }
         parts.File.Top.Set(ActorsChunk, LcfIO.ArrayBytes(parts.Actors));
-        if (_hero != _fileHero) WriteTitle(parts.File.Top);
     }
 
     private void WriteTitle(ChunkList top)
     {
-        if (top.Get(TitleChunk) is not { } raw) return;
+        if ((_hero == _fileHero && _faces == null) || top.Get(TitleChunk) is not { } raw) return;
         var title = LcfIO.ReadStruct(raw);
         if (_hero.Name != _fileHero.Name) title.Set(0x0B, Encode(_hero.Name));
         if (_hero.Level != _fileHero.Level) title.SetInt(0x0C, _hero.Level);
         if (_hero.Hp != _fileHero.Hp) title.SetInt(0x0D, _hero.Hp);
+        for (int i = 0; _faces != null && i < MostParty; i++)
+        {
+            int field = 0x15 + i * 2;
+            title.Drop(field);
+            title.Drop(field + 1);
+            if (i >= _faces.Length) continue;
+            title.Set(field, _faces[i].Name);
+            title.SetInt(field + 1, _faces[i].Index);
+        }
         top.Set(TitleChunk, LcfIO.StructBytes(title));
     }
 

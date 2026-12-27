@@ -43,7 +43,7 @@ internal sealed partial class ExplorerTab
         bool fresh = _conditionTable.List(work, game.Database, _conditionFacts, settings.ExplorerConditionsAll, now);
         if (_conditionFacts.Count == 0 && !settings.ExplorerConditionsAll)
         {
-            WrappedText(Gray, node < 0 ? "Select a map to list what its links and the routes check." : IsHidden(node) ? "Not reached yet." : "No link of this map and no route shown has conditions.");
+            WrappedText(Gray, node < 0 ? "Select a map to list what its links and the routes check." : IsHidden(node) ? "Not reached yet." : "No link of this map and no route shown checks anything that can be set here.");
             return;
         }
         _conditionTable.Draw(work, fresh);

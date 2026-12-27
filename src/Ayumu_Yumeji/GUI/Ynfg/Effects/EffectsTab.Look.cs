@@ -77,7 +77,7 @@ internal sealed partial class EffectsTab
         string text = details.Text(key);
         FormLabel(label, _label);
         ImGui.SetNextItemWidth(Fill);
-        bool typed = Input(Id("##", key), ref text) && details.SetText(key, text, Terms);
+        bool typed = Input(Id("##", key), ref text) && details.SetText(key, work.Stored(text), Terms);
         if (work.Translation is not { Terms: { } terms } language) return;
         var term = details.Term(key, terms);
         string translated = term?.Text ?? "";

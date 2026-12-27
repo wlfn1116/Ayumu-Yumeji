@@ -46,7 +46,7 @@ These can be turned on or off in Settings -> Experimental. All of them are on by
 - YNFG template: for quickly starting a new YNFG; a Game tab button that adds a bedroom, a dream room, a nexus and worlds, with waking up, effects, an ending and whatever else you pick
 - Commands as TKcode: an "As TKcode" button above every command list for reading and editing commands as TkoolBridge's TKcode
 - Load savegame with changes: a play mode that plays a copy of a save with some switches, variables and the party's position changed
-- Rare events, chasers and endings: makes an event rare, a chaser or an ending, or makes it react to a switch, an item or an effect, from the Editor's right-click menu
+- Rare events, NPCs, and endings: makes an event rare, an NPC, a chaser or an ending, or makes it react to a switch, an item or an effect, from the Editor's right-click menu
 
 ## Collaboration
 
@@ -112,7 +112,7 @@ dotnet build Ayumu_Yumeji.sln -c Release
 This builds the version for the system you are on. The Linux and macOS version can also be built and run on Windows:
 
 ```
-dotnet build Ayumu_Yumeji/Ayumu_Yumeji.csproj -c Release -p:Portable=true
+dotnet build src/Ayumu_Yumeji/Ayumu_Yumeji.csproj -c Release -p:Portable=true
 ```
 
 ## Credits
@@ -121,7 +121,7 @@ dotnet build Ayumu_Yumeji/Ayumu_Yumeji.csproj -c Release -p:Portable=true
 - The Maniac Patch by BingShan and [jetrotal's command reference](https://jetrotal.github.io/CSA/), for how the Maniac Patch's commands are laid out.
 - [TkoolBridge](http://suppy.bob.buttobi.net/tool/tb.html) by すっぴぃ, whose TKcode the "As TKcode" view reads and writes.
 - [Yume 2kki Explorer](https://explorer.yume.wiki/) ([source](https://github.com/Flashfyre/Yume-2kki-Explorer)), which the Explorer is modelled on.
-- The Linux and macOS versions use [Concentus](https://github.com/lostromb/concentus), [NLayer](https://github.com/naudio/NLayer), [NVorbis](https://github.com/NVorbis/NVorbis) and [MeltySynth](https://github.com/sinshu/meltysynth) for sounds and music, and icons from [Lucide](https://lucide.dev). Their licences are in [licences](licences).
+- [Concentus](https://github.com/lostromb/concentus) and [NVorbis](https://github.com/NVorbis/NVorbis) for Opus and Ogg Vorbis sounds. The Linux and macOS versions also use [NLayer](https://github.com/naudio/NLayer) and [MeltySynth](https://github.com/sinshu/meltysynth) for MP3 sounds and MIDI music, and icons from [Lucide](https://lucide.dev). Their licences are in [licences](licences).
 - The downloads for Linux and macOS include the VL Gothic font, and the Linux ones the TimGM6mb SoundFont by Tim Brechbill, each with its licence.
 - The screenshots show [Yume 2kki](https://wikiwiki.jp/yumenikki-g3/), [.flow](https://lolrust.site/game/dotflow/) and [OFF](http://gaarabis.free.fr/?catid=1).
 

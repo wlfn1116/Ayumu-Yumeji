@@ -1,3 +1,4 @@
+using System.Text;
 using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
@@ -9,6 +10,7 @@ internal sealed partial class Workspace
     public readonly Queue<(FileChangedException Change, Action Overwrite, bool Backed)> Changed = new();
     private readonly Dictionary<string, (FileStamp Stamp, bool Dirty)> _told = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _unread = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<Rune> _unstorable = [];
     private List<string>? _saveProblems;
 
     private void AskOverwrite(FileChangedException changed, Action overwrite, bool backed = true)
@@ -77,13 +79,18 @@ internal sealed partial class Workspace
 
     public bool ChangedOutside(StoredFile file, FileStamp now, bool dirty)
     {
-        if (now == file.Stamp) return false;
+        if (now == file.Stamp)
+        {
+            if (_told.Remove(file.Path)) Solved($"{file.Name} ");
+            return false;
+        }
         bool again = now.Exists && !dirty && _unread.Contains(file.Path);
         if (!again && _told.TryGetValue(file.Path, out var told) && told == (now, dirty)) return false;
         _told[file.Path] = (now, dirty);
         if (now.Exists && !dirty) return true;
         Log.LogWarning(now.Exists ? $"{file.Name} was changed by another program, and it has unsaved changes here. Saving it will ask whether to save over the other program's version."
-                                  : $"{file.Name} was deleted by another program.");
+                                  : Directory.Exists(Path.GetDirectoryName(file.Path)) ? $"{file.Name} was deleted by another program."
+                                  : $"{file.Name} can't be reached right now.");
         return false;
     }
 
@@ -92,6 +99,18 @@ internal sealed partial class Workspace
         if (!ChangedOutside(file, now, dirty) || TryRead(file.Stamp.Exists ? $"{file.Name} again" : file.Name, read, toldOnceFor: file.Path) is not { } fresh) return null;
         Log.Log($"{file.Name} was changed by another program, so it was reloaded.");
         return fresh;
+    }
+
+    public string Stored(string typed)
+    {
+        var encoding = Game!.Encoding;
+        string stored = Transcode.Stored(typed, encoding);
+        if (stored == typed) return typed;
+        Rune[] unstorable = [.. typed.EnumerateRunes().Where(letter => !Transcode.Fits(letter.ToString(), encoding) && _unstorable.Add(letter))];
+        if (unstorable.Length > 0)
+            Log.LogWarning($"The game's code page ({encoding.CodePage}) can't store {Words.Listed(unstorable.Select(letter => letter.ToString()))}. " +
+                           (unstorable.Length == 1 ? "It becomes a similar letter or a question mark." : "They become similar letters or question marks."));
+        return stored;
     }
 
     public void LogPasted(string what, ICollection<string> lost, IReadOnlyList<string> lacks)

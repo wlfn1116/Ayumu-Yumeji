@@ -247,8 +247,7 @@ internal sealed partial class CommandListView
         var edited = new EventCommand(_editCode, 0, game.Encoding.GetBytes(text), args);
         var problems = CommandRules.Check(edited, Rules(work, game, _mapId));
         foreach (var problem in problems) ColoredText(problem.Error ? Red : Yellow, problem.Text);
-        if (!Transcode.Fits(text, game.Encoding))
-            WrappedText(Yellow, $"The text has characters that the game's code page ({game.Encoding.CodePage}) can't store. They become similar letters or question marks.", width);
+        StoredNote("text", text, game.Encoding, width);
         bool unread = false;
         foreach (var box in UsedExpressions)
             if (box.Error.Length > 0)

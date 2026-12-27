@@ -1,12 +1,13 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using Concentus;
 
 namespace Ayumu_Yumeji.GUI;
 
 internal static partial class WaveUnpacker
 {
     private const int FormatSuggestTag = 0x00010000, StreamNonRealtime = 0x4, ConvertStart = 0x10, ConvertEnd = 0x20;
-    private const int HeaderSize = 128;
+    private const int HeaderSize = 128, BlockSize = 8192, FrameBytes = 2 * sizeof(short);
 
     [DllImport("msacm32.dll")]
     private static extern int acmFormatSuggest(nint driver, nint source, nint destination, int destinationSize, int flags);
@@ -67,6 +68,26 @@ internal static partial class WaveUnpacker
             Marshal.FreeHGlobal(output);
             Marshal.FreeHGlobal(input);
         }
+    }
+
+    public static byte[]? UnpackOgg(byte[] file)
+    {
+        OpusCodecFactory.AttemptToUseNativeLibrary = false;
+        try
+        {
+            if (SampleSource.Ogg(file) is not { } ogg) return null;
+            using var sound = new MemoryStream();
+            var block = new float[BlockSize];
+            var plain = new short[BlockSize];
+            for (int read; (read = ogg.Read(block)) > 0;)
+            {
+                for (int i = 0; i < read; i++) plain[i] = (short)Math.Clamp(block[i] * 32768f, short.MinValue, short.MaxValue);
+                sound.Write(MemoryMarshal.AsBytes(plain.AsSpan(0, read)));
+            }
+            byte[] format = MemoryMarshal.AsBytes<int>([1 | 2 << 16, ogg.Rate, ogg.Rate * FrameBytes, FrameBytes | 16 << 16]).ToArray();
+            return Wave(format, sound.GetBuffer().AsSpan(0, (int)sound.Length));
+        }
+        catch (Exception) { return null; }
     }
 
     public static byte[]? Retimed(byte[] file, int tempo)

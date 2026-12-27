@@ -8,10 +8,12 @@ internal sealed class SeenFile(Game game, string? path)
     private readonly FileStamp _stamp = StampOf(path);
     private volatile bool _unread;
 
-    public Picture? Load(bool keyed, bool ownAlpha = false)
+    public Picture? Load(bool keyed, bool ownAlpha = false) => Load(keyed, picture => picture, ownAlpha);
+
+    public T? Load<T>(bool keyed, Func<Picture, T> made, bool ownAlpha = false) where T : class
     {
         if (path == null) return null;
-        try { return PictureFile.Load(path, keyed, ownAlpha); }
+        try { return PictureFile.Load(path, keyed, ownAlpha) is { } picture ? made(picture) : null; }
         catch (Exception ex) when (LcfIO.Failed(ex))
         {
             _unread = true;

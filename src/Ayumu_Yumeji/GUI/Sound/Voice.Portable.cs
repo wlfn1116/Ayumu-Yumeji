@@ -54,16 +54,18 @@ internal sealed unsafe class Voice
         Alive.Wait(MostWaitMs);
     }
 
-    public TimeSpan Length => TimeSpan.FromSeconds(_source.Frames / _rate);
+    public TimeSpan Length => Timed(_source.Frames);
 
     public TimeSpan Position
     {
         get
         {
             long heard = Volatile.Read(ref _fed) - SDL.GetAudioStreamQueued(_stream) / FrameBytes, from = Volatile.Read(ref _from);
-            return TimeSpan.FromSeconds((heard < from && _source.Frames > 0 ? heard - from + _source.Frames : Math.Max(from, heard)) / _rate);
+            return Timed(heard < from && _source.Frames > 0 ? heard - from + _source.Frames : Math.Max(from, heard));
         }
     }
+
+    private TimeSpan Timed(long frames) => frames / _rate is var seconds && seconds < TimeSpan.MaxValue.TotalSeconds ? TimeSpan.FromSeconds(seconds) : default;
 
     public void Stop() => _stop.Set();
 

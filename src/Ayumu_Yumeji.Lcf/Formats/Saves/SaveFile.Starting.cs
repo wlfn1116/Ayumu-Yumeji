@@ -9,8 +9,8 @@ public sealed partial class SaveFile
 
     public static SaveFile Of(PageOverlay state, Game game)
     {
-        var save = PageRules.SaveBeneath(state)?.Copy() ?? NewGame(game);
-        foreach (var (kind, id, value) in state.Facts.Where(fact => state.Beneath(fact.Kind, fact.Id) != fact.Value).OrderBy(fact => fact.Value)) save.Set(kind, id, value);
+        var save = state.Save?.Copy() ?? NewGame(game);
+        foreach (var (kind, id, value) in state.Changes) save.Set(game.Database, kind, id, value);
         return save;
     }
 
@@ -47,14 +47,14 @@ public sealed partial class SaveFile
         player.SetInt(MoveSpeed, new EffectSystem(game.Database).NormalSpeed);
         file.Top.Set(LocationChunk, LcfIO.StructBytes(player));
         var save = Of(file, game.Encoding);
-        foreach (int actor in Database.InitialParty(system.Get(0x16))) save.SetInParty(actor, true);
+        foreach (int actor in Database.InitialParty(system.Get(0x16))) save.SetInParty(game.Database, actor, true);
         return save;
     }
 
-    public bool Set(NeedKind kind, int id, int value)
+    public bool Set(Database db, NeedKind kind, int id, int value)
     {
         bool on = value != 0;
-        if (kind == NeedKind.Actor) return SetInParty(id, on);
+        if (kind == NeedKind.Actor) return SetInParty(db, id, on);
         if (kind == NeedKind.Switch) SetSwitch(id, on);
         else if (kind == NeedKind.Variable) SetVariable(id, value);
         else if (kind == NeedKind.Other) SetTimer(id, value);

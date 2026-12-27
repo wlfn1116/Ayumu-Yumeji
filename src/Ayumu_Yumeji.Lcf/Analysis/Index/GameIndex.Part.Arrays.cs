@@ -19,9 +19,9 @@ public sealed partial class GameIndex
             if (c.Code == Cmd.CallCommand || c.Code == Cmd.ProcessJson && (c.Arg(0) != 0 || c.Arg(4) != 0)) yield return Assignment.ToAny(at);
         }
 
-        private void GivenUses(EventCommand c, CommandPlace at)
+        private bool GivenUses(EventCommand c, CommandPlace at)
         {
-            if (Mode(c, 0, 1) != 3) return;
+            if (Mode(c, 0, 1) != 3) return false;
             var given = c.Args.AsSpan(Math.Min(5, c.Args.Length));
             given = given[..Math.Clamp(c.Arg(3), 0, given.Length)];
             bool known = Mode(c, 0, 0) == 0 && Mode(c, 0, 3) == 0 && c.Arg(1) != Cmd.CallCommand;
@@ -32,6 +32,7 @@ public sealed partial class GameIndex
                 known &= mode == 0;
             }
             if (known) Uses(new EventCommand(c.Arg(1), c.Indent, c.RawText, given.ToArray()), at);
+            return known;
         }
 
         private void ArrayUses(List<Entry> table, List<RangeUse> ranges, int first, int? count, CommandPlace at, UseKind kind, int op = 0)

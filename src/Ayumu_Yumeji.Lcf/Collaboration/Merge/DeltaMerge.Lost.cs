@@ -142,7 +142,8 @@ public sealed partial class DeltaMerge
         if (change.Part != DeltaChange.MapPart || DeltaFolder.MapBytes(_game, was.To) is not { } here || MergedMap(change, was) is not var (there, made, events)) return null;
         if (added) return Alike(Read(here), Read(there), edited: true) ? new(1, 0, 0) : IsBare(Read(there)) ? null : new(0, 1, 0);
         return exact && Load(_over, change.Id) is { } now && _originals.Map(change, now) is { } original
-            ? new MapMerge(was.To, here, made, _ => there, original, was with { Events = events }, again: false, renames: false, _reserved.Value, context).Held(added) : null;
+            ? new MapMerge(was.To, here, made, _ => there, events == null && was.Events is { } moved ? original.Without(moved.Keys) : original, was with { Events = events }, again: false, renames: false,
+                           _reserved.Value, context).Held(added) : null;
 
         Map Read(byte[] lcf) => Map.FromBytes(lcf, "", was.To, _game.Encoding, _game.Database.Is2003);
     }
@@ -174,7 +175,7 @@ public sealed partial class DeltaMerge
     private DeltaItem? AskAgain(DeltaChange change, Placed was, Trace trace, bool exact)
     {
         string why = trace == Trace.Unclear ? Edited : change.Kind == DeltaKind.Added ? NotHere : Gone;
-        if (exact && change is { Kind: DeltaKind.Changed, Mergeable: true } && was.To == change.Id && Combine(change, was.To, was, exact) is { Whole: null } merge)
+        if (exact && change is { Kind: DeltaKind.Changed, Mergeable: true } && was.To == change.Id && Combine(change, was.To, was, exact) is { Whole: null } merge && !IsAnother(merge))
             return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Merge], why) { Match = was.To, Known = true, Compares = true, Merge = merge };
         if (trace == Trace.Undone && change.Kind == DeltaKind.Added && Group(change) != null)
             return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, was.To == change.Id ? DeltaAction.Take : DeltaAction.Update, .. Merges(change, was.To)], Gone)

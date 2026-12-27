@@ -78,6 +78,6 @@ internal sealed class CommandRun(Database db, Effect effect) : IPageState
     }
 
     public bool Held(int item) => _start.Held(item);
-    public bool InParty(int actor) => _start.InParty(actor);
+    public IReadOnlyList<int> Party => _start.Party;
     public int TimerSeconds(int timer) => _start.TimerSeconds(timer);
 }

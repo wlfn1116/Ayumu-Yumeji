@@ -25,6 +25,9 @@ public static class RecordUses
         return uses.Distinct();
     }
 
+    public static string Nothing(GameIndex? index, DatabaseLists db, DbSection section) =>
+        $"nothing {(index?.Failed.Count > 0 || db.ReadInPart ? "that could be read" : "in the game")} uses it{(index?.ByVariable.Contains(section) == true ? ", unless a variable holds its number" : "")}.";
+
     internal static IEnumerable<(int Switch, RecordUse By)> Switches(DatabaseLists db)
     {
         foreach (var section in (DbSection[])[DbSections.Items, DbSections.Skills, DbSections.Enemies])

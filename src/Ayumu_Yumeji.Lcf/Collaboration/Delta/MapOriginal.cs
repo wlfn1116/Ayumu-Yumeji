@@ -44,6 +44,15 @@ internal sealed class MapOriginal
         return print;
     }
 
+    public (int X, int Y)? Square(int id) => _prints.TryGetValue(id, out var print) ? print is { } was ? (was.X, was.Y) : null
+        : _events.Events.TryGetValue(id, out var ev) ? (ev.X, ev.Y) : null;
+
+    public MapOriginal Without(IEnumerable<int> events)
+    {
+        foreach (int id in events) _prints[id] = null;
+        return this;
+    }
+
     public string Plain => DeltaFolder.Hash(
     [
         .. LcfIO.StructBytes(Shape.Raw.Except(NotSettings)), .. LcfIO.NumberBytes<ushort>([(ushort)Shape.Width, (ushort)Shape.Height, .. Shape.Lower, .. Shape.Upper]),

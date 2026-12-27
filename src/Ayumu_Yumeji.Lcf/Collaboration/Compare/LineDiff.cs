@@ -53,6 +53,20 @@ public static class LineDiff
 
     public static bool[] Holds(EventCommand[] lines, EventCommand[] other) => [.. Pairs(lines, other, Lines).Select(pair => pair >= 0)];
 
+    internal static int[] Hashes(EventCommand[] lines) => [.. lines.Select(Lines.GetHashCode).Order()];
+
+    internal static bool MayHold(int[] many, int[] few)
+    {
+        int at = 0, missing = 0;
+        foreach (int hash in few)
+        {
+            while (at < many.Length && many[at] < hash) at++;
+            if (at < many.Length && many[at] == hash) at++;
+            else if (++missing * 4 >= few.Length) return false;
+        }
+        return true;
+    }
+
     internal static int[] Pairs(string[] left, string[] right) => Pairs(left, right, StringComparer.Ordinal);
 
     private static void Between(List<DiffRow> rows, int leftFrom, int rightFrom, (int, int)[] left, (int, int)[] right)

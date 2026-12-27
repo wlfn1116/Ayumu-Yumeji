@@ -110,7 +110,8 @@ public static class Lacking
 
     private static void File(Game game, string folder, string name, SortedSet<string> found)
     {
-        if (folder != ResourceUses.FontFolder && !ResourceUses.IsNone(name) && game.FilePath(folder, name) == null) found.Add($"{folder}\\{name}");
+        if (folder != ResourceUses.FontFolder && !ResourceUses.IsNone(name) && !ResourceUses.SilentWithoutFile(folder, name) && game.FilePath(folder, name) == null)
+            found.Add($"{folder}\\{name}");
     }
 
     private static void References(Game game, IEnumerable<EventCommand> commands, SortedSet<string> found)

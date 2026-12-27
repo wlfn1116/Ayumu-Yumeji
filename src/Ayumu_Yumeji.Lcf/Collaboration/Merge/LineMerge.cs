@@ -31,9 +31,20 @@ public abstract class LineMerge<T> : LineMerge
 
     private protected virtual bool Stands(T[] list, int from, int to) => to > from;
 
+    private protected virtual bool HasContent(T line) => true;
+
     private protected virtual int Owner(T[] list, int line) => line;
 
-    private protected virtual List<Stretch> Cut(Lists of) => of.Was == null ? Apart(of) : Stretches(of, of.Was);
+    private protected virtual List<Stretch> Cut(Lists of)
+    {
+        if (of.Was == null) return Apart(of);
+        var stretches = Stretches(of, of.Was);
+        if (!AddsTwice(of, stretches)) return stretches;
+        var shared = WithShared(of, of.Was);
+        T[] was = [.. shared.Select(line => line.Line)];
+        int[] places = [.. shared.Select(line => line.At), of.Was.Length];
+        return Stretches(of with { Was = was }, was).ConvertAll(stretch => stretch with { Was = places[stretch.Was], WasEnd = places[stretch.WasEnd] });
+    }
 
     private protected void Merge(string key, Lists of)
     {
@@ -95,6 +106,35 @@ public abstract class LineMerge<T> : LineMerge
             (w, h, t) = (at + 1, here + 1, there + 1);
         }
         return stretches;
+    }
+
+    private bool AddsTwice(Lists of, List<Stretch> stretches)
+    {
+        var theirs = stretches.Where(stretch => stretch.Side != MergeSide.Here).SelectMany(stretch => of.There[stretch.There..stretch.ThereEnd], (stretch, line) => (stretch, line)).ToList();
+        return stretches.Exists(stretch => stretch.Side != MergeSide.Delta && Array.Exists(of.Here[stretch.Here..stretch.HereEnd], line => HasContent(line) &&
+            theirs.Exists(other => other.stretch != stretch && Same(other.line, line)) && Times(of.Here, line) == 1 && Times(of.There, line) == 1));
+    }
+
+    private int Times(T[] list, T line) => list.Count(other => Same(other, line));
+
+    private List<(T Line, int At)> WithShared(Lists of, T[] was)
+    {
+        var shared = Diff(of.Here, of.There).FindAll(row => row.Kind == DiffKind.Same);
+        T[] both = [.. shared.Select(row => of.Made[row.Right])];
+        var (inHere, inThere, inBoth) = (Partners(was, of.Here), Partners(was, of.Made), Partners(was, both));
+        var lines = new List<(T, int)>();
+        int next = 0;
+        for (int at = 0; at <= was.Length; at++)
+        {
+            int kept = Array.FindIndex(inBoth, at, partner => partner.Same), to = kept < 0 ? both.Length : inBoth[kept].Line;
+            for (; next < to && (at == was.Length || kept == at || IsAfter(inHere[at], shared[next].Left) || IsAfter(inThere[at], shared[next].Right)); next++)
+                if (Times(was, both[next]) == 0) lines.Add((both[next], at));
+            if (at < was.Length) lines.Add((was[at], at));
+            if (kept == at) next++;
+        }
+        return lines;
+
+        static bool IsAfter((int Line, bool Same) partner, int line) => partner.Same && partner.Line > line;
     }
 
     private (int Line, bool Same)[] Partners(T[] was, T[] now)

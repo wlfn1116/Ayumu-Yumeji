@@ -23,6 +23,18 @@ public enum VisitKind { Record, Counter }
 
 public sealed record VisitFinding(VisitKind Kind, int Id, int Map, bool InPlay);
 
+public readonly record struct VariableWrite(int Op, int? Number)
+{
+    public static VariableWrite Of(EventCommand c) => c.Arg(4) != 0 ? new(c.Arg(3), null) : c.Arg(3) == 2 ? new(1, -c.Arg(5)) : new(c.Arg(3), c.Arg(5));
+
+    public bool LeadsTo(int op, int value) => (Op, Number) switch
+    {
+        (0, { } set) => EventRun.Compare(set, op, value),
+        (1, { } by) => op is 0 or 5 ? by != 0 : op is 1 or 3 ? by > 0 : by < 0,
+        _ => true,
+    };
+}
+
 public sealed partial class ProgressScan
 {
     public List<FlagFinding> Flags { get; } = [];
@@ -33,7 +45,7 @@ public sealed partial class ProgressScan
     public bool Whole { get; private set; } = true;
     public Dictionary<int, CommandPlace> FirstOn { get; } = [];
     public Dictionary<int, CommandPlace> Learned { get; } = [];
-    public Dictionary<int, CommandPlace> FirstWrite { get; } = [];
+    public Dictionary<int, Dictionary<VariableWrite, CommandPlace>> FirstWrites { get; } = [];
     public HashSet<int> Temporary { get; } = [];
     public HashSet<int> Replays { get; } = [];
     public Dictionary<(int Map, int Event), (int X, int Y)> Squares { get; } = [];
@@ -134,7 +146,14 @@ public sealed partial class ProgressScan
         Whole &= part.Whole;
         foreach (var (map, ev, x, y) in part.Squares) Squares[(map, ev)] = (x, y);
         Replays.UnionWith(part.Replays);
-        foreach (var (variable, at) in part.FirstWrite) FirstWrite[variable] = FirstWrite.TryGetValue(variable, out var known) ? Earlier(known, at) : at;
+        foreach (var (variable, writes) in part.FirstWrites)
+            foreach (var (write, at) in writes) Remember(FirstWrites, variable, write, at);
+    }
+
+    private static void Remember(Dictionary<int, Dictionary<VariableWrite, CommandPlace>> into, int variable, VariableWrite write, CommandPlace at)
+    {
+        if (!into.TryGetValue(variable, out var writes)) into[variable] = writes = [];
+        writes[write] = writes.TryGetValue(write, out var known) ? Earlier(known, at) : at;
     }
 
     private void FindFlags(DatabaseView db, ScanOptions options, Reach reach, Uses uses)
@@ -196,11 +215,13 @@ public sealed partial class ProgressScan
         var awake = AwakeForms(db, pickups.Select(p => p.Item).ToHashSet());
         foreach (var group in pickups.GroupBy(p => p.Item).OrderBy(g => g.Key))
         {
-            var first = group.MinBy(p => p.At);
+            var first = group.MinBy(p => p.At, MapsFirst);
             int flag = group.GroupBy(p => p.Switch).MaxBy(g => g.Count())!.Key;
             Effects.Add(new EffectFinding(group.Key, awake.GetValueOrDefault(group.Key), flag, first.Actor, db.ItemName(group.Key), first.At));
         }
     }
 
-    private static CommandPlace Earlier(CommandPlace a, CommandPlace b) => a.CompareTo(b) <= 0 ? a : b;
+    private static readonly Comparer<CommandPlace> MapsFirst = Comparer<CommandPlace>.Create((a, b) => (a.Map <= 0, a).CompareTo((b.Map <= 0, b)));
+
+    private static CommandPlace Earlier(CommandPlace a, CommandPlace b) => MapsFirst.Compare(a, b) <= 0 ? a : b;
 }

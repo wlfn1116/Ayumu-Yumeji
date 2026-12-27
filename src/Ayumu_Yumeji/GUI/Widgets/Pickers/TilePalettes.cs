@@ -33,8 +33,7 @@ internal sealed class TilePalettes
 
     private static Task<(Picture Lower, Picture Upper, Picture Water)?> Read(SeenFile file) => Task.Run(() =>
     {
-        if (file.Load(keyed: true) is not { } picture) return ((Picture, Picture, Picture)?)null;
-        var set = new TileSet(picture, new Chipset());
+        if (file.Load(keyed: true, picture => new TileSet(picture, new Chipset())) is not { } set) return ((Picture, Picture, Picture)?)null;
         return (set.Palette(false), set.Palette(true), set.WaterFrames());
     });
 

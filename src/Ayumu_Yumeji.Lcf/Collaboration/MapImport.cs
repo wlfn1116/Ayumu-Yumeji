@@ -142,7 +142,7 @@ public sealed class MapImport
             {
                 if (theirs != null && !_other.IsRtpFile(theirs) && Resources.Place(folder, name) is { } place) _files.Add((place.Folder, theirs));
                 else if (theirs != null) _warnings.Add($"{folder}\\{name} is in the other copy's RTP, which this game doesn't read.");
-                else if (folder != ResourceUses.FontFolder) _warnings.Add($"{folder}\\{name} is missing in both copies.");
+                else if (folder != ResourceUses.FontFolder && !ResourceUses.SilentWithoutFile(folder, name)) _warnings.Add($"{folder}\\{name} is missing in both copies.");
             }
             else if (theirs != null && !DeltaFiles.SameContents(mine, theirs))
                 _warnings.Add($"{folder}\\{name} differs between the two copies; the maps will use this game's.");

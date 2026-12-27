@@ -1,5 +1,8 @@
 using System.Numerics;
+using System.Text;
 using Hexa.NET.ImGui;
+
+using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
@@ -71,6 +74,13 @@ internal static partial class UI
         ImGui.PushStyleColor(ImGuiCol.Text, color);
         WrappedText(text, width);
         ImGui.PopStyleColor();
+    }
+
+    public static void StoredNote(string what, string text, Encoding encoding, float width, float label = 0f)
+    {
+        if (Transcode.Fits(text, encoding)) return;
+        if (label > 0f) FormLabel("", label);
+        WrappedText(Yellow, $"The {what} has characters that the game's code page ({encoding.CodePage}) can't store. They become similar letters or question marks.", width);
     }
 
     public static float WrappedHeight(string text, float width) => ImGui.CalcTextSize(text, false, width).Y;

@@ -16,7 +16,7 @@ internal sealed partial class Playtest
         var starters = new List<Starter>();
         bool changed = at == null && s.PlayMode == ChangedSave && s.Experiment("changed_save"), loads = at == null && !changed && s.PlayMode is LoadSave or ChangedSave;
         var start = loads ? null : at ?? (s.PlayStart ? new PlayPlace(s.PlayStartMap, s.PlayStartX, s.PlayStartY) : null);
-        if (start is { } place && !game.MapFiles.ContainsKey(place.Map))
+        if (start is { } place && !(game.HasMap(place.Map) && game.MapFiles.ContainsKey(place.Map)))
         {
             problem = $"The playtest's starting position is on map {place.Map:0000}, which {(game.HasMap(place.Map) ? "has no file" : "doesn't exist")}.";
             return null;
@@ -116,7 +116,7 @@ internal sealed partial class Playtest
             var save = SaveFile.Of(pages, game);
             foreach (var (kind, id, value) in facts)
                 if (kind == NeedKind.Actor && value != 0 && !save.InParty(id)) work.Log.LogWarning($"Actor {work.Label(DbSections.Actors, id)} isn't in the party, because it only has room for {SaveFile.MostParty}.");
-            if (PageRules.SaveBeneath(pages) != null) return save;
+            if (pages.Save != null) return save;
             foreach (var kit in save.Party.Select(actor => Initial(game, actor)).Where(kit => kit.Worn.Any(TakenAway)))
                 starters.Add(kit with { Worn = [.. kit.Worn.Select(item => TakenAway(item) ? 0 : item)] });
             return save;

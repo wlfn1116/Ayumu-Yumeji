@@ -71,14 +71,26 @@ public sealed partial class DeltaMerge
     }
 
     private bool NodeFollows(DeltaItem item) =>
-        item.Change.Part == DeltaChange.TreePart || !item.Known && (item.Action == DeltaAction.Update || item.Action == DeltaAction.Take && _moved.Contains(item.Change.Id));
+        item.Change.Part == DeltaChange.TreePart || (!item.Known || IsAnother(item.Merge)) && (item.Action == DeltaAction.Update || item.Action == DeltaAction.Take && _moved.Contains(item.Change.Id));
+
+    private static bool IsAnother(ItemMerge? merge) => merge is MapMerge { Another: not null };
+
+    private ChunkList? NodeOf(DeltaItem item, Renumbering renumber, bool maybe = false) =>
+        Holds(_over.Tree.File.Name) || _over.Tree.Name(item.Change.Id) == item.Change.Name ? NodeAfter(item.Change.Id, renumber, maybe) : null;
+
+    private ChunkList NewNode(DeltaItem item, int parent = 0)
+    {
+        var raw = MapTree.Empty("", _game.Encoding, "").Add(0, item.Change.Name.Length > 0 ? item.Change.Name : $"MAP{item.To:0000}").Raw;
+        if (parent != 0) raw.SetInt(2, parent);
+        return raw;
+    }
 
     private static bool HasEntry(DeltaChange map, int to) => map.Kind == DeltaKind.Added || map.Id != to;
 
     private DeltaItem? Entry(DeltaItem map)
     {
         int id = map.Change.Id, to = map.Known ? map.Match : id;
-        if (!HasEntry(map.Change, to) || !map.Known && _moved.Contains(id) || OtherKind(to, id) || MapNode(to) is not { } node || NodeAfter(id, Renumbering(), maybe: true) is not { } raw) return null;
+        if (!HasEntry(map.Change, to) || !map.Known && _moved.Contains(id) || OtherKind(to, id) || MapNode(to) is not { } node || NodeOf(map, Renumbering(), maybe: true) is not { } raw) return null;
         var change = new DeltaChange(_over.Tree.File.Name, DeltaChange.TreePart, id, DeltaKind.Changed, _over.Tree.Name(id), DeltaFolder.NodeFields(_game, _over, id, to, raw.Int(2)), null);
         string here = DeltaFolder.Hash(node), there = DeltaFolder.Hash(DeltaFolder.Node(raw));
         var was = _before.GetValueOrDefault(Key(change));
@@ -105,22 +117,26 @@ public sealed partial class DeltaMerge
 
     private bool Matters(DeltaItem entry) =>
         !(entry.Change.Part == DeltaChange.TreePart && _items.Exists(item => item.Change.Part == DeltaChange.MapPart && item.Change.Id == entry.Change.Id &&
-                                                                             (item.Action == DeltaAction.Renumber || item is { Known: true, Action: DeltaAction.Keep } && item.Options.Contains(DeltaAction.Renumber)))) &&
+                                                                             (item.Action == DeltaAction.Renumber || item is { Known: true, Action: DeltaAction.Keep } && item.Options.Contains(DeltaAction.Renumber) ||
+                                                                              IsAnother(item.Merge) && item.Action != DeltaAction.Merge))) &&
         EntryAfter(entry.Change, Renumbering(), maybe: false) is { } after &&
         !after.AsSpan().SequenceEqual(DeltaFolder.Bytes(_game, entry.Change, entry.Known ? entry.Match : entry.Change.Id));
 
     private void Entries()
     {
-        var listed = _entries.FindAll(Matters);
-        if (_items.Where(_entries.Contains).SequenceEqual(listed)) return;
-        List<DeltaItem> items = [.. _items.Where(item => !_entries.Contains(item)).Concat(listed).OrderBy(item => item.Place)];
-        _items.Clear();
-        _items.AddRange(items);
-        Version++;
+        for (int above = 0; above <= _entries.Count; above++)
+        {
+            var listed = _entries.FindAll(Matters);
+            if (_items.Where(_entries.Contains).SequenceEqual(listed)) return;
+            List<DeltaItem> items = [.. _items.Where(item => !_entries.Contains(item)).Concat(listed).OrderBy(item => item.Place)];
+            _items.Clear();
+            _items.AddRange(items);
+            Version++;
+        }
     }
 
     private sealed record Writing(Renumbering Renumber, Dictionary<int, byte[]> Maps, List<(DbSection Section, int To, ChunkList? Record)> Records,
-                                  List<DeltaItem> Nodes, List<DeltaItem> Removed, int[] Starts, List<(string From, string To)> Files, List<string> Replaced);
+                                  List<DeltaItem> Nodes, List<DeltaItem> Swapped, List<DeltaItem> Removed, int[] Starts, List<(string From, string To)> Files, List<string> Replaced);
 
     public void Apply(int keep, bool keepDeleted = false, string? history = null, Action? remember = null)
     {
@@ -129,16 +145,16 @@ public sealed partial class DeltaMerge
         CheckReady();
         var used = ScanOf(_items.Where(Doing));
         var writing = Gather(used);
-        string[] changed = [_game.Tree.File.Path, _game.Database.File.Path, .. writing.Maps.Keys.Concat(writing.Removed.Select(i => i.To)).Select(_game.MapTarget),
+        string[] changed = [_game.Tree.File.Path, _game.Database.File.Path, .. writing.Maps.Keys.Concat(writing.Swapped.Concat(writing.Removed).Select(i => i.To)).Select(_game.MapTarget),
                             .. writing.Files.Select(file => _game.FileTarget(file.To)), .. writing.Replaced];
         var same = _settled.Concat(_agreed).Where(i => i.Change.Detail != DeltaFolder.UsedWithoutName || used.Uses(i.Change.Part, i.Change.Id));
         List<(DeltaItem Item, Placed Placed)> placing = _copy ? [] : [.. _items.Where(Doing).Select(i => (i, PlacedBy(i, writing, writes: true))),
                                                                       .. same.Select(i => (i, PlacedBy(i, writing, writes: false)))];
         var refused = _copy ? [] : _items.Where(i => i.Refused).ToDictionary(i => KeptKey(i.Change), Refusal);
-        var rollback = new MergeRollback(_game.WriteFolder, history, changed);
+        using var rollback = new MergeRollback(_game.WriteFolder, history, changed);
         try
         {
-            Write(writing, keep, keepDeleted, rollback);
+            Write(writing, keep > 0 ? keep + 1 : 0, keepDeleted, rollback);
             _game.RefreshFiles();
             if (!_copy) MarkPlacements(placing, refused, writing.Renumber);
             remember?.Invoke();
@@ -146,14 +162,12 @@ public sealed partial class DeltaMerge
         catch (Exception ex)
         {
             if (rollback.Undo((ex as FileChangedException)?.FilePath) is { Count: > 0 } left)
-            {
-                rollback.Dispose();
                 throw new HalfMergedException($"{FileNotSavedException.Reason(ex).TrimEnd('.')}. {Words.Listed(left, 3)} could not be put back and {(left.Count == 1 ? "stays" : "stay")} merged.", ex);
-            }
             rollback.Done();
             throw;
         }
         rollback.Done();
+        if (keep > 0 && _game.Delta == null) SafeWrite.TryMove(() => SafeWrite.DeleteOldest(changed, keep, _game.WriteFolder));
     }
 
     private void MarkPlacements(List<(DeltaItem Item, Placed Placed)> placing, Dictionary<string, Placed?> refused, Renumbering renumber)
@@ -199,7 +213,7 @@ public sealed partial class DeltaMerge
         foreach (var item in _settled.Where(i => i.Change.Detail == DeltaFolder.UsedWithoutName && used.Uses(i.Change.Part, i.Change.Id)))
             if (item.Change.Section is { } section && !_game.Database.Table(section).ContainsKey(item.To)) records.Add((section, item.To, []));
         List<(string From, string To)> files = [.. _items.Where(i => Doing(i) && i.Change.Part == DeltaChange.FilePart).Select(i => (i.Change.File, DeltaFolder.FileFor(i.Change.File, i.To)))];
-        return new Writing(renumber, maps, records, nodes,
+        return new Writing(renumber, maps, records, nodes, nodes.FindAll(node => OtherKind(node.To, node.Change.Id)),
             _items.FindAll(i => i.Action == DeltaAction.Remove && i.Change.Part == DeltaChange.TreePart && !nodes.Exists(node => node.To == i.To)),
             _items.Find(i => Doing(i) && i.Change.Part == DeltaChange.StartPart) is { } start ? MovedStarts(start.Change) : [],
             files, [.. _items.Where(Doing).Select(i => i.Replaces).OfType<string>().Except(files.Select(file => _game.FileTarget(file.To)), StringComparer.FromComparison(OnDisk.PathCase))]);
@@ -210,9 +224,9 @@ public sealed partial class DeltaMerge
         if (writing.Nodes.Count > 0 || writing.Removed.Count > 0 || writing.Starts.Length > 0)
             _game.ChangeMaps(files =>
             {
-                RemoveNodes(writing.Nodes.FindAll(item => OtherKind(item.To, item.Change.Id)), files);
+                RemoveNodes(writing.Swapped, files, rollback);
                 WriteNodes(writing, files, rollback);
-                RemoveNodes(writing.Removed, files);
+                RemoveNodes(writing.Removed, files, rollback);
                 foreach (int who in writing.Starts)
                 {
                     var (map, x, y) = StartAfter(who, writing.Renumber);
@@ -223,7 +237,7 @@ public sealed partial class DeltaMerge
             }, keep, keepDeleted: keepDeleted);
         foreach (var (to, lcf) in writing.Maps)
         {
-            rollback.Step();
+            Step(rollback, _game.MapTarget(to));
             _game.WriteMap(to, lcf, keep);
         }
         if (writing.Records.Count > 0)
@@ -234,14 +248,20 @@ public sealed partial class DeltaMerge
         }
         foreach (var (from, to) in writing.Files)
         {
-            rollback.Step();
+            Step(rollback, _game.FileTarget(to));
             _game.Put(to, File.ReadAllBytes(OnDisk.Place(_delta, from)), keep);
         }
         foreach (string path in writing.Replaced)
         {
-            rollback.Step();
+            Step(rollback, path);
             SafeWrite.Delete(path, _game.Delta == null ? keep : 0, _game.WriteFolder);
         }
+    }
+
+    private void Step(MergeRollback rollback, string path)
+    {
+        rollback.Step();
+        if (_found.TryGetValue(path, out var was)) FileChangedException.ThrowIfChanged(path, was, FileStamp.Of(path));
     }
 
     private void WriteNodes(Writing writing, Game.MapFileChange files, MergeRollback rollback)
@@ -250,7 +270,7 @@ public sealed partial class DeltaMerge
         foreach (int id in _over.Tree.Order.Union(adding.Keys))
         {
             if (!adding.TryGetValue(id, out var item)) continue;
-            var raw = NodeAfter(id, writing.Renumber) ?? MapTree.Empty("", _game.Encoding, "").Add(0, item.Change.Name.Length > 0 ? item.Change.Name : $"MAP{item.To:0000}").Raw;
+            var raw = NodeOf(item, writing.Renumber) ?? NewNode(item);
             _game.Tree.Put(item.To, _game.Tree.Maps.ContainsKey(raw.Int(2)) ? raw.Int(2) : 0, raw);
             if (_game.FileOf(_game.FileNameOf(item.To)) != null || !writing.Maps.Remove(item.To, out byte[]? lcf)) continue;
             rollback.Step();
@@ -258,12 +278,12 @@ public sealed partial class DeltaMerge
         }
         foreach (var item in writing.Nodes.Where(i => !adding.ContainsKey(i.Change.Id) && NodeFollows(i)).OrderBy(i => _over.Tree.Maps.Depth(i.Change.Id)))
         {
-            var raw = NodeAfter(item.Change.Id, writing.Renumber)!;
+            if ((NodeOf(item, writing.Renumber) ?? (IsAnother(item.Merge) ? NewNode(item, _game.Tree.Maps[item.To].Parent) : null)) is not { } raw) continue;
             if (!DeltaFolder.Node(_game.Tree.Maps[item.To].Raw).AsSpan().SequenceEqual(DeltaFolder.Node(raw))) _game.Tree.Replace(item.To, raw);
         }
     }
 
-    private void RemoveNodes(List<DeltaItem> removed, Game.MapFileChange files)
+    private void RemoveNodes(List<DeltaItem> removed, Game.MapFileChange files, MergeRollback rollback)
     {
         foreach (var item in removed.OrderByDescending(item => _game.Tree.Maps.Depth(item.To)))
         {
@@ -274,7 +294,11 @@ public sealed partial class DeltaMerge
                 raw.SetInt(2, node.Parent);
                 _game.Tree.Replace(child, raw);
             }
-            foreach (int gone in _game.Tree.Remove(item.To)) files.Delete(gone);
+            foreach (int gone in _game.Tree.Remove(item.To))
+            {
+                Step(rollback, _game.MapTarget(gone));
+                files.Delete(gone);
+            }
         }
     }
 

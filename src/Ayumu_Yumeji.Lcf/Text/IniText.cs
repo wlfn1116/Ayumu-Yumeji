@@ -24,6 +24,11 @@ public sealed class IniText
 
     public byte[] ToBytes() => [.. _lines.SelectMany(line => line)];
 
+    internal static bool IsUtf16(byte[] bytes) => bytes.AsSpan().StartsWith(Encoding.Unicode.Preamble);
+
+    internal static byte[] FromUtf16(byte[] bytes, Encoding to) =>
+        IsUtf16(bytes) ? Encoding.Convert(Encoding.Unicode, to, bytes[Encoding.Unicode.Preamble.Length..]) : bytes;
+
     public string? Get(string section, string key, Encoding encoding)
     {
         string current = "";

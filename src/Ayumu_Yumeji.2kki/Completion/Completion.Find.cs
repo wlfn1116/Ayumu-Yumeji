@@ -259,7 +259,7 @@ public sealed partial class Completion
                         {
                             Kind = GroupKind.SoundEffects, Key = $"Map {map:0000}, Event {ev:0000}, Page {number}, Sounds", Commands = rest,
                             Variable = after[0].Arg(1), Lock = lockSwitch, Setting = after[0].Arg(1),
-                            Numbers = [.. Enumerable.Range(0, totals.Count > 0 ? Math.Max(0, totals[^1].Arg(5)) : 0)],
+                            Numbers = [.. Enumerable.Range(0, totals.Count > 0 ? Math.Clamp(totals[^1].Arg(5), 0, EventRun.Most) : 0)],
                         };
                         foreach (var (k, block) in blocks) sounds.Blocks[k] = Picked(rest, block);
                         break;
@@ -364,7 +364,7 @@ public sealed partial class Completion
                         .Select(c => c.Code == Cmd.SystemGraphic ? new Art("System", code.Text(c), false) : new Art("Picture", code.Text(c), c.Arg(7) != 0)).Distinct()];
                 }
             }
-            var written = Designs.Where(d => scan.FirstWrite.ContainsKey(d.Variable)).GroupBy(d => scan.FirstWrite[d.Variable].Map).MaxBy(g => g.Count());
+            var written = Designs.Where(d => scan.FirstWrites.ContainsKey(d.Variable)).GroupBy(d => scan.FirstWrites[d.Variable].Values.Min().Map).MaxBy(g => g.Count());
             if (written == null) return;
             foreach (var (k, (commands, start, end)) in FirstBlocks(written.Key, V.Cursor))
                 if (Shown(commands[start..end]) is { Count: > 0 } pictures) PuzzlePictures[k] = pictures;
@@ -462,27 +462,29 @@ public sealed partial class Completion
         private void FindRoutineSwitches()
         {
             var visited = new HashSet<(int, int, int)>();
-            void Walk(EventCommand[] commands, int map, int ev)
+            var open = new Queue<(EventCommand[] Commands, int Map, int Event)>();
+            foreach (int ce in (int[])[CollectEvent, PuzzleEvent, MapEvent])
+                if (ce > 0 && visited.Add((0, ce, 0)) && code.Db.CommonEvents.TryGetValue(ce, out var routine)) open.Enqueue((routine.Commands, 0, 0));
+            foreach (int map in (int[])[WallMap, SoundMap])
+                if (code.Map(map) is { } list)
+                    foreach (var ev in list.Events.Values)
+                        foreach (var page in ev.Pages)
+                            if (visited.Add((map, ev.Id, page.Number))) open.Enqueue((page.Commands, map, ev.Id));
+            while (open.TryDequeue(out var run))
             {
+                var (commands, map, ev) = run;
                 foreach (var c in commands)
                 {
                     if (c.Code == Cmd.Switch && c.Arg(0) == 0) RoutineSwitches.Add(c.Arg(1));
                     else if (c.Code == Cmd.SetVehicleLocation && c.Arg(0) == -1 && c.Arg(1) == 0) map = c.Arg(2);
                     else if (c.Code == Cmd.CallEvent && c.Arg(0) == 0 && visited.Add((0, c.Arg(1), 0)) && code.Db.CommonEvents.TryGetValue(c.Arg(1), out var ce))
-                        Walk(ce.Commands, map, 0);
+                        open.Enqueue((ce.Commands, map, 0));
                     else if (c.Code == Cmd.CallEvent && c.Arg(0) == 1 && code.Map(map) is { } here &&
                              here.Events.TryGetValue(c.Arg(1) == Lcf.MapEvent.This ? ev : c.Arg(1), out var called) && visited.Add((map, called.Id, c.Arg(2))) &&
                              called.Page(c.Arg(2)) is { } page)
-                        Walk(page.Commands, map, called.Id);
+                        open.Enqueue((page.Commands, map, called.Id));
                 }
             }
-            foreach (int ce in (int[])[CollectEvent, PuzzleEvent, MapEvent])
-                if (ce > 0 && visited.Add((0, ce, 0)) && code.Db.CommonEvents.TryGetValue(ce, out var routine)) Walk(routine.Commands, 0, 0);
-            foreach (int map in (int[])[WallMap, SoundMap])
-                if (code.Map(map) is { } list)
-                    foreach (var ev in list.Events.Values)
-                        foreach (var page in ev.Pages)
-                            if (visited.Add((map, ev.Id, page.Number))) Walk(page.Commands, map, ev.Id);
         }
     }
 }

@@ -145,7 +145,7 @@ internal sealed partial class GameTab(Workspace work) : ITab
             _info.Clear();
             _info.Add(("Engine", db.Is2003 ? "RPG Maker 2003" : "RPG Maker 2000"));
             _info.Add(("Text encoding", $"code page {game.Encoding.CodePage} ({game.Encoding.EncodingName})"));
-            _info.Add(("Maps", $"{Words.Counted(game.MapFiles.Count, "file")}, {Words.Counted(game.Tree.Maps.Values.Count(m => m.Type == 2), "area")}"));
+            _info.Add(("Maps", $"{Words.Counted(game.RemainingMaps.Count(), "file")}, {Words.Counted(game.Tree.Maps.Values.Count(m => m.Type == 2), "area")}"));
             _info.Add(("Database", $"{Words.Counted(db.SwitchCount, "switch")}, {Words.Counted(db.VariableCount, "variable")}, " +
                                    $"{Words.Counted(db.Items.Count, "item")}, {Words.Counted(db.CommonEvents.Count, "common event")}, {Words.Counted(db.Chipsets.Count, "tileset")}"));
             _info.Add(("Events", work.Index is { } index ? $"{Words.Counted(index.EventCount, "event")} with {Words.Counted(index.CommandCount, "command")}, {Words.Counted(index.Links.Count, "teleport")}"

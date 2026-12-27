@@ -51,8 +51,8 @@ internal sealed class MapMusic
         {
             _player.Stop();
             (_asked, _name) = (asked, music.Name);
-            if (path == null) work.Log.LogError($"Music\\{music.Name} is not in the game folder.");
-            else _player.Play(path, same ? music with { FadeIn = 0 } : music, loop: true);
+            if (path != null) _player.Play(path, same ? music with { FadeIn = 0 } : music, loop: true);
+            else if (!ResourceUses.SilentWithoutFile("Music", music.Name)) work.Log.LogError($"Music\\{music.Name} is not in the game folder.");
         }
         if (elsewhere) _player.Take(music);
         _askedFor = askedFor;

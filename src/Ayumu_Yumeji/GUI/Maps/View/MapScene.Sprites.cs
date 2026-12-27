@@ -18,7 +18,7 @@ internal sealed partial class MapScene
         if (!_reading.TryGetValue(name, out var task))
         {
             if (Asset("CharSet", name) is not { } file) return _charSets[name] = null;
-            _reading[name] = task = Task.Run(() => file.Load(keyed: true) is { } read ? CharSetGrid.Whole(name, read) : null);
+            _reading[name] = task = Task.Run(() => file.Load(keyed: true, read => CharSetGrid.Whole(name, read)));
         }
         if (!UI.Ready(task)) return null;
         _reading.Remove(name);
@@ -56,7 +56,7 @@ internal sealed partial class MapScene
                     _parallaxTried = true;
                     return null;
                 }
-                _parallaxReading = Task.Run(() => file.Load(keyed: false)?.Repeated(LeastParallax));
+                _parallaxReading = Task.Run(() => file.Load(keyed: false, read => read.Repeated(LeastParallax)));
             }
             if (!UI.Ready(_parallaxReading)) return null;
             _parallaxTried = true;

@@ -17,7 +17,6 @@ internal sealed class SaveTab(Workspace work) : ITab
     public IEnumerable<string> UnsavedFiles => work.Save is { Dirty: true } save ? [save.File.Name] : [];
 
     private string _itemFilter = "", _actorFilter = "";
-    private bool _onlyHeld = true;
     private string _place = "", _party = "", _steps = "";
     private (int Save, int Game, int Translation) _partyFor = (-1, -1, -1);
     private readonly List<int> _actorRows = [], _itemRows = [];
@@ -234,11 +233,11 @@ internal sealed class SaveTab(Workspace work) : ITab
         BeginCard("##save_items", width, $"Items ({Words.Counted(save.Items.Count, "kind")} held)", height, set: height > 0f);
         Filter("##item_filter", ref _itemFilter, ImGui.GetStyle().ItemSpacing.X + OptionRow.ControlWidth("Only held", MostHeld));
         ImGui.SameLine();
-        ImGui.Checkbox("Only held", ref _onlyHeld);
+        ImGui.Checkbox("Only held", ref work.Settings.SaveOnlyHeld);
         HelpMarker(MostHeld);
 
         string filter = _itemFilter.Trim();
-        var listed = (save, ImGui.IsAnyItemActive() ? _itemsFor.Save : work.SaveVersion, work.GameVersion, work.TranslationVersion, filter, _onlyHeld);
+        var listed = (save, ImGui.IsAnyItemActive() ? _itemsFor.Save : work.SaveVersion, work.GameVersion, work.TranslationVersion, filter, work.Settings.SaveOnlyHeld);
         bool fresh = listed != _itemsFor;
         if (fresh)
         {
@@ -246,7 +245,7 @@ internal sealed class SaveTab(Workspace work) : ITab
             _itemRows.Clear();
             foreach (var item in game.Database.Items.Values)
             {
-                if (_onlyHeld && save.ItemCount(item.Id) == 0) continue;
+                if (work.Settings.SaveOnlyHeld && save.ItemCount(item.Id) == 0) continue;
                 if (ListFilter.Matches(filter, item.Id, item.Name, work.Term(item.Name, "items.name"))) _itemRows.Add(item.Id);
             }
         }

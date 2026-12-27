@@ -100,7 +100,7 @@ public static class CommandRules
             }
         }
         if (def.FolderFor(args) is { Length: > 0 } folder && def.TextUsed(args) && context.HasFile is { } has && command.Text(db.Encoding) is var name &&
-            !ResourceUses.IsNone(name) && !ResourceUses.ReplacesName(command) && !has(folder, name))
+            !ResourceUses.IsNone(name) && !ResourceUses.SilentWithoutFile(folder, name) && !ResourceUses.ReplacesName(command) && !has(folder, name))
             Warn($"{folder}\\{name} isn't in the game folder.");
     }
 

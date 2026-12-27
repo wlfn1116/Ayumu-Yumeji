@@ -34,6 +34,7 @@ internal sealed partial class EffectsTab
         ImGui.SetNextItemWidth(field);
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
         Input("##effect_name", ref name);
+        StoredNote("name", name, game.Encoding, field, label);
         FormLabel("Graphic", label);
         _newGraphics.Field(game, work, GraphicField, "Graphic", GraphicKind.Character, ref graphic, ref at);
         _newGraphics.Draw(game, work);

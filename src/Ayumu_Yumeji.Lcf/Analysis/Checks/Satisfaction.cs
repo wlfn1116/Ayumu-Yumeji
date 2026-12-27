@@ -19,13 +19,18 @@ public sealed class Satisfaction
         }
     }
 
-    private sealed class Fixes(IPageState state, Dictionary<(NeedKind Kind, int Id), Fix> set) : IPageState
+    private sealed class Fixes(PageOverlay state, Dictionary<(NeedKind Kind, int Id), Fix> set) : IPageState
     {
         public Dictionary<(NeedKind Kind, int Id), Fix> Set => set;
 
         public Fixes Copy() => new(state, new(set));
 
         public int Changed => set.Keys.Count(key => Now(key.Kind, key.Id) != Becomes(key.Kind, key.Id));
+
+        public IEnumerable<Change> Changes =>
+            set.Keys.OrderBy(key => key.Kind).ThenBy(key => key.Id)
+                .Select(key => new Change(key.Kind, key.Id, Now(key.Kind, key.Id), Becomes(key.Kind, key.Id)))
+                .Where(change => change.Now != change.Becomes);
 
         public bool Switch(int id) => Becomes(NeedKind.Switch, id) != 0;
 
@@ -36,6 +41,10 @@ public sealed class Satisfaction
         public bool InParty(int actor) => Becomes(NeedKind.Actor, actor) != 0;
 
         public int TimerSeconds(int timer) => state.TimerSeconds(timer);
+
+        public SaveFile? Save => state.Save;
+
+        public IReadOnlyList<int> Party => state.With(Changes.Select(change => (change.Kind, change.Id, change.Becomes))).Party;
 
         public int Now(NeedKind kind, int id) => kind switch
         {
@@ -57,10 +66,10 @@ public sealed class Satisfaction
     public string[] Problems { get; private init; } = [];
     public string[] Chances { get; private init; } = [];
 
-    public static Satisfaction Of(IReadOnlyList<IReadOnlyList<WayTeleport>> steps, IReadOnlyList<string> names, Guard[] guards, IPageState state, Database db, Translation? translation) =>
+    public static Satisfaction Of(IReadOnlyList<IReadOnlyList<WayTeleport>> steps, IReadOnlyList<string> names, Guard[] guards, PageOverlay state, Database db, Translation? translation) =>
         new Solver(steps, names, guards, state, db, translation).Run();
 
-    private sealed class Solver(IReadOnlyList<IReadOnlyList<WayTeleport>> steps, IReadOnlyList<string> names, Guard[] guards, IPageState state, Database db, Translation? translation)
+    private sealed class Solver(IReadOnlyList<IReadOnlyList<WayTeleport>> steps, IReadOnlyList<string> names, Guard[] guards, PageOverlay state, Database db, Translation? translation)
     {
         private const int Unsettable = 1000, Elsewhere = 100, Random = 50;
 
@@ -103,7 +112,7 @@ public sealed class Satisfaction
             }
             return (new Satisfaction
             {
-                Changes = Changes(fixes),
+                Changes = [.. fixes.Changes],
                 Problems = [.. problems.OfType<List<string>>().SelectMany(texts => texts).Distinct()],
                 Chances = [.. chances.OfType<string>().Distinct()],
             }, left);
@@ -204,12 +213,5 @@ public sealed class Satisfaction
             fixes.Set[key] = fix with { Step = step };
             return true;
         }
-
-        private static Change[] Changes(Fixes fixes) =>
-        [
-            .. fixes.Set.Keys.OrderBy(key => key.Kind).ThenBy(key => key.Id)
-                .Select(key => new Change(key.Kind, key.Id, fixes.Now(key.Kind, key.Id), fixes.Becomes(key.Kind, key.Id)))
-                .Where(change => change.Now != change.Becomes),
-        ];
     }
 }

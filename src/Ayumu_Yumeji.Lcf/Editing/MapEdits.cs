@@ -262,7 +262,7 @@ public static class MapEdits
     public static EventChange? PlaceTemplate(Map map, byte[] template, int x, int y)
     {
         if (!Free(map, x, y) || map.AddFromBytes(template, x, y) is not { } ev) return null;
-        if (ev.Name.Length == 6 && ev.Name.StartsWith("EV", StringComparison.Ordinal) && ev.Name[2..].All(char.IsAsciiDigit)) ev.Name = MapEvent.DefaultName(ev.Id);
+        if (MapEvent.IsDefaultName(ev.Name)) ev.Name = MapEvent.DefaultName(ev.Id);
         return Added(map, ev);
     }
 }

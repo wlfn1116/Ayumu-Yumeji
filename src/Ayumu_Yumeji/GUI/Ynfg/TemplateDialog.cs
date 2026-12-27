@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Hexa.NET.ImGui;
 using static Ayumu_Yumeji.GUI.UI;
 
@@ -59,6 +60,7 @@ internal sealed class TemplateDialog(Workspace work)
             ImGui.EndTable();
         }
         DrawAdded();
+        if (work.Game is { } to) DrawLost(to.Encoding, columns * MathF.Min(Em(Column), DialogRoom.X));
         EndBody();
         if (DialogButtons("Add", problem: work.FullIndex == null ? work.MapsUnread : _template.Problem) && work.Game is { } game) Add(game);
         ImGui.EndPopup();
@@ -278,6 +280,17 @@ internal sealed class TemplateDialog(Workspace work)
             TextFitted(names.Length == 0 ? Words.None : string.Join(", ", names.Where(name => name.Length > 0)));
         }
         EndFacts();
+    }
+
+    private void DrawLost(Encoding encoding, float width)
+    {
+        string[] texts =
+        [
+            .. _template.Makes().SelectMany(made => made.Names), _template.ItemsCalled, _template.SkillsCalled, _template.Is2003 ? "" : _template.EquipmentCalled,
+            _template.Introduction, _template.Instructions.On ? _template.InstructionsText : "",
+        ];
+        string[] lost = [.. texts.SelectMany(text => text.Split('\n')).Where(line => !Transcode.Fits(line, encoding))];
+        if (lost.Length > 0) WrappedText(Yellow, Transcode.LostNote(lost, encoding), width);
     }
 
     private void Add(Game game)

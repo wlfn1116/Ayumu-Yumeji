@@ -150,8 +150,21 @@ internal sealed unsafe partial class AppWindow(Logger log) : IDisposable
     {
         if (FillsScreen) return;
         int width = 0, height = 0;
-        if (SDL.GetWindowSize(Handle, ref width, ref height) && width > 0 && height > 0)
-            SDL.SetWindowSize(Handle, (int)MathF.Round(width * ratio), (int)MathF.Round(height * ratio));
+        if (!SDL.GetWindowSize(Handle, ref width, ref height) || width <= 0 || height <= 0) return;
+        uint display = SDL.GetDisplayForWindow(Handle);
+        (width, height) = ((int)MathF.Round(width * ratio), (int)MathF.Round(height * ratio));
+        SDL.SetWindowSize(Handle, width, height);
+        KeepMiddleOn(display, width, height);
+    }
+
+    private void KeepMiddleOn(uint display, int width, int height)
+    {
+        int x = 0, y = 0;
+        SDLRect screen = default;
+        if (!SDL.GetWindowPosition(Handle, ref x, ref y) || !SDL.GetDisplayBounds(display, ref screen) || screen is not { W: > 0, H: > 0 }) return;
+        int left = Math.Clamp(x, screen.X - width / 2, screen.X + screen.W - 1 - width / 2);
+        int top = Math.Clamp(y, screen.Y - height / 2, screen.Y + screen.H - 1 - height / 2);
+        if ((left, top) != (x, y)) SDL.SetWindowPosition(Handle, left, top);
     }
 
     private void Style(float scale, ThemeColors colors, bool rounded)

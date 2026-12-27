@@ -715,12 +715,12 @@ public static partial class EasyXml
 32|battleranimations|A|BattlerAnimation|||1|1|||
 33|maniac_string_variables|A|StringVariable|||0|0|||
 #Encounter
-1|troop_id|I||1|1|0|0|||
+1|troop_id|I||1|1|1|0|||
 #MapInfo
 1|name|T||||0|0|||
 2|parent_map|I||0|0|0|0|||
 3|indentation|I||0|0|0|0|||
-4|type|I||0|0|0|0|||
+4|type|I||0|0|1|0|||
 5|scrollbar_x|I||0|0|0|0|||
 6|scrollbar_y|I||0|0|0|0|||
 7|expanded_node|B||0|0|0|0|||
