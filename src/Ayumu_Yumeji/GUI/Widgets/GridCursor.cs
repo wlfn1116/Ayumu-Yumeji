@@ -58,7 +58,7 @@ internal sealed class GridCursor
         var context = ImGui.GetCurrentContext();
         Acts = context.NavCursorVisible && !_mouse;
         Step = Arrows();
-        bool space = ImGui.IsKeyPressed(ImGuiKey.Space, false), enter = UI.EnterKey(), menu = UI.MenuKey();
+        bool space = UI.SpaceKey(), enter = UI.EnterKey(), menu = UI.MenuKey();
         if (pages) Page = (ImGui.IsKeyPressed(ImGuiKey.PageDown) ? 1 : 0) - (ImGui.IsKeyPressed(ImGuiKey.PageUp) ? 1 : 0);
         if (Step != (0, 0) || space || enter || menu || Page != 0) Show();
         (Space, Enter, Menu) = (space && Acts, enter && Acts, menu && Acts);

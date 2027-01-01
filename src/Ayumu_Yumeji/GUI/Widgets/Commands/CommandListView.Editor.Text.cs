@@ -8,28 +8,32 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class CommandListView
 {
+    private static readonly (int Mode, int Length)[] JsonTexts = [(8, 9), (2, 3)];
+
+    private void TakeJson()
+    {
+        string[] held = TextPieces.Cut(_editText, [_editArgs.ElementAtOrDefault(8) == 0 ? _editArgs.ElementAtOrDefault(9) : 0, 0]);
+        (_editPieces[0], _editPieces[1]) = (held[0], held[1]);
+    }
+
+    private IEnumerable<(int Piece, int Length)> Pieces(CommandDef def) =>
+        _editCode != Cmd.ProcessJson ? def.Pieces(_editArgs).Select(piece => (piece.Index, piece.Reference))
+            : JsonTexts.Index().Where(text => _editArgs[text.Item.Mode] == 0).Select(text => (text.Index, text.Item.Length));
+
     private void DrawJson(float label)
     {
-        bool pathText = _editArgs[8] == 0, jsonText = _editArgs[2] == 0;
-        string[] parts = TextPieces.Cut(_editText, [pathText ? _editArgs[9] : 0, 0]);
-        string path = parts[0], json = jsonText ? parts[1] : "";
-        bool typed = false;
-        if (pathText)
+        if (_editArgs[8] == 0)
         {
             FormLabel("Path text", label);
             ImGui.SetNextItemWidth(_field);
-            typed |= Input("##path", ref path);
+            Input("##path", ref _editPieces[0]);
         }
-        if (jsonText)
+        if (_editArgs[2] == 0)
         {
             FormLabel("JSON text", label);
             ImGui.SetNextItemWidth(_field);
-            typed |= InputLongLine("##json", ref json);
+            InputLongLine("##json", ref _editPieces[1]);
         }
-        if (!typed) return;
-        _editText = path + json;
-        if (pathText) _editArgs[9] = TextPieces.Length(path);
-        if (jsonText) _editArgs[3] = TextPieces.Length(json);
     }
 
     private void DrawText(Game game, Workspace work, CommandDef def, float label, ref bool focus)
@@ -63,7 +67,12 @@ internal sealed partial class CommandListView
             ask |= ImGui.Button("Set...");
             ImGui.EndGroup();
             if (ask) _graphics.Ask(field, def.TextLabel, folder, _editText, index, face ? GraphicKind.Face : GraphicKind.Character);
-            if (_graphics.Took(field, out string name, out int picked)) (_editText, _editArgs[def.TextIndex]) = (name, picked);
+            if (_graphics.Took(field, out string name, out int picked))
+            {
+                foreach (var (mode, _) in Array.Find(def.Params, param => param.Index == def.TextIndex && param.Used(_editArgs))?.When ?? [])
+                    _editArgs[mode.Index] = mode.Written(_editArgs[mode.Index], 0);
+                (_editText, _editArgs[def.TextIndex]) = (name, picked);
+            }
             return;
         }
         if (focus)

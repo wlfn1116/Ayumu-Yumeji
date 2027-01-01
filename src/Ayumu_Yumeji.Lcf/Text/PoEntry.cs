@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Ayumu_Yumeji.Lcf;
 
-public readonly record struct PoText(string Text, bool Changed, string Previous);
+public readonly record struct PoText(string Text, bool Changed, string Previous, string Remarks = "");
 
 public sealed partial class PoEntry
 {
@@ -16,7 +16,7 @@ public sealed partial class PoEntry
     public bool Edited { get; private set; }
     internal string[] Comments = [], Flags = [];
     internal ReadOnlyMemory<byte> Raw;
-    private string _fromText = "";
+    private string _remarks = "", _fromText = "";
     private bool _fromFuzzy, _rewrite;
 
     public bool Translated => Text.Length > 0;
@@ -56,15 +56,15 @@ public sealed partial class PoEntry
         var entry = new PoEntry { Context = Context, Original = Original };
         entry.Notes.AddRange(Notes);
         (entry.Comments, entry.Flags) = (slot.Comments, translated.Flags);
-        (entry.Text, entry.Fuzzy, entry.Previous) = changed ? translated.Carried : translated.Held;
+        (entry.Text, entry.Fuzzy, entry.Previous, entry._remarks) = changed ? translated.Carried(Original) : translated.Held;
         entry.Edited = true;
         return entry;
     }
 
-    internal void Loaded(string text, bool fuzzy, string previous, bool rewrite)
+    internal void Loaded(PoText text, bool rewrite)
     {
-        (Text, Fuzzy, Previous) = (text, fuzzy, previous);
-        (_fromText, _fromFuzzy, _rewrite) = (text, fuzzy, rewrite);
+        (Text, Fuzzy, Previous, _remarks) = text;
+        (_fromText, _fromFuzzy, _rewrite) = (Text, Fuzzy, rewrite);
         Edited = rewrite;
     }
 
@@ -76,16 +76,19 @@ public sealed partial class PoEntry
 
     internal PoText Held
     {
-        get => new(Text, Fuzzy, Previous);
+        get => new(Text, Fuzzy, Previous, _remarks);
         set
         {
-            if (Fuzzy && !value.Changed) Comments = Array.FindAll(Comments, line => !line.StartsWith("#|", StringComparison.Ordinal));
-            (Text, Fuzzy, Previous) = value;
+            (Text, Fuzzy, Previous, _remarks) = value;
             Edited = _rewrite || Text != _fromText || Fuzzy != _fromFuzzy;
         }
     }
 
-    internal PoText Carried => new(Text, true, Fuzzy && Previous.Length > 0 ? Previous : Original);
+    internal PoText Carried(string original)
+    {
+        string from = Fuzzy && Previous.Length > 0 ? Previous : Original;
+        return from == original ? new(Text, false, "") : new(Text, true, from, _remarks);
+    }
 
     public void SetText(string text)
     {
@@ -118,6 +121,7 @@ public sealed partial class PoEntry
         foreach (string comment in Comments) text.Append(comment).Append('\n');
         foreach (string note in Notes) text.Append("#. ").Append(note).Append('\n');
         if (Fuzzy || Flags.Length > 0) text.Append("#, ").AppendJoin(", ", (Fuzzy ? new[] { "fuzzy" } : []).Concat(Flags)).Append('\n');
+        text.Append(_remarks);
         if (Fuzzy && Previous.Length > 0) text.Append(Quoted("msgid", Previous, "#| ")).Append('\n');
         if (Context != null) text.Append("msgctxt \"").Append(Escape(Context).Replace("\n", "\\n")).Append("\"\n");
         return text.Append(Quoted("msgid", Original)).Append('\n').Append(Quoted("msgstr", Text)).ToString();

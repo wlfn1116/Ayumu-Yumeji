@@ -3,7 +3,7 @@ namespace Ayumu_Yumeji.GUI;
 internal abstract partial class SampleSource
 {
     public int Rate { get; protected init; }
-    public long Frames { get; protected init; }
+    public long Frames { get; protected set; }
 
     public abstract int Read(Span<float> stereo);
     public abstract void Rewind();

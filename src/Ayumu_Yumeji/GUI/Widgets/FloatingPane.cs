@@ -6,7 +6,7 @@ using Ayumu_Yumeji.Config;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal sealed partial class FloatingPane(string title, string content, SidePane pane, bool rows = false)
+internal sealed partial class FloatingPane(string title, string content, SidePane pane, float leastEms, bool rows = false)
 {
     private const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse |
                                            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing;
@@ -32,7 +32,18 @@ internal sealed partial class FloatingPane(string title, string content, SidePan
 
     private float Docked => MathF.Max(0f, MathF.Min(MathF.Max(MathF.Round(Width), MathF.Ceiling(_least.X)), DockRoom));
 
-    private float DockRoom => MathF.Min(MathF.Floor(_max.X) - MathF.Ceiling(_min.X) - Taken(pane.OnRight), MathF.Ceiling(MathF.Max(_most, _least.X)));
+    private float DockRoom
+    {
+        get
+        {
+            float view = MathF.Floor(_max.X) - MathF.Ceiling(_min.X) - Taken(pane.OnRight), least = MathF.Ceiling(_least.X);
+            return MathF.Min(MathF.Max(view - Facing, MathF.Min(view, least)), MathF.Max(MathF.Ceiling(_most), least));
+        }
+    }
+
+    private float Facing =>
+        _beyond is { Pane: { Stuck: true, Minimized: false } other } && other.OnRight != pane.OnRight
+            ? (pane.Home == SidePane.Left ? MathF.Ceiling(_beyond._least.X) : _beyond.Docked) - ImGui.GetStyle().WindowBorderSize : 0f;
 
     private FloatingPane? Outer(bool right) =>
         _beyond is { Pane: { Stuck: true, Minimized: false } other } && other.OnRight == right && other.Home == other.Side ? _beyond : null;
@@ -133,9 +144,18 @@ internal sealed partial class FloatingPane(string title, string content, SidePan
             else if (outer != null) outer.Pane.Width = outer.Docked - (size.X - _size.X);
         }
         _shownAt = at;
-        if (rows) BeginRowChild(content, ImGuiWindowFlags.NoMove);
-        else ImGui.BeginChild(content, ImGuiWindowFlags.NoMove);
+        BeginContent(0f, ImGuiWindowFlags.NoMove);
         return true;
+    }
+
+    private void BeginContent(float width, ImGuiWindowFlags flags = ImGuiWindowFlags.None)
+    {
+        float wide = MathF.Floor(Em(leastEms));
+        bool narrow = (width > 0f ? width : ImGui.GetContentRegionAvail().X) < wide;
+        if (narrow) flags |= ImGuiWindowFlags.HorizontalScrollbar;
+        if (rows) BeginRowChild(content, flags, width);
+        else ImGui.BeginChild(content, new Vector2(width, 0f), flags);
+        if (narrow) KeepWide(wide);
     }
 
     private bool FacesMap(Vector2 pulled) => pulled.X == 0f || pulled.X > 0f != pane.OnRight || ImGui.GetCurrentContext().NavWindowingTarget == _window;
@@ -179,9 +199,7 @@ internal sealed partial class FloatingPane(string title, string content, SidePan
     public ColumnScope Column(bool last)
     {
         if (pane.OnRight) Split();
-        float width = last ? 0f : _column.Shown;
-        if (rows) BeginRowChild(content, width: width);
-        else ImGui.BeginChild(content, new Vector2(width, 0f));
+        BeginContent(last ? 0f : _column.Shown);
         return new ColumnScope(this);
     }
 

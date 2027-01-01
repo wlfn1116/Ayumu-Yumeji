@@ -22,12 +22,12 @@ public static partial class CommandScript
         {
             (_nesting, _route, _index) = (new Nesting(), -1, index);
             for (_line = 0; _line < lines.Length; _line++) Take(lines[_line]);
-            foreach (var (line, closer, depth) in _nesting.Closing())
+            foreach (var (line, closer, depth, own) in _nesting.Closing())
             {
                 _line = line;
                 Note($"{NameOf[CommandRules.HeadCode(closer)].Name} has no {NameOf[closer].Name}; one is added at the end.");
                 Add(new EventCommand(Cmd.End, depth, [], []));
-                Add(new EventCommand(closer, depth - 1, [], []));
+                Add(new EventCommand(closer, depth - 1, [], own));
             }
         }
 
@@ -87,13 +87,13 @@ public static partial class CommandScript
                 Note($"{name} has no {NameOf[head].Name} above it; the line is left out.");
                 return;
             }
-            if (_nesting.Place(code, words.Numbers, _line, exact: false) is not var (depth, blank))
+            if (_nesting.Place(code, words.Numbers, _line, exact: false) is not var (depth, blank, own))
             {
                 Note($"{name} has no {NameOf[head].Name} {(CommandEdit.Closes(code) ? "to close" : "above it")}; the line is left out.");
                 return;
             }
             if (blank >= 0) Add(new EventCommand(Cmd.End, blank, [], []));
-            int[] args = words.Numbers;
+            int[] args = words.Numbers.Length > 0 ? words.Numbers : own;
             if (args.Length < count)
             {
                 Note($"{name} takes {Words.Counted(count, "number")}; the missing {(count - args.Length == 1 ? "one is" : "ones are")} 0.");

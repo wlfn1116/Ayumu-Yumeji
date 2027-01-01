@@ -14,16 +14,16 @@ public static class RecordUses
     private static List<KeyValuePair<int, ChunkList>> Rows(ChunkList record, DbSection section, string key) =>
         LcfIO.Readable(() => LcfIO.ReadItems(record.Get(LcfSchema.Struct(section.Struct).Field(key)!.Id))) ?? [];
 
-    public static IEnumerable<RecordUse> Of(Database db, DbSection section, int id)
-    {
-        var uses = section == DbSections.Switches ? Switches(db).Where(use => use.Switch == id).Select(use => use.By)
-            : section == DbSections.Elements || section == DbSections.States ? Marks(db, id, section == DbSections.Elements)
-            : section == DbSections.Skills ? Skills(db, id)
-            : section == DbSections.Items ? Items(db, id)
-            : section == DbSections.Actors ? Actors(db, id)
-            : section == DbSections.CommonEvents ? CommonEvents(db, id) : [];
-        return uses.Distinct();
-    }
+    public static IEnumerable<RecordUse> Of(Database db, DbSection section, int id) =>
+        (section == DbSections.Elements || section == DbSections.States ? Marks(db, id, section == DbSections.Elements)
+            : Numbered(db, section).Where(use => use.Id == id).Select(use => use.By)).Distinct();
+
+    internal static IEnumerable<(int Id, RecordUse By)> Numbered(Database db, DbSection section) =>
+        section == DbSections.Switches ? Switches(db)
+            : section == DbSections.Skills ? Skills(db)
+            : section == DbSections.Items ? Items(db)
+            : section == DbSections.Actors ? Actors(db)
+            : section == DbSections.CommonEvents ? CommonEvents(db) : [];
 
     public static string Nothing(GameIndex? index, DatabaseLists db, DbSection section) =>
         $"nothing {(index?.Failed.Count > 0 || db.ReadInPart ? "that could be read" : "in the game")} uses it{(index?.ByVariable.Contains(section) == true ? ", unless a variable holds its number" : "")}.";
@@ -84,13 +84,12 @@ public static class RecordUses
         return Words.Small(RecordFields.StateEffects(section, record, is2003)[reversed ? 1 : 0]) + "s";
     }
 
-    private static IEnumerable<RecordUse> Skills(Database db, int id)
+    private static IEnumerable<(int, RecordUse)> Skills(Database db)
     {
         foreach (var section in (DbSection[])[DbSections.Actors, DbSections.Classes])
             foreach (var (record, fields) in db.Table(section))
                 foreach (var (_, learned) in Rows(fields, section, "skills"))
-                    if (Int(learned, "Learning", "skill_id", db.Is2003) == id)
-                        yield return new RecordUse(section, record, $"learns at level {Int(learned, "Learning", "level", db.Is2003)}");
+                    yield return (Int(learned, "Learning", "skill_id", db.Is2003), new RecordUse(section, record, $"learns at level {Int(learned, "Learning", "level", db.Is2003)}"));
         foreach (var (item, fields) in db.Table(DbSections.Items))
         {
             string? what = Int(fields, DbSections.Items, "type", db.Is2003) switch
@@ -100,34 +99,35 @@ public static class RecordUses
                 9 => "uses",
                 _ => null,
             };
-            if (what != null && Int(fields, DbSections.Items, "skill_id", db.Is2003) == id) yield return new RecordUse(DbSections.Items, item, what);
+            if (what != null) yield return (Int(fields, DbSections.Items, "skill_id", db.Is2003), new RecordUse(DbSections.Items, item, what));
         }
         foreach (var (enemy, fields) in db.Table(DbSections.Enemies))
             foreach (var (_, action) in Rows(fields, DbSections.Enemies, "actions"))
-                if (Int(action, "EnemyAction", "kind", db.Is2003) == CastsSkill && Int(action, "EnemyAction", "skill_id", db.Is2003) == id)
-                    yield return new RecordUse(DbSections.Enemies, enemy, "uses");
+                if (Int(action, "EnemyAction", "kind", db.Is2003) == CastsSkill)
+                    yield return (Int(action, "EnemyAction", "skill_id", db.Is2003), new RecordUse(DbSections.Enemies, enemy, "uses"));
     }
 
-    private static IEnumerable<RecordUse> Items(Database db, int id)
+    private static IEnumerable<(int, RecordUse)> Items(Database db)
     {
         var worn = LcfSchema.Struct("Actor").Field("initial_equipment")!;
         foreach (var (actor, fields) in db.Table(DbSections.Actors))
-            if (fields.Get(worn.Id) is { } held && LcfIO.Numbers<short>(held).Contains((short)id)) yield return new RecordUse(DbSections.Actors, actor, "starting equipment");
+            if (fields.Get(worn.Id) is { } held)
+                foreach (short item in LcfIO.Numbers<short>(held)) yield return (item, new RecordUse(DbSections.Actors, actor, "starting equipment"));
         foreach (var (enemy, fields) in db.Table(DbSections.Enemies))
-            if (Int(fields, DbSections.Enemies, "drop_id", db.Is2003) == id) yield return new RecordUse(DbSections.Enemies, enemy, "drops");
+            yield return (Int(fields, DbSections.Enemies, "drop_id", db.Is2003), new RecordUse(DbSections.Enemies, enemy, "drops"));
     }
 
-    private static IEnumerable<RecordUse> Actors(Database db, int id)
+    private static IEnumerable<(int, RecordUse)> Actors(Database db)
     {
-        if (Database.InitialParty(db.Single(DbSections.System).Get(LcfSchema.Struct("System").Field("party")!.Id)).Contains(id))
-            yield return new RecordUse(DbSections.System, 0, "initial party");
+        foreach (int actor in Database.InitialParty(db.Single(DbSections.System).Get(LcfSchema.Struct("System").Field("party")!.Id)))
+            yield return (actor, new RecordUse(DbSections.System, 0, "initial party"));
     }
 
-    private static IEnumerable<RecordUse> CommonEvents(Database db, int id)
+    private static IEnumerable<(int, RecordUse)> CommonEvents(Database db)
     {
         if (!db.Is2003) yield break;
         var battle = db.Single(DbSections.Battle);
-        if (Int(battle, DbSections.Battle, "death_handler", true) != 0 && Int(battle, DbSections.Battle, "death_event", true) == id)
-            yield return new RecordUse(DbSections.Battle, 0, "death handler");
+        if (Int(battle, DbSections.Battle, "death_handler", true) != 0)
+            yield return (Int(battle, DbSections.Battle, "death_event", true), new RecordUse(DbSections.Battle, 0, "death handler"));
     }
 }

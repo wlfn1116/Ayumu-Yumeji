@@ -56,9 +56,8 @@ internal sealed partial class ExplorerTab
         row.Place(TextWidth(AlsoChanged));
         ImGui.AlignTextToFramePadding();
         ColoredText(Yellow, AlsoChanged);
-        row.Place(ButtonWidth(ChooseNote));
         ImGui.BeginDisabled(Data.SharedLocked);
-        _askNotes |= ImGui.Button(ChooseNote);
+        _askNotes |= row.Button(ChooseNote);
         ImGui.EndDisabled();
     }
 

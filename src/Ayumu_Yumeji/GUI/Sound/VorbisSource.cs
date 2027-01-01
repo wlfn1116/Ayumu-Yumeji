@@ -8,6 +8,8 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed class VorbisSource : DecodedSource
 {
     private readonly StreamDecoder _vorbis;
+    private long _heard;
+    private bool _measured;
 
     public VorbisSource(byte[] file) : this(Open(file)) { }
 
@@ -31,11 +33,18 @@ internal sealed class VorbisSource : DecodedSource
     protected override int Decode(Span<float> samples)
     {
         int frames = samples.Length / Channels;
-        if (Frames > 0) frames = (int)Math.Clamp(Frames - _vorbis.SamplePosition, 0, frames);
-        return _vorbis.Read(samples, 0, frames * Channels);
+        if (Frames > 0) frames = (int)Math.Clamp(Frames - _heard, 0, frames);
+        int read = _vorbis.Read(samples, 0, frames * Channels);
+        _heard += read / Channels;
+        if (!_measured) Frames = Math.Max(0, _vorbis.TotalSamples - _vorbis.SamplePosition + _heard);
+        return read;
     }
 
-    public override void Rewind() => _vorbis.SeekTo(0);
+    public override void Rewind()
+    {
+        _vorbis.SeekTo(0);
+        (_heard, _measured) = (0, true);
+    }
 
     // NVorbis 0.10.5 loops forever when the last packet ends before the sound it has already given, so that end is hidden from it.
     private sealed class Packets(IPacketProvider packets) : IPacketProvider

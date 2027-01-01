@@ -26,10 +26,11 @@ public static partial class CommandScript
             if (ShortcutLine().Match(squeezed) is { Success: true } match)
             {
                 int slot = int.Parse(match.Groups[2].Value);
-                string tags = squeezed[match.Length..];
-                tags = tags[(tags.LastIndexOf('"') + 1)..].ToUpperInvariant();
                 int first = line.IndexOf('"'), last = line.LastIndexOf('"');
-                string? name = first < 0 ? null : first == last ? line[(first + 1)..] : line[(first + 1)..last];
+                bool open = first >= 0 && first == last;
+                string? name = first < 0 ? null : open ? line[(first + 1)..] : line[(first + 1)..last];
+                string tags = open ? "" : squeezed[match.Length..];
+                tags = tags[(tags.LastIndexOf('"') + 1)..].ToUpperInvariant();
                 lines[i] = char.ToLowerInvariant(match.Groups[1].Value[0]) switch
                 {
                     'f' => FaceLine(faces, slot, tags, name),

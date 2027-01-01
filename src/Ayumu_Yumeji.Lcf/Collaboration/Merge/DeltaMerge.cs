@@ -88,6 +88,7 @@ public sealed partial class DeltaMerge
             _found = game.MapFiles.Keys.Select(game.MapTarget).Union(files.All.Select(game.FileTarget)).ToDictionary(path => path, FileStamp.Of),
         };
         var found = DeltaFolder.Compare(under, over, files, uses: baseFolder != null);
+        DeltaFolder.DropEntriesOfNewMaps(under, found);
         if (found.Exists(change => change.Section != null)) game.Database.RequireWhole();
         if (over.Converted) found.RemoveAll(change => DeltaFolder.Is(change.File, "RPG_RT.ini"));
         var described = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -247,7 +248,7 @@ public sealed partial class DeltaMerge
         new(change with { Name = Name(_game, change, was.To) }, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Remove], $"{Words.Capital(Theirs)} added it before, but doesn't have it any more.")
             { Match = was.To, Known = true };
 
-    private string Plain(DbSection section, ChunkList record) => DeltaFolder.Hash(LcfIO.StructBytes(RecordFields.Plain(section, record, _game.Database.Is2003)));
+    private string Plain(DbSection section, ChunkList record) => DeltaFolder.Plain(section, record, _game.Database.Is2003);
 
     private string? Plain(Game game, DeltaChange change, int id) =>
         change.Section is { } section ? DeltaFolder.Record(game, section, id) is { } record ? Plain(section, record) : null
@@ -274,7 +275,7 @@ public sealed partial class DeltaMerge
 
     private bool Holds(string file) => File.Exists(OnDisk.Place(_delta, Path.GetFileName(file)));
 
-    private static string? HashOf(Game game, DeltaChange change, int id) => DeltaFolder.Bytes(game, change, id) is { } now ? DeltaFolder.Hash(now) : null;
+    internal static string? HashOf(Game game, DeltaChange change, int id) => DeltaFolder.Bytes(game, change, id) is { } now ? DeltaFolder.Hash(now) : null;
 
     private bool IsChanged(DeltaChange change) => HashOf(_game, change, _before.GetValueOrDefault(Key(change))?.To ?? change.Id) is { } now && now != change.Base;
 
@@ -314,7 +315,7 @@ public sealed partial class DeltaMerge
     private bool OtherKind(int here, int there) =>
         _game.Tree.Maps.TryGetValue(here, out var mine) && _over.Tree.Maps.TryGetValue(there, out var theirs) && mine.IsArea != theirs.IsArea;
 
-    private static string Key(DeltaChange change) => $"{change.Part}:{(change.Part == DeltaChange.FilePart ? change.File : change.Id)}";
+    internal static string Key(DeltaChange change) => $"{change.Part}:{(change.Part == DeltaChange.FilePart ? change.File : change.Id)}";
 
     private static DeltaChange? Numbered(string key) =>
         key.Split(':') is [not DeltaChange.FilePart and var part, var number] && int.TryParse(number, out int id) ? new("", part, id, DeltaKind.Changed, "", "", null) : null;

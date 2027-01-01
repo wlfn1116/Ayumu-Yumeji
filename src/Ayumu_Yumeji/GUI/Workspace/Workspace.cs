@@ -26,7 +26,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
     private PageOverlay? _pages;
     private int _pagesSave;
     private readonly Dictionary<string, RecordNames> _records = [];
-    private (MapTree? Tree, int Edits) _treeRefused;
+    private (MapTree? Tree, int Edits) _treeWaits;
 
     public void Mount(Translation? translation)
     {
@@ -299,7 +299,7 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         _pages = null;
         _records.Clear();
         (_edits, _effectSystem, _effectsOf) = (null, null, default);
-        _treeRefused = default;
+        _treeWaits = default;
         Solved("");
         Translation = null;
         Profile = GameProfile.Unknown;
@@ -314,9 +314,11 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         if (Game is { } game && TryRead($"{game.Database.File.Name} again", () => ReadAgain(game, game.ReloadDatabase)) != null) Log.Log("Reverted the database to its saved file.");
     }
 
-    public void ReloadTree()
+    public bool ReloadTree()
     {
-        if (Game is { } game && TryRead($"{game.Tree.File.Name} again", () => ReadAgain(game, game.ReloadTree)) != null) Log.Log("Reverted the map tree to its saved file.");
+        if (Game is not { } game || TryRead($"{game.Tree.File.Name} again", () => ReadAgain(game, game.ReloadTree)) == null) return false;
+        Log.Log("Reverted the map tree to its saved file.");
+        return true;
     }
 
     public void GameChanged() => (GameVersion, _databaseVersion) = (GameVersion + 1, Game?.Database.Version ?? 0);
@@ -330,22 +332,39 @@ internal sealed partial class Workspace(AppSettings settings, Logger log)
         WriteTree(game);
     }
 
-    public bool TreeUnsaved => Game is { Tree: { Dirty: true } tree } && _treeRefused == (tree, tree.Edits);
+    public bool TreeUnsaved => Game is { Tree: { Dirty: true } tree } && _treeWaits == (tree, tree.Edits);
 
     public void WriteTree(Game game, bool force = false, bool again = false)
     {
         var state = (game.Tree, game.Tree.Edits);
-        if (!game.Tree.Dirty || !force && !again && _treeRefused == state) return;
+        if (!game.Tree.Dirty || !force && !again && _treeWaits == state) return;
         bool saved = TrySave("save the map tree", force, () => LogSaved(game.Tree.File.Path, game.Tree.Save(Settings.SaveBackups, force)), () =>
         {
             if (ReferenceEquals(Game, game)) WriteTree(game, force: true);
         });
-        _treeRefused = saved ? default : state;
+        _treeWaits = saved ? default : state;
         if (saved && game.Delta == null) KeyOf(game);
         GameChanged();
     }
 
+    public void TreeMoved(Game game)
+    {
+        _treeWaits = (game.Tree, game.Tree.Edits);
+        GameChanged();
+    }
+
     public string SaveFolder(Game game) => game.Delta == null ? game.Folder : Data.Play(game.Folder);
+
+    public List<(int Slot, string Path)> Saves(Game game, out string? problem)
+    {
+        problem = null;
+        try { return [.. Game.SaveFiles(SaveFolder(game))]; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problem = $"Could not read the saves: {ex.Message}";
+            return [];
+        }
+    }
 
     private string? Root(Game game)
     {

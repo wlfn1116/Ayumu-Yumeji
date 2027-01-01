@@ -12,7 +12,8 @@ internal sealed partial class MainWindow
     private void DrawThemeSettings(float width)
     {
         BeginCard("##set_theme", width, "Theme");
-        ImGui.SetNextItemWidth(Em(14f));
+        float buttons = ButtonWidth("New theme") + ButtonWidth(DeleteTheme) + ImGui.GetStyle().ItemSpacing.X * 2f;
+        ImGui.SetNextItemWidth(MathF.Min(Em(14f), ImGui.GetContentRegionAvail().X - buttons));
         if (FittedCombo("##theme", _settings.Theme))
         {
             foreach (string known in _settings.ThemeNames)

@@ -5,6 +5,8 @@ public interface IPageState
     bool Switch(int id);
     int Variable(int id);
     bool Held(int item);
+    bool Held(int item, IReadOnlyList<int> party) => Held(item);
+    bool Carries(int item);
     IReadOnlyList<int> Party { get; }
     bool InParty(int actor) => Party.Contains(actor);
     int TimerSeconds(int timer);
@@ -13,11 +15,8 @@ public interface IPageState
 
 public static class PageRules
 {
-    public static IPageState NewGame(int[] party, IReadOnlyDictionary<int, ActorInfo> actors, IReadOnlyDictionary<int, ItemInfo> items)
-    {
-        int[] members = [.. party.Where(actors.ContainsKey)];
-        return new Fresh(members, [.. members.SelectMany(id => actors[id].Equipment).Select(id => (int)id).Where(items.ContainsKey)]);
-    }
+    public static IPageState NewGame(int[] party, IReadOnlyDictionary<int, ActorInfo> actors, IReadOnlyDictionary<int, ItemInfo> items) =>
+        new Fresh([.. party.Where(actors.ContainsKey)], actors, items);
 
     public static bool Holds(PageCondition c, IPageState state, bool is2003) =>
         ((c.Flags & PageCondition.UsesSwitchA) == 0 || state.Switch(c.SwitchA)) &&
@@ -71,12 +70,15 @@ public static class PageRules
         _ => true,
     };
 
-    private sealed class Fresh(int[] party, int[] worn) : IPageState
+    private sealed class Fresh(int[] members, IReadOnlyDictionary<int, ActorInfo> actors, IReadOnlyDictionary<int, ItemInfo> items) : IPageState
     {
         public bool Switch(int id) => false;
         public int Variable(int id) => 0;
-        public bool Held(int item) => worn.Contains(item);
-        public IReadOnlyList<int> Party => party;
+        public bool Held(int item) => Held(item, members);
+        public bool Held(int item, IReadOnlyList<int> party) =>
+            items.ContainsKey(item) && party.Any(id => actors.TryGetValue(id, out var actor) && Array.Exists(actor.Equipment, worn => worn == item));
+        public bool Carries(int item) => false;
+        public IReadOnlyList<int> Party => members;
         public int TimerSeconds(int timer) => 0;
     }
 }

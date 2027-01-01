@@ -15,6 +15,8 @@ public static partial class CommandForms
 
     public static CommandDef? Of(int code, IReadOnlyList<int> args, bool is2003) => Of(code, is2003 && !HasLayout2000(code, args));
 
+    internal static CommandDef? OfLine(int code, IReadOnlyList<int> args, bool is2003) => Of(code == Cmd.EndLoop ? Cmd.Loop : code, args, is2003);
+
     internal static bool HasLayout2000(int code, IReadOnlyList<int> args) => code == Cmd.KeyInput && args.Count == 10;
 
     private const int Nonzero = int.MinValue;
@@ -63,7 +65,7 @@ public static partial class CommandForms
         10110;Text*
         12410;Comment*
         10120;;0:Windowskin opacity:O(Normal;Transparent);1:Window position:O(Top;Middle;Bottom);2:Options|Prevent the window from obscuring the player:B;3:Options|Allow other events to move:B;{{TextWindow()}}
-        10130;Faceset@FaceSet#0;{{Wording("3.0", "4", "File name", "", "?")}};*@3.0=0;{{SpriteIndex("3.1", "0", "N(0,15)", "@3.0=1,2")}};1:Display position:O(Left;Right);2:Options|Flip horizontally:B;{{FaceAnimationOptions()}};{{FaceAnimation()}}
+        10130;Faceset@FaceSet#0;{{Wording("3.0", "4", "File name", "", "?")}};*@3.0=0;{{SpriteIndex("3.1", "0", "N(0,15)", "3.0")}};1:Display position:O(Left;Right);2:Options|Flip horizontally:B;{{FaceAnimationOptions()}};{{FaceAnimation()}}
         10140;;0:When cancel:C(Disallow;Choice 1;Choice 2;Choice 3;Choice 4;Branch)
         10150;;0:Digits:N(1,{{Digits}});1:Variable:V<
         10210;;0:Switch:O(Single;Batch;Variable);1::S@0=0;1::N(1,#)@0=1;2:+~:N(1,#)@0=1;1::V@0=2;3:Operation:O(Turn ON;Turn OFF;Toggle ON/OFF)
@@ -84,8 +86,8 @@ public static partial class CommandForms
         10500;;{who};2:Attack:N({{-MostInt}},{{MostInt}});3:Defense modifier:N({{-MostInt}},{{MostInt}},%);4:Mind modifier:N({{-MostInt}},{{MostInt}},%);5:Variance:N(0,{{MostInt}});6:Variable to store damage value|Use:B;7::V<@6=1
         10610;Name;{{Added("1.0", "0", "Actor", "A", "", "Actor")}};{{Wording("1.1", "2", "Name", "", "?")}};*@1.1=0
         10620;Nickname;{{Added("1.0", "0", "Actor", "A", "", "Actor")}};{{Wording("1.1", "2", "Nickname", "", "?")}};*@1.1=0
-        10630;Walking graphic@CharSet#1;{{Added("3.0", "0", "Actor", "A", "", "Actor")}};{{Wording("3.1", "4", "File name", "", "?")}};*@3.1=0;{{SpriteIndex("3.2", "1", "N(0,7)", "@3.1=1,2")}};2:|Transparent:B
-        10640;Faceset@FaceSet#1;{{Added("2.0", "0", "Actor", "A", "", "Actor")}};{{Wording("2.1", "3", "File name", "", "?")}};*@2.1=0;{{SpriteIndex("2.2", "1", "N(0,15)", "@2.1=1,2")}}
+        10630;Walking graphic@CharSet#1;{{Added("3.0", "0", "Actor", "A", "", "Actor")}};{{Wording("3.1", "4", "File name", "", "?")}};*@3.1=0;{{SpriteIndex("3.2", "1", "N(0,7)", "3.1")}};2:|Transparent:B
+        10640;Faceset@FaceSet#1;{{Added("2.0", "0", "Actor", "A", "", "Actor")}};{{Wording("2.1", "3", "File name", "", "?")}};*@2.1=0;{{SpriteIndex("2.2", "1", "N(0,15)", "2.1")}}
         10650;Graphic@CharSet#1;0:Vehicle:O(Boat;Ship;Airship);*
         10660;BGM@Music;0:System BGM type:C(Battle;Battle end;Inn;Boat;Ship;Airship;Game over);{{Sound("5", "6", 1, true)}}
         10670;Sound effect@Sound;0:System SE type:C(Cursor;Select;Cancel;Buzzer;Battle start;Escape;Enemy attack;Enemy damage;Actor damage;Evasion;Enemy collapse;Use item);{{Sound("4", "5", 1, false)}}
@@ -117,7 +119,7 @@ public static partial class CommandForms
         11310;;0:Transparency:O(ON;OFF)
         11320;;{{Added("7.0", "0", "Event", "T", "", "Event")}};{{Added("7.1", "1", "Red", "P(0,31)", "", "Red")}};{{Added("7.2", "2", "Green", "P(0,31)", "", "Green")}};{{Added("7.3", "3", "Blue", "P(0,31)", "", "Blue")}};{{Added("7.4", "4", "Value", "P(0,31)", "", "Value")}};1:Sample:F@7=0;5:Time:N(0,{{Tenths}},x0.1 sec);6:Option|Wait for completion:B
         11330;;{{Added("2.2", "0", "Event", "T", "", "Event")}};1:Frequency:O(=1;1;2;3;4;5;6;7;8)
-        11410;;1.0:Type:O(Time;Wait for key input)!;{{Added("2", "0", "Time", $"N(0,{Tenths},x0.1 sec)", "@1=0,1", "Time")}};{{Added("2", "0", "Time", $"N(0,{MostInt},frames)", "@1=256", "Time")}};1:Option|Count in frames:B(256)?
+        11410;;1.0:Type:O(Time;Wait for key input)!;{{Added("2", "0", "Time", $"N(0,{Tenths},x0.1 sec)", "@1=0,1", "Time")}};{{Added("2", "0", "Time", $"N(0,{MostInt},frames)", "@1=256", "Time")}};1:Option|Count in frames:B(256)?@1.0=0
         11510;BGM@Music;{{Sound("4", "5", 0, true)}}
         11520;;0:Time:P(0,20+,sec,1000)
         11550;Sound effect@Sound;{{Sound("3", "4", 0, false)}}

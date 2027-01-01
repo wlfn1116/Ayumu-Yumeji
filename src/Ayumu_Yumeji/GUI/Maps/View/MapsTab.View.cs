@@ -209,6 +209,6 @@ internal sealed partial class MapsTab
         var (across, down) = LoopCopies(map);
         Vector2 reach = new Vector2(across, down) * extent;
         _center = Vector2.Clamp(_center, -reach, extent + reach);
-        return MapOnScreen.Around(_center, settings.MapZoom, origin, size);
+        return MapOnScreen.Around(_center, settings.MapZoom, origin, size) with { Loops = Around };
     }
 }

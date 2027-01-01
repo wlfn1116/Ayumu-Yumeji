@@ -118,9 +118,10 @@ public sealed class NewRecords
 
     private int Add(DbSection section, string name, ReadOnlySpan<(string Key, int Value)> facts)
     {
+        HashSet<int> used = [.. _known.Index.Table(section).Keys, .. _known.Unsaved.Table(section).Keys, .. RecordUses.Numbered(Database, section).Select(use => use.Id)];
         int count = Database.Count(section), id = count + 1;
-        while (id > 1 && Blank(section, id - 1)) id--;
-        while (Used(section, id)) id++;
+        while (id > 1 && !used.Contains(id - 1) && Blank(section, id - 1)) id--;
+        while (used.Contains(id)) id++;
         if (id > count) Database.Resize(section, id);
         else Database.Clear(section, [id]);
         Database.SetName(section, id, name);
@@ -129,9 +130,6 @@ public sealed class NewRecords
     }
 
     private bool Blank(DbSection section, int id) =>
-        Database.Table(section).TryGetValue(id, out var record) && (record.Count == 0 || section == DbSections.CommonEvents && Database.Name(section, id).Length == 0 && EventCommand.Body(Database.Commands(id)).Count == 0) &&
-        !Used(section, id);
-
-    private bool Used(DbSection section, int id) =>
-        _known.Index.Table(section).ContainsKey(id) || _known.Unsaved.Table(section).ContainsKey(id) || RecordUses.Of(Database, section, id).Any();
+        Database.Table(section).TryGetValue(id, out var record) &&
+        (record.Count == 0 || section == DbSections.CommonEvents && Database.Name(section, id).Length == 0 && EventCommand.Body(Database.Commands(id)).Count == 0);
 }

@@ -85,6 +85,8 @@ internal sealed partial class ExplorerTab
 
     private int RouteStart(MapGraph graph) => _routeFrom == 0 ? graph.Center : graph.NodeOf(_routeFrom);
 
+    private void RouteFrom(MapGraph graph, int node) => _routeFrom = node == graph.Center ? 0 : graph.Ids[node];
+
     private int WantedRoutes => Math.Clamp(work.Settings.ExplorerMostRoutes, 1, Math.Max(1, work.Settings.RoutesAtMost));
 
     private List<FoundRoute> ShownRoutes(MapGraph graph)

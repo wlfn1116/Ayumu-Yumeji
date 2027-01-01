@@ -137,6 +137,22 @@ internal static partial class UI
 
     public static float ButtonWidth(string label) => TextWidth(label) + ImGui.GetStyle().FramePadding.X * 2f;
 
+    public static void BeginScrolling(string id, float least)
+    {
+        float wide = MathF.Floor(Em(least));
+        bool narrow = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize < wide;
+        ImGui.BeginChild(id, narrow ? ImGuiWindowFlags.HorizontalScrollbar : ImGuiWindowFlags.None);
+        if (narrow) KeepWide(wide);
+    }
+
+    public static void KeepWide(float least)
+    {
+        var window = ImGuiP.GetCurrentWindow();
+        float right = MathF.Max(window.ContentRegionRect.Max.X, window.ContentRegionRect.Min.X + least);
+        window.ContentRegionRect.Max.X = right;
+        window.WorkRect.Max.X = right;
+    }
+
     public static void BeginRowChild(string id, ImGuiWindowFlags flags = ImGuiWindowFlags.None, float width = 0f, float height = 0f,
                                      ImGuiChildFlags child = ImGuiChildFlags.None)
     {

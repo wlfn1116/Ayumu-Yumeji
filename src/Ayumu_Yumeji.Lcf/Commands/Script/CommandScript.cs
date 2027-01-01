@@ -94,7 +94,7 @@ public static partial class CommandScript
                 lines.Add((Spelled(c, i, encoding), i));
             }
         }
-        foreach (var (line, _, _) in nesting.Closing()) lines[line] = (Spelled(commands[lines[line].Command], lines[line].Command, encoding), lines[line].Command);
+        foreach (var (line, _, _, _) in nesting.Closing()) lines[line] = (Spelled(commands[lines[line].Command], lines[line].Command, encoding), lines[line].Command);
         return lines;
     }
 
@@ -112,7 +112,7 @@ public static partial class CommandScript
     private static string? Fits(ref Nesting nesting, EventCommand c, EventCommand? previous, int blank, int line, Encoding encoding)
     {
         var trial = nesting.Copy();
-        if (trial.Place(c.Code, c.Args, line, exact: false) is not var (depth, before) || depth != c.Indent || before != blank ||
+        if (trial.Place(c.Code, c.Args, line, exact: false) is not var (depth, before, own) || depth != c.Indent || before != blank || c.Args.Length == 0 && own.Length > 0 ||
             Line(c, previous, encoding) is not { } text) return null;
         nesting = trial;
         return text;
@@ -195,7 +195,7 @@ public static partial class CommandScript
 
     private sealed class Nesting
     {
-        private readonly List<(int Code, bool PartsFirst, int Line, bool Exact)> _open = [];
+        private readonly List<(int Code, bool PartsFirst, int Line, bool Exact, int[] Args)> _open = [];
 
         public Nesting Copy()
         {
@@ -204,7 +204,7 @@ public static partial class CommandScript
             return copy;
         }
 
-        public (int Depth, int Blank)? Place(int code, int[] args, int line, bool exact)
+        public (int Depth, int Blank, int[] Own)? Place(int code, int[] args, int line, bool exact)
         {
             int head = CommandRules.HeadCode(code);
             bool closes = CommandEdit.Closes(code);
@@ -212,6 +212,7 @@ public static partial class CommandScript
             bool continues = _open.Count > 0 && head == _open[^1].Code;
             if (!continues && !exact && CommandRules.CloserCode(head) != 0) return null;
             int depth = _open.Count, blank = -1;
+            int[] own = continues && closes ? CommandEdit.CloserArgs(head, _open[^1].Args) : [];
             if (continues)
             {
                 if (!exact && (closes || !_open[^1].PartsFirst)) blank = depth;
@@ -220,14 +221,14 @@ public static partial class CommandScript
             }
             if (_open.Count > 0 && _open[^1].PartsFirst) _open[^1] = _open[^1] with { PartsFirst = false };
             if (CommandRules.CloserCode(code) != 0 && (CommandEdit.Handles(code, args) || !_open.Exists(open => open.Code == code)))
-                _open.Add((code, !CommandRules.Opens(code), line, exact));
-            return (depth, blank);
+                _open.Add((code, !CommandRules.Opens(code), line, exact, args));
+            return (depth, blank, own);
         }
 
-        public IEnumerable<(int Line, int Closer, int Depth)> Closing()
+        public IEnumerable<(int Line, int Closer, int Depth, int[] Own)> Closing()
         {
             for (int i = _open.Count - 1; i >= 0; i--)
-                if (_open[i] is { PartsFirst: false, Exact: false } open) yield return (open.Line, CommandRules.CloserCode(open.Code), i + 1);
+                if (_open[i] is { PartsFirst: false, Exact: false } open) yield return (open.Line, CommandRules.CloserCode(open.Code), i + 1, CommandEdit.CloserArgs(open.Code, open.Args));
         }
     }
 }

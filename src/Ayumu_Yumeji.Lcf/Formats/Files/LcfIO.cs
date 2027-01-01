@@ -165,6 +165,11 @@ public static class LcfIO
         return ms.ToArray();
     }
 
+    public static void FillGaps(SortedDictionary<int, ChunkList> items)
+    {
+        for (int id = FileLimits.Highest(items.Keys, PlayerLimits.MostShort); id > 0; id--) items.TryAdd(id, []);
+    }
+
     public static void WriteHeader(Stream to, string name)
     {
         Ber.Write(to, name.Length);

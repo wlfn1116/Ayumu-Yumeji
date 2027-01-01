@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Concentus;
 using Concentus.Oggfile;
+using Concentus.Structs;
 
 namespace Ayumu_Yumeji.GUI;
 
@@ -17,7 +18,7 @@ internal sealed class OpusSource : SampleSource
     public OpusSource(byte[] file)
     {
         (_file, _opus, Rate, _padding) = (file, Open(file), OpusRate, BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(file.AsSpan().IndexOf("OpusHead"u8) + 10)));
-        Frames = (long)Math.Round(_opus.TotalTime.TotalSeconds * OpusRate) - _padding;
+        Frames = _opus.GranuleCount - Start(Open(file)) - _padding;
         if (Frames <= 0) throw Damaged;
         _done = -_padding * 2L;
     }
@@ -25,6 +26,13 @@ internal sealed class OpusSource : SampleSource
     private static InvalidDataException Damaged => new("The Opus file is damaged.");
 
     private static OpusOggReadStream Open(byte[] file) => new(OpusCodecFactory.CreateDecoder(OpusRate, 2), new MemoryStream(file, writable: false));
+
+    private static long Start(OpusOggReadStream opus)
+    {
+        long page = opus.PageGranulePosition, heard = 0;
+        while (opus.HasNextPacket && opus.PageGranulePosition == page) heard += Math.Max(0, OpusPacketInfo.GetNumSamples(opus.ReadNextRawPacket(), OpusRate));
+        return page <= opus.GranuleCount ? Math.Max(0, page - heard) : 0;
+    }
 
     public override int Read(Span<float> stereo)
     {

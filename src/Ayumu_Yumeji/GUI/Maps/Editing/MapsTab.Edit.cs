@@ -104,7 +104,7 @@ internal sealed partial class MapsTab
         }
         if (Map is { } shown && parts.Exists(part => ReferenceEquals(part.Doc.Map, shown))) EventsChanged(shown);
         if (parts.Count == 0 && records is { Count: > 0 } && _doc is { } open) parts.Add((open, []));
-        static IEdit One(List<EventEdit> edits) => edits.Count == 1 ? edits[0] : new GroupEdit(edits);
+        static EditStep One(List<EventEdit> edits) => edits.Count == 1 ? edits[0] : new GroupEdit(edits);
         if (parts.Count == 1 && records is not { Count: > 0 })
         {
             if (!merge || !Fold(parts[0].Doc, parts[0].Edits)) PushTo(parts[0].Doc, One(parts[0].Edits));
@@ -144,12 +144,10 @@ internal sealed partial class MapsTab
             work.Log.LogWarning($"Can't {(again ? "redo" : "undo")} {change.Name}: the database was changed after it.");
             return;
         }
-        foreach (var (doc, part) in change.Maps)
+        foreach (var (doc, _) in change.Maps)
         {
             var (from, to) = again ? (doc.Redo, doc.Undo) : (doc.Undo, doc.Redo);
-            from.RemoveAt(from.Count - 1);
-            part.Apply(this, doc.Map, again);
-            to.Add(part);
+            Pass(from, to).Apply(this, doc.Map, again);
             if (doc.AtSaved) doc.Map.MarkUnchanged();
             if (!ReferenceEquals(doc, _doc)) Keep(doc);
         }
@@ -176,15 +174,15 @@ internal sealed partial class MapsTab
         _rebake.Clear();
     }
 
-    private void Push(IEdit edit)
+    private void Push(EditStep edit)
     {
         if (_doc != null) PushTo(_doc, edit);
     }
 
-    private void PushTo(Doc doc, IEdit edit)
+    private void PushTo(Doc doc, EditStep edit)
     {
         doc.Undo.Add(edit);
-        doc.ClearRedo();
+        StartAnew(doc);
         int most = work.Settings.UndoSteps;
         while (most > 0 && doc.Undo.Count > most)
         {
@@ -198,35 +196,30 @@ internal sealed partial class MapsTab
 
     private void TakeBack()
     {
-        if (Locked || _stroking || _doc is not { } doc) return;
+        if (Locked || _stroking) return;
         bool undone = _selection is { Edit: null } || _bending != null;
+        if (!undone && StepInTree(again: false)) return;
         Deselect();
-        if (undone || doc.Undo.Count == 0) return;
-        var edit = doc.Undo[^1];
+        if (undone || _doc is not { Undo: [.., var edit] } doc) return;
         if (edit is LinkedEdit linked)
         {
             Relink(linked.Change, again: false);
             return;
         }
-        doc.Undo.RemoveAt(doc.Undo.Count - 1);
-        edit.Apply(this, doc.Map, again: false);
-        doc.Redo.Add(edit);
+        Pass(doc.Undo, doc.Redo).Apply(this, doc.Map, again: false);
         Settle(doc);
     }
 
     private void MakeAgain()
     {
-        if (Locked || _stroking || _doc is not { Redo.Count: > 0 } doc) return;
+        if (Locked || _stroking || StepInTree(again: true) || _doc is not { Redo: [.., var edit] } doc) return;
         Deselect();
-        var edit = doc.Redo[^1];
         if (edit is LinkedEdit linked)
         {
             Relink(linked.Change, again: true);
             return;
         }
-        doc.Redo.RemoveAt(doc.Redo.Count - 1);
-        edit.Apply(this, doc.Map, again: true);
-        doc.Undo.Add(edit);
+        Pass(doc.Redo, doc.Undo).Apply(this, doc.Map, again: true);
         Settle(doc);
     }
 
@@ -274,7 +267,7 @@ internal sealed partial class MapsTab
             if (last[i] is not { Open: true } old || old.Id != edits[i].Id ||
                 !(now - old.At < 1500 || (old.Field != 0 && (edits[i].Field == old.Field || edits[i].Field == 0)))) return false;
         for (int i = 0; i < edits.Count; i++) (last[i].After, last[i].At, last[i].Field) = (edits[i].After, now, edits[i].Field);
-        doc.ClearRedo();
+        StartAnew(doc);
         if (last.TrueForAll(old => old.Nothing))
         {
             doc.Undo.RemoveAt(doc.Undo.Count - 1);
@@ -302,7 +295,7 @@ internal sealed partial class MapsTab
             return;
         }
         last.After = to;
-        doc.ClearRedo();
+        StartAnew(doc);
         if (!last.Nothing) return;
         doc.Undo.RemoveAt(doc.Undo.Count - 1);
         Settle(doc);
@@ -350,7 +343,7 @@ internal sealed partial class MapsTab
         int edits = game.Tree.Edits;
         game.Tree.ShiftStarts(map.Id, dx, dy, map.Width, map.Height);
         shifted |= game.Tree.Edits != edits;
-        if (shifted) doc.StartShifts.Add((dx, dy, map.Width, map.Height));
+        if (shifted) doc.StartShifts.Add((game.Tree.Edits, dx, dy, map.Width, map.Height));
         return shifted;
     }
 
@@ -358,7 +351,7 @@ internal sealed partial class MapsTab
     {
         for (int i = doc.StartShifts.Count - 1; i >= 0; i--)
         {
-            var (x, y, width, height) = doc.StartShifts[i];
+            var (_, x, y, width, height) = doc.StartShifts[i];
             game.Tree.ShiftStarts(doc.Map.Id, -x, -y, width, height);
         }
         doc.StartShifts.Clear();
@@ -367,8 +360,9 @@ internal sealed partial class MapsTab
     private void TakeBackRecords(Database db, Doc doc)
     {
         if (doc.SinceSaved(out bool again) is not { } steps) return;
+        var own = steps.OfType<LinkedEdit>().Where(part => part.Change is { Records.Count: > 0, Maps.Count: 1, Without.Count: 0 }).SkipWhile(part => !part.Touches);
         bool changed = false;
-        foreach (var change in steps.OfType<LinkedEdit>().Reverse().Select(part => part.Change).Where(change => change is { Records.Count: > 0, Maps.Count: 1, Without.Count: 0 }))
+        foreach (var change in own.Reverse().Select(part => part.Change))
             if (ApplyRecords(db, change, again)) changed = true;
             else work.Log.LogWarning($"The database keeps its part of {change.Name}: it was changed after it.");
         if (!changed) return;
@@ -390,6 +384,12 @@ internal sealed partial class MapsTab
         if (SaveMap(map)) work.Reindex([map.Id]);
     }
 
+    private void SaveShown(Game game)
+    {
+        work.WriteTree(game, again: true);
+        if (Map is { } map) Save(map);
+    }
+
     public void SaveAll()
     {
         if (work.Game is { } game) work.WriteTree(game, again: true);
@@ -409,7 +409,7 @@ internal sealed partial class MapsTab
     {
         if (work.Game is { } game)
         {
-            if (work.TreeUnsaved) work.ReloadTree();
+            if (work.TreeUnsaved) DiscardTree(game.Tree.SavedEdits);
             foreach (int id in _unsaved.Keys.ToList()) DiscardMap(game, id);
             if (_doc is { Map.Dirty: true }) Revert(game);
             work.WriteTree(game);
@@ -418,6 +418,12 @@ internal sealed partial class MapsTab
             if (!ReferenceEquals(doc, _doc)) doc.Unlink();
         _unsaved.Clear();
         _kept.Clear();
+    }
+
+    private void DiscardTree(int savedEdits)
+    {
+        if (!work.ReloadTree()) return;
+        foreach (var doc in _unsaved.Values.Append(_doc)) doc?.StartShifts.RemoveAll(shift => shift.TreeEdits > savedEdits);
     }
 
     private void DiscardMap(Game game, int id)

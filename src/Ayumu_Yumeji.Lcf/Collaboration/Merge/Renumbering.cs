@@ -54,7 +54,7 @@ internal sealed partial class Renumbering(Dictionary<string, Dictionary<int, int
             if (here.TryGetValue(actor, out var own)) rows[actor] = own;
             else rows.Remove(actor);
         foreach (var (to, row) in moves) rows[to] = row;
-        for (int gap = FileLimits.Highest(rows.Keys, PlayerLimits.MostShort); gap > 0; gap--) rows.TryAdd(gap, []);
+        LcfIO.FillGaps(rows);
         return true;
     }
 
@@ -72,7 +72,7 @@ internal sealed partial class Renumbering(Dictionary<string, Dictionary<int, int
             copy ??= [.. args];
             copy[at] = value;
         }
-        var def = CommandForms.Of(c.Code == Cmd.EndLoop ? Cmd.Loop : c.Code, c.Args, is2003);
+        var def = CommandForms.OfLine(c.Code, c.Args, is2003);
         if (def != null)
             foreach (var param in def.Params)
                 if (param is { Until: < 0, Ends: false } && param.Used(args) && Group(param.Kind) is { } group && param.At(args) is >= 0 and var at && at < args.Length)
@@ -85,8 +85,8 @@ internal sealed partial class Renumbering(Dictionary<string, Dictionary<int, int
         if (c.Code is Cmd.Switch or Cmd.Variable && c.Arg(0) == 0) Set(2, Get(c.Code == Cmd.Switch ? "switches" : "variables", c.Arg(2)));
         if (c.Code == Cmd.OpenShop)
             for (int at = 4; at < args.Length; at++) Set(at, Get("items", args[at]));
-        if (c.Code == Cmd.MoveEvent && MoveRoute.StepsFromArgs(args, encoding) is { Count: > 0 } steps && Steps(steps))
-            copy = MoveRoute.WithSteps(copy ?? args, steps, encoding);
+        if (c.Code == Cmd.MoveEvent && MoveRoute.StepsFromArgs(args, Encoding.Latin1) is { Count: > 0 } steps && Steps(steps))
+            copy = MoveRoute.WithSteps(copy ?? args, steps, Encoding.Latin1);
         if (CommandExpressions.Renumbered(copy == null ? c : c.With(copy), Expression) is { } moved) copy = moved;
         byte[] text = c.Code == Cmd.ShowStringPicture ? Segments(c, Set)
             : !TextCodes.Says(c.Code) && !TextCodes.Expands(c) ? c.RawText
@@ -267,10 +267,10 @@ internal sealed partial class Renumbering(Dictionary<string, Dictionary<int, int
                 if (now != was) (page.Condition, changed) = (now, true);
                 var commands = Commands(page.Commands, out bool moved);
                 if (moved) (page.Commands, changed) = (commands, true);
-                var route = page.Route(encoding);
+                var route = page.Route(Encoding.Latin1);
                 if (Steps(route.Steps))
                 {
-                    page.SetRoute(route, encoding);
+                    page.SetRoute(route, Encoding.Latin1);
                     changed = true;
                 }
             }

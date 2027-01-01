@@ -207,6 +207,7 @@ internal sealed partial class MainWindow
     public void Draw()
     {
         bool framed = ImGui.GetCurrentContext().NavCursorVisible;
+        UI.FollowKeyboard();
         UI.TakeTyped(all: false);
         OpenLastGame();
         _work.Frame(LooksOutside());

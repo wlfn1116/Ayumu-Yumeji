@@ -12,10 +12,11 @@ internal sealed partial class CollaborationTab
     private OwnChanges? _ownChanges;
     private Task? _finishing;
     private DeltaMetadata? _ownFor;
-    private (DeltaMetadata? Of, string? Text) _outside;
+    private (DeltaMetadata? Of, string? Text) _outside, _newer;
     private (DeltaMetadata? Of, float Widest) _ownNames;
     private readonly List<int> _own = [];
     private bool _wasUnsaved;
+    private string? _warned;
 
     private CollaborationMode Mode => work.Data.Mode ?? new(false, "");
 
@@ -30,13 +31,22 @@ internal sealed partial class CollaborationTab
         return true;
     }
 
+    private static string ModeProblem(Game game, string delta)
+    {
+        try
+        {
+            return delta.Length == 0 ? ""
+                : DeltaFolder.Overlaps(delta, game.Folder) ? $"The {Words.Delta} folder has to be outside the game folder."
+                : !Directory.Exists(delta) ? ""
+                : !DeltaFolder.Fits(delta) ? $"That folder has other files in it. Pick an empty folder or a {Words.Delta} folder."
+                : DeltaFiles.OtherKind(game, delta) ?? "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Could not read the folder: {ex.Message}"; }
+    }
+
     private void Switch(Game game, CollaborationMode next)
     {
-        _modeProblem = next.Delta.Length == 0 ? ""
-            : DeltaFolder.Overlaps(next.Delta, game.Folder) ? $"The {Words.Delta} folder has to be outside the game folder."
-            : !Directory.Exists(next.Delta) ? ""
-            : !DeltaFolder.Fits(next.Delta) ? $"That folder has other files in it. Pick an empty folder or a {Words.Delta} folder."
-            : DeltaFiles.OtherKind(game, next.Delta) ?? "";
+        _modeProblem = ModeProblem(game, next.Delta);
         if (_modeProblem.Length > 0 && (next.On || game.Delta == null)) return;
         if (_modeProblem.Length > 0) next = Mode with { On = false };
         if (next.On && !Directory.Exists(next.Delta))
@@ -85,7 +95,9 @@ internal sealed partial class CollaborationTab
     {
         if (own.Problem.Length > 0) WrappedText(Yellow, own.Problem);
         if (own.NotSaved.Length > 0) WrappedText(Yellow, own.NotSaved);
-        if (own.Listed is not { Changes.Count: > 0 } meta) return;
+        if (own.Listed is not { } meta) return;
+        if (Older(meta) is { } older) WrappedText(Yellow, older);
+        if (meta.Changes.Count == 0) return;
         ImGui.Spacing();
         if (!ReferenceEquals(_outside.Of, meta)) _outside = (meta, work.Data.OwnRange()?.Outside(meta.Changes));
         if (_outside.Text is { } outside)
@@ -93,7 +105,7 @@ internal sealed partial class CollaborationTab
             WrappedText(Yellow, $"You write outside your range: {outside}.");
         }
         if (!ReferenceEquals(_ownNames.Of, meta)) _ownNames = (meta, WidestName(meta.Changes));
-        bool framed = meta.Changes.Any(change => change.Compares);
+        bool framed = meta.Changes.Any(Comparable);
         if (!ImGui.BeginTable(Id("##own ", _ownNames.Widest.ToString("0")), 4, Grid | ImGuiTableFlags.ScrollY, new Vector2(0f, Rows(meta.Changes.Count, framed ? ImGui.GetFrameHeight() : ImGui.GetTextLineHeight())))) return;
         bool fresh = !ReferenceEquals(_ownFor, meta);
         if (fresh)
@@ -115,12 +127,35 @@ internal sealed partial class CollaborationTab
             ImGui.TableNextRow();
             Texts(framed, change.Type, Shown(change), Described(change));
             ImGui.TableNextColumn();
-            if (change.Compares && CompareButton()) compared = change;
+            if (Comparable(change) && CompareButton()) compared = change;
             ImGui.PopID();
         }
         EndGrid();
         if (compared != null) CompareOwn(own, meta, compared);
     }
+
+    private string? Older(DeltaMetadata listed)
+    {
+        if (!ReferenceEquals(_newer.Of, listed))
+        {
+            var newer = (listed.Newer ?? []).FindAll(change => !change.InPatch);
+            var maps = newer.Where(change => change.Part == DeltaChange.MapPart).Select(change => change.Id).ToHashSet();
+            newer.RemoveAll(change => change.Part == DeltaChange.TreePart && maps.Contains(change.Id));
+            _newer = (listed, newer.Count > 0 ? Words.Listed(newer.Select(Titled), 3) : null);
+        }
+        string merge = listed.Changes.Count > 0 ? " and merge this one into it" : "";
+        return _newer.Text is { } names ? $"This {Words.Delta} is older than the game and undoes newer changes to {names}. Start a new one in an empty folder{merge}." : null;
+    }
+
+    private void WarnOlder(DeltaMetadata listed)
+    {
+        string? older = Older(listed);
+        if (older != null && _warned == null) work.Log.LogWarning(older);
+        if (older == null && _warned != null) work.Solved(_warned);
+        _warned = older == null ? null : _warned ?? older;
+    }
+
+    private static bool Comparable(DeltaChange change) => change is { Compares: true, Detail.Length: > 0 };
 
     private static void Texts(bool framed, params ReadOnlySpan<string> texts)
     {
@@ -142,7 +177,7 @@ internal sealed partial class CollaborationTab
             _compare.Close();
             return;
         }
-        var changes = (picked == null ? meta.Changes : _own.Select(i => meta.Changes[i])).Where(change => change.Compares).ToList();
+        var changes = (picked == null ? meta.Changes : _own.Select(i => meta.Changes[i])).Where(Comparable).ToList();
         List<Comparison> all = [.. changes.Select(change => new Comparison(Titled(change), () => LcfIO.Readable(() => DeltaFolder.Between(under, over, change)), under, over, null) { Key = $"{change.Part} {change.Id}" })];
         if (picked == null) _compare.Renew(all);
         else Open(all, changes.IndexOf(picked));
@@ -189,6 +224,7 @@ internal sealed partial class CollaborationTab
         PutBackCutOff();
         Follow(work.Game is { Delta: not null } game ? game : null);
         if (!_merging.Running) _ownChanges?.Frame();
+        if (_ownChanges is { Listed: { } listed }) WarnOlder(listed);
         bool unsaved = Unsaved > 0;
         if (_wasUnsaved && !unsaved)
         {
@@ -205,7 +241,7 @@ internal sealed partial class CollaborationTab
             if (_ownChanges is { } left)
                 if (game is { ReadOnly: false } && DeltaFolder.SameFolder(left.Game.Delta!, game.Delta!)) left.Cancel();
                 else _finishing = Task.WhenAll(_finishing ?? Task.CompletedTask, left.Finish());
-            _ownChanges = game == null ? null : new OwnChanges(game, work.Data, work.Log);
+            (_ownChanges, _warned) = (game == null ? null : new OwnChanges(game, work.Data, work.Log), null);
         }
         if (_ownChanges != null || _finishing is not { IsCompleted: true }) return;
         _finishing = null;

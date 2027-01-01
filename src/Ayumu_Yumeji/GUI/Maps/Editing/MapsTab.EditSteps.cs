@@ -4,16 +4,42 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class MapsTab
 {
-    private interface IEdit
+    private int _turn;
+
+    private void StartAnew(Doc doc)
     {
-        void Apply(MapsTab tab, Map map, bool again);
+        doc.Undo[^1].Turn = ++_turn;
+        doc.ClearRedo();
+        _moves.ClearUndone();
     }
 
-    private sealed class TileEdit : IEdit
+    private EditStep Pass(List<EditStep> from, List<EditStep> to)
+    {
+        var step = from[^1];
+        from.RemoveAt(from.Count - 1);
+        step.Turn = ++_turn;
+        to.Add(step);
+        return step;
+    }
+
+    private void UndoOrRedo(int direction)
+    {
+        if (direction < 0) TakeBack();
+        else if (direction > 0) MakeAgain();
+    }
+
+    private abstract class EditStep
+    {
+        public int Turn;
+
+        public abstract void Apply(MapsTab tab, Map map, bool again);
+    }
+
+    private sealed class TileEdit : EditStep
     {
         public readonly List<(int Index, bool Upper, ushort Old, ushort New)> Cells = [];
 
-        public void Apply(MapsTab tab, Map map, bool again)
+        public override void Apply(MapsTab tab, Map map, bool again)
         {
             foreach (var (index, upper, old, now) in Cells)
             {
@@ -26,11 +52,9 @@ internal sealed partial class MapsTab
         }
     }
 
-    private abstract class TypedEdit : IEdit
+    private abstract class TypedEdit : EditStep
     {
         public uint Field;
-
-        public abstract void Apply(MapsTab tab, Map map, bool again);
     }
 
     private sealed class EventEdit(int id, MapEvent? before, MapEvent? after) : TypedEdit
@@ -50,11 +74,11 @@ internal sealed partial class MapsTab
         }
     }
 
-    private sealed class GroupEdit(List<EventEdit> edits) : IEdit
+    private sealed class GroupEdit(List<EventEdit> edits) : EditStep
     {
         public readonly List<EventEdit> Edits = edits;
 
-        public void Apply(MapsTab tab, Map map, bool again)
+        public override void Apply(MapsTab tab, Map map, bool again)
         {
             if (again)
                 foreach (var edit in Edits) edit.Apply(tab, map, again);
@@ -63,9 +87,9 @@ internal sealed partial class MapsTab
         }
     }
 
-    private sealed class SizeEdit(int width, int height, ushort[] lower, ushort[] upper, int newWidth, int newHeight, ushort[] newLower, ushort[] newUpper) : IEdit
+    private sealed class SizeEdit(int width, int height, ushort[] lower, ushort[] upper, int newWidth, int newHeight, ushort[] newLower, ushort[] newUpper) : EditStep
     {
-        public void Apply(MapsTab tab, Map map, bool again)
+        public override void Apply(MapsTab tab, Map map, bool again)
         {
             if (again) map.SetLayers(newWidth, newHeight, [.. newLower], [.. newUpper]);
             else map.SetLayers(width, height, [.. lower], [.. upper]);
@@ -86,9 +110,9 @@ internal sealed partial class MapsTab
         }
     }
 
-    private sealed class ShiftEdit(int dx, int dy, (int Id, int X, int Y)[] outside) : IEdit
+    private sealed class ShiftEdit(int dx, int dy, (int Id, int X, int Y)[] outside) : EditStep
     {
-        public void Apply(MapsTab tab, Map map, bool again)
+        public override void Apply(MapsTab tab, Map map, bool again)
         {
             int x = again ? dx : -dx, y = again ? dy : -dy;
             map.Shift(x, y);
@@ -100,9 +124,9 @@ internal sealed partial class MapsTab
         }
     }
 
-    private sealed class DungeonEdit(TileEdit tiles, (int Id, ReadOnlyMemory<byte>? Data)[] before, (int Id, ReadOnlyMemory<byte>? Data)[] after) : IEdit
+    private sealed class DungeonEdit(TileEdit tiles, (int Id, ReadOnlyMemory<byte>? Data)[] before, (int Id, ReadOnlyMemory<byte>? Data)[] after) : EditStep
     {
-        public void Apply(MapsTab tab, Map map, bool again)
+        public override void Apply(MapsTab tab, Map map, bool again)
         {
             tiles.Apply(tab, map, again);
             map.SetDungeonFields(again ? after : before);
@@ -123,28 +147,28 @@ internal sealed partial class MapsTab
         }
     }
 
-    private sealed class LinkedEdit(Linked change, IEdit inner) : IEdit
+    private sealed class LinkedEdit(Linked change, EditStep inner) : EditStep
     {
         public readonly Linked Change = change;
 
         public bool Touches => inner is not GroupEdit { Edits.Count: 0 };
 
-        public void Apply(MapsTab tab, Map map, bool again) => inner.Apply(tab, map, again);
+        public override void Apply(MapsTab tab, Map map, bool again) => inner.Apply(tab, map, again);
     }
 
     private sealed class Doc(Map map)
     {
         public readonly Map Map = map;
-        public readonly List<IEdit> Undo = [], Redo = [];
-        public IEdit? SavedAt;
+        public readonly List<EditStep> Undo = [], Redo = [];
+        public EditStep? SavedAt;
         public bool SavedLost;
-        public readonly List<(int X, int Y, int Width, int Height)> StartShifts = [];
+        public readonly List<(int TreeEdits, int X, int Y, int Width, int Height)> StartShifts = [];
 
         public bool AtSaved => !SavedLost && SinceSaved(out _)?.Exists(Touches) == false;
 
-        public static bool Touches(IEdit edit) => edit is not LinkedEdit { Touches: false };
+        public static bool Touches(EditStep edit) => edit is not LinkedEdit { Touches: false };
 
-        public List<IEdit>? SinceSaved(out bool undone)
+        public List<EditStep>? SinceSaved(out bool undone)
         {
             undone = SavedAt != null && Redo.Contains(SavedAt);
             return undone ? Redo[Redo.IndexOf(SavedAt!)..] : SavedAt == null || Undo.Contains(SavedAt) ? Undo[(Undo.IndexOf(SavedAt!) + 1)..] : null;
@@ -162,7 +186,7 @@ internal sealed partial class MapsTab
             Unlink(Redo);
         }
 
-        private void Unlink(List<IEdit> edits)
+        private void Unlink(List<EditStep> edits)
         {
             foreach (var part in edits.OfType<LinkedEdit>()) part.Change.Exclude(this);
         }

@@ -13,6 +13,7 @@ internal sealed class SearchTab(Workspace work) : ITab
 
     private string _query = "", _problem = "", _leftOut = "";
     private (string Query, bool Messages, bool Comments, bool Names, bool Events, int Most, int Game, int Translation) _searched = ("\0", false, false, false, false, 0, -1, -1);
+    private (string, bool, bool, bool, bool) _listed;
     private List<(TextEntry Entry, string Text)> _results = [];
     private List<(TextEntry Entry, string Text)>? _orderOf;
     private readonly List<int> _order = [];
@@ -113,6 +114,7 @@ internal sealed class SearchTab(Workspace work) : ITab
         ImGui.TableSetupColumn("Kind", ImGuiTableColumnFlags.WidthFixed, Em(5f));
         ImGui.TableSetupColumn("Text", ImGuiTableColumnFlags.WidthStretch);
         HeadersRow("search", _order, fresh, column => ResultOrder(column, results));
+        StartAtTop(ref _listed, (_searched.Query, _searched.Messages, _searched.Comments, _searched.Names, _searched.Events));
         foreach (int i in VisibleRows(results.Count, GridTextRow))
         {
             int at = _order[i];

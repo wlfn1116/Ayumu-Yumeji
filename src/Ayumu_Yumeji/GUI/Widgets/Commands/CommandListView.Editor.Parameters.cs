@@ -137,7 +137,7 @@ internal sealed partial class CommandListView
     {
         if (param.Reference >= 0) Pad(def, param.Reference + 1);
         ImGui.SetNextItemWidth(width);
-        if (Input("##piece", ref _editPieces[param.Index]) && param.Reference >= 0) _editArgs[param.Reference] = TextPieces.Length(_editPieces[param.Index]);
+        Input("##piece", ref _editPieces[param.Index]);
     }
 
     private static readonly ParamDef StringChoice = new(0, "", ParamKind.StringVariable, [], []), VariableChoice = new(0, "", ParamKind.Variable, [], []);

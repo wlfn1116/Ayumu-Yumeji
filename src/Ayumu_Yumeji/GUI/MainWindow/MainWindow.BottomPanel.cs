@@ -6,7 +6,7 @@ namespace Ayumu_Yumeji.GUI;
 internal sealed partial class MainWindow
 {
     private const float LeastName = 4f, LeastNotice = 20f, LeastVolume = 8f, BottomSplitter = 6f;
-    private const string StopLabel = "Stop sounds", PlayLabel = "Play BGM", ReadOnlyMark = "(read-only)";
+    private const string StopLabel = "Stop sounds", PlayLabel = "Play BGM", ReadOnlyMark = "(read-only)", NoGame = "No game open";
 
     private static float VolumeWidth => UI.Em(16f);
 
@@ -40,7 +40,7 @@ internal sealed partial class MainWindow
         string tune = Line(_work.Sounds, ref _musicShown), effect = Line(_work.Effects, ref _effectShown);
         float noteW = _updater.Found is { IsNew: true } ? UI.TextWidth(UpdateNote) : 0f, volumeW = VolumeWidth;
         string status = progress is { } at ? $"{at.Label}  {at.Done}/{at.Total}" : _work.IndexBuilding ? "Reading maps..." : "";
-        var whole = new RowNames(_work.Game?.Title ?? "", OnMaps ? _maps.Status?.Title ?? "" : "",
+        var whole = new RowNames(_work.Game?.Title ?? NoGame, OnMaps ? _maps.Status?.Title ?? "" : "",
             tune.Length > 0 && effect.Length > 0 ? $"{tune}  {effect}" : tune + effect, OnMaps ? _mapMusic.FileName : "");
         float lead = whole.LeadWidth(_work.ReadOnly, apart);
         float over = lead + (Noticed ? apart + UI.Em(LeastNotice) : 0f) + After(whole) - ImGui.GetContentRegionAvail().X;
@@ -136,7 +136,7 @@ internal sealed partial class MainWindow
     {
         if (_work.Game is not { } game)
         {
-            UI.ColoredText(UI.Gray, "No game open");
+            UI.ColoredText(UI.Gray, names.Game);
             if (!Noticed) return;
             ImGui.SameLine(0, apart);
             DrawNotice(after);

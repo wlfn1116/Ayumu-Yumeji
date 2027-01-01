@@ -89,7 +89,8 @@ public sealed partial class Game
             lmt = Layered("EASY_RT.emt") ?? throw new FileNotFoundException("The folder has no RPG_RT.lmt.");
         }
         var ini = ReadIni(Layered("RPG_RT.ini"), out bool utf8, out bool utf16);
-        if (!ini.TryGetValue("encoding", out string? named) || !int.TryParse(named, out int stated) || Transcode.Known(stated) == null) stated = 0;
+        int stated = RuntimeLimits.Number(ini.GetValueOrDefault("encoding"));
+        if (Transcode.Known(stated) == null) stated = 0;
         if (codePage == 0) codePage = stated;
         if (Transcode.Known(codePage) == null) codePage = 0;
         byte[] sample = codePage != 0 || easy ? [] : Sample(lmt!, ldb!);
@@ -115,7 +116,7 @@ public sealed partial class Game
             Database = database,
             Tree = MapTree.Load(lmt!, encoding, database.Is2003),
             Title = title,
-            FullPackage = ini.TryGetValue("fullpackageflag", out string? full) && full == "1",
+            FullPackage = RuntimeLimits.Number(ini.GetValueOrDefault("fullpackageflag")) == 1,
         };
         game.ReadOnly = readOnly;
         game._encodingKnown = known;

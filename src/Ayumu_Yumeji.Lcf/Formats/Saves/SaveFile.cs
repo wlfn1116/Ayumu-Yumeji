@@ -136,8 +136,12 @@ public sealed partial class SaveFile : IPageState
 
     public int ItemCount(int id) => Items.GetValueOrDefault(id);
 
-    public bool Held(int item) =>
-        ItemCount(item) > 0 || (item > 0 && Party.Exists(id => Actors.TryGetValue(id, out var actor) && Array.Exists(actor.Equipment, worn => worn == item)));
+    public bool Held(int item) => Held(item, Party);
+
+    public bool Held(int item, IReadOnlyList<int> party) =>
+        Carries(item) || (item > 0 && party.Any(id => Actors.TryGetValue(id, out var actor) && Array.Exists(actor.Equipment, worn => worn == item)));
+
+    public bool Carries(int item) => ItemCount(item) > 0;
 
     public bool InParty(int actor) => Party.Contains(actor);
 

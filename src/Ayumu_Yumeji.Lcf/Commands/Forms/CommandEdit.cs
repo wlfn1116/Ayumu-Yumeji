@@ -120,6 +120,8 @@ public static class CommandEdit
 
     private static bool IsCancelCase(EventCommand c) => c.Code == Cmd.ChoiceCase && c.Arg(0) == CancelCase;
 
+    internal static int[] CloserArgs(int code, int[] args) => code == Cmd.Loop ? args : [];
+
     internal static bool Closes(int code) =>
         code is Cmd.EndBranch or Cmd.BattleEndBranch or Cmd.EndLoop or Cmd.ChoiceEnd or Cmd.BattleEnd or Cmd.ShopEnd or Cmd.InnEnd;
 
@@ -191,7 +193,7 @@ public static class CommandEdit
         }
         var others = parts.Where((held, at) => !shown.Contains(at) && !Closes(held.Opener.Code)).ToList();
         foreach (var (opener, held) in others) lines.AddRange([opener, .. held]);
-        if (Handles(code, args) || others.Count > 0) lines.Add(new EventCommand(closer, depth, [], code == Cmd.Loop ? args : []));
+        if (Handles(code, args) || others.Count > 0) lines.Add(new EventCommand(closer, depth, [], CloserArgs(code, args)));
         return [.. list[..head], .. lines, .. list[end..]];
     }
 

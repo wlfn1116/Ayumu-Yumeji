@@ -41,14 +41,10 @@ public static partial class DeltaFolder
 
     public static bool Fits(string folder)
     {
-        try
-        {
-            var names = Directory.EnumerateFileSystemEntries(folder).Select(entry => Path.GetFileName(entry)).Where(name => !IsForeign(name)).ToList();
-            return names.Count == 0 || names.Exists(name => string.Equals(name, MetadataFile, StringComparison.OrdinalIgnoreCase) ||
-                name.StartsWith("RPG_RT.", StringComparison.OrdinalIgnoreCase) || name.StartsWith("EASY_RT.", StringComparison.OrdinalIgnoreCase) ||
-                Game.MapFileName().IsMatch(name) || GameFolders.Contains(name, StringComparer.OrdinalIgnoreCase));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        var names = Directory.EnumerateFileSystemEntries(folder).Select(entry => Path.GetFileName(entry)).Where(name => !IsForeign(name)).ToList();
+        return names.Count == 0 || names.Exists(name => string.Equals(name, MetadataFile, StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("RPG_RT.", StringComparison.OrdinalIgnoreCase) || name.StartsWith("EASY_RT.", StringComparison.OrdinalIgnoreCase) ||
+            Game.MapFileName().IsMatch(name) || GameFolders.Contains(name, StringComparer.OrdinalIgnoreCase));
     }
 
     internal static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes))[..16];
@@ -57,7 +53,7 @@ public static partial class DeltaFolder
 
     internal static bool Is(string file, string path) => string.Equals(file, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase);
 
-    internal static List<DeltaChange> Compare(Game under, Game over, DeltaFiles files, bool uses, List<MapFingerprint>? originals = null, CancellationToken cancel = default)
+    internal static List<DeltaChange> Compare(Game under, Game over, DeltaFiles files, bool uses, List<MapFingerprint>? originals = null, DeltaMetadata? before = null, CancellationToken cancel = default)
     {
         var changes = new List<DeltaChange>();
         foreach (string file in files.Changed)
@@ -72,10 +68,17 @@ public static partial class DeltaFolder
             }
             else changes.Add(new DeltaChange(file, DeltaChange.FilePart, 0, mine != null ? DeltaKind.Changed : DeltaKind.Added, "", "", FileHash(mine)));
         }
-        var maps = changes.Where(c => c.Part == DeltaChange.MapPart && c.Kind == DeltaKind.Added).Select(c => c.Id).ToHashSet();
-        changes.RemoveAll(c => c.Part == DeltaChange.TreePart && c.Kind == DeltaKind.Added && maps.Contains(c.Id));
-        if (uses && changes.Count > 0) Uses(under, over, changes, cancel);
+        if (uses && changes.Count > 0) Uses(under, over, changes, before, cancel);
         return changes;
+    }
+
+    internal static void DropEntriesOfNewMaps(Game under, List<DeltaChange> changes, List<DeltaChange>? newer = null)
+    {
+        var maps = changes.Where(c => c.Part == DeltaChange.MapPart && c.Kind == DeltaKind.Added).Select(c => c.Id).ToHashSet();
+        changes.RemoveAll(IsEntry);
+        newer?.RemoveAll(IsEntry);
+
+        bool IsEntry(DeltaChange change) => change.Part == DeltaChange.TreePart && maps.Contains(change.Id) && !under.Tree.Maps.ContainsKey(change.Id);
     }
 
     private static readonly Lock Cached = new(), Storing = new();
@@ -96,9 +99,11 @@ public static partial class DeltaFolder
         lock (Cached) _base = null;
     }
 
-    private static void Uses(Game under, Game over, List<DeltaChange> changes, CancellationToken cancel)
+    private static void Uses(Game under, Game over, List<DeltaChange> changes, DeltaMetadata? before, CancellationToken cancel)
     {
-        var before = BaseIndex(under, cancel);
+        var known = (before?.Newer ?? []).FindAll(change => change.InPatch).Concat(before?.Changes ?? []).ToList();
+        var mine = known.Where(change => change.InPatch || change.Kind != DeltaKind.Added || DeltaMerge.SharesName(over, under, change)).Select(change => (change.Part, change.Id)).ToHashSet();
+        var first = BaseIndex(under, cancel);
         var maps = new List<Map>();
         foreach (var change in changes.Where(c => c.Part == DeltaChange.MapPart))
             try { maps.Add(over.LoadMap(change.Id)); }
@@ -106,17 +111,23 @@ public static partial class DeltaFolder
         var after = GameIndex.Of(maps, over.Database.CommonEvents, over.Encoding, over.Database.Is2003, over.Database.Raw.Get(DbSections.Troops.Chunk));
         foreach (var (section, used, was) in new (DbSection, ICollection<int>, ICollection<int>)[]
                  {
-                     (DbSections.Switches, Switches(after, over), Switches(before, under)), (DbSections.Variables, after.Variables.Keys, before.Variables.Keys),
-                     (DbSections.StringVariables, after.Strings.Keys, before.Strings.Keys),
+                     (DbSections.Switches, Switches(after, over), Switches(first, under)), (DbSections.Variables, after.Variables.Keys, first.Variables.Keys),
+                     (DbSections.StringVariables, after.Strings.Keys, first.Strings.Keys),
                  })
         {
+            var made = known.Where(change => change.Part == section.Key && change.Kind == DeltaKind.Added && change.Detail != Named).Select(change => change.Id).ToHashSet();
+            bool IsNew(int id) => !was.Contains(id) || made.Contains(id) && !Users(first, under, section, id).Any(mine.Contains);
             for (int i = 0; i < changes.Count; i++)
-                if (changes[i] is { Kind: DeltaKind.Added } change && change.Part == section.Key && was.Contains(change.Id)) changes[i] = change with { Detail = Named };
-            foreach (int id in used.Where(id => id > 0 && !was.Contains(id)).Order())
+                if (changes[i] is { Kind: DeltaKind.Added } change && change.Part == section.Key && !IsNew(change.Id)) changes[i] = change with { Detail = Named };
+            foreach (int id in used.Where(id => id > 0 && IsNew(id)).Order())
                 if (Record(section, over.Database, id) == null && !changes.Exists(c => c.Part == section.Key && c.Id == id))
                     changes.Add(new DeltaChange("", section.Key, id, DeltaKind.Added, "", UsedWithoutName, null));
         }
     }
+
+    private static IEnumerable<(string Part, int Id)> Users(GameIndex index, Game game, DbSection section, int id) =>
+        index.Uses(section, id).Select(use => use.At.Map > 0 ? (DeltaChange.MapPart, use.At.Map) : ((use.At.InBattle ? DbSections.Troops : DbSections.CommonEvents).Key, use.At.Event))
+            .Concat(RecordUses.Switches(game.Database).Where(use => section == DbSections.Switches && use.Switch == id).Select(use => (use.By.Section.Key, use.By.Id)));
 
     private static HashSet<int> Switches(GameIndex index, Game game) => [.. index.Switches.Keys, .. RecordUses.Switches(game.Database).Select(use => use.Switch)];
 
@@ -301,22 +312,29 @@ public static partial class DeltaFolder
         static string Corners(MapInfo info) => $"{info.Area.Left}, {info.Area.Top} to {info.Area.Right}, {info.Area.Bottom}";
     }
 
-    public static DeltaMetadata Describe(Game under, Game over, string? collaborator = null, CancellationToken cancel = default)
+    public static DeltaMetadata Describe(Game under, Game over, string? collaborator = null, DeltaMetadata? before = null, CancellationToken cancel = default)
     {
         string delta = over.Delta ?? throw new ArgumentException($"The game has no {Words.Delta} folder.");
+        before ??= Listed(delta);
+        var compared = DeltaFiles.Read(under.Layers, delta, cancel: cancel);
+        var differing = compared.Changed.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var files = new List<DeltaFile>();
         foreach (string file in Files(delta))
         {
             cancel.ThrowIfCancellationRequested();
-            if (FileHash(OnDisk.Place(delta, file)) is { } hash) files.Add(new DeltaFile(file, hash));
+            if (FileHash(OnDisk.Place(delta, file)) is { } hash) files.Add(new DeltaFile(file, hash, differing.Contains(file) ? FileHash(under.FileOf(file)) ?? "" : hash));
         }
         var originals = new List<MapFingerprint>();
-        var changes = Compare(under, over, DeltaFiles.Read(under.Layers, delta, cancel: cancel), uses: true, originals, cancel);
+        var changes = Compare(under, over, compared, uses: true, originals, before, cancel);
+        var newer = new List<DeltaChange>();
+        if (before != null) (changes, newer) = Parted(before, files, changes, originals, under, over);
+        DropEntriesOfNewMaps(under, changes, newer);
         Parallel.For(0, changes.Count, Workers.Options(cancel), at => changes[at] = Packed(changes[at]));
-        return new DeltaMetadata(1, Read(delta)?.Id ?? Guid.NewGuid().ToString("N"), under.Title, files, changes, collaborator, Originals: originals.Count > 0 ? originals : null);
+        return new DeltaMetadata(1, before?.Id ?? Guid.NewGuid().ToString("N"), under.Title, files, changes, collaborator,
+                                 Originals: originals.Count > 0 ? originals : null, Newer: newer.Count > 0 ? newer : null);
 
-        DeltaChange Packed(DeltaChange change) =>
-            change.HoldsOriginal && Bytes(under, change, change.Id) is { } was ? change with { Original = StoredOriginal.Pack(was, Bytes(over, change, change.Id) ?? []) } : change;
+        DeltaChange Packed(DeltaChange change) => change.HoldsOriginal && Bytes(under, change, change.Id) is { } was && Hash(was) == change.Base
+            ? change with { Original = StoredOriginal.Pack(was, Bytes(over, change, change.Id) ?? []) } : change;
     }
 
     public static void Write(string delta, DeltaMetadata metadata, CancellationToken cancel = default) =>
@@ -348,6 +366,12 @@ public static partial class DeltaFolder
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
 
+    private static DeltaMetadata? Listed(string delta)
+    {
+        try { return Stored(delta); }
+        catch (JsonException) { return null; }
+    }
+
     internal static ProjectData? Project(string delta) => Stored(delta)?.Project;
 
     internal static bool HasProject(string delta)
@@ -368,13 +392,16 @@ public static partial class DeltaFolder
     {
         bool sound = metadata is { Format: 1, Id: not null, Game: not null, Files: not null, Changes: not null } &&
                      metadata.Files.TrueForAll(file => file is { Path: not null }) &&
-                     metadata.Changes.TrueForAll(change => change is { File: not null, Part: not null, Name: not null, Detail: not null });
+                     metadata.Changes.Concat(metadata.Newer ?? []).All(change => change is { File: not null, Part: not null, Name: not null, Detail: not null });
         return !sound ? null : metadata! with
         {
             Files = [.. metadata.Files!.Select(file => file with { Path = OnDisk.Shared(file.Path) }).Where(file => file.Hash != null && !IsForeign(file.Path))],
-            Changes = [.. metadata.Changes!.Select(change => change with { File = OnDisk.Shared(change.File) }).Where(change => !IsForeign(change.File))
-                                           .DistinctBy(change => (change.File, change.Part, change.Id))],
+            Changes = Shared(metadata.Changes!),
             Originals = metadata.Originals?.FindAll(MapFingerprint.IsSound),
+            Newer = metadata.Newer is { } newer ? Shared(newer) : null,
         };
+
+        static List<DeltaChange> Shared(List<DeltaChange> changes) =>
+            [.. changes.Select(change => change with { File = OnDisk.Shared(change.File) }).Where(change => !IsForeign(change.File)).DistinctBy(change => (change.File, change.Part, change.Id))];
     }
 }

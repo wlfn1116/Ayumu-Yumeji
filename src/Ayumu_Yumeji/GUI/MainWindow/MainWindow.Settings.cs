@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
         ImGui.EndChild();
         ImGui.SameLine();
 
-        ImGui.BeginChild(Id("##settings_", _settingsSection));
+        BeginScrolling(Id("##settings_", _settingsSection), LeastSettings(_settingsSection));
         float width = ImGui.GetContentRegionAvail().X;
         switch (_settingsSection)
         {
@@ -73,6 +73,16 @@ internal sealed partial class MainWindow
         }
         ImGui.EndChild();
     }
+
+    private static float LeastSettings(string section) => section switch
+    {
+        "Performance" => 26.5f,
+        "Game files" => 26f,
+        "Theme" => 21f,
+        UpdatesSection => 22.5f,
+        "Help" => 0f,
+        _ => 18.4f,
+    };
 
     private void DrawInterfaceSettings(float width)
     {

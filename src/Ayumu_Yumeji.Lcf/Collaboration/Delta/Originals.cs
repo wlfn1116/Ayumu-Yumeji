@@ -14,7 +14,7 @@ internal sealed class Originals(Game game, Game? under, Game over, IReadOnlyList
         if (under != null) return;
         var missing = new List<DeltaChange>();
         foreach (var change in records)
-            if (Stored(change) is { } was && LcfIO.Readable(() => LcfIO.ReadStruct(was)) is { } record) _records[(change.Section!, change.Id)] = record;
+            if (StoredOriginal.Of(change, over) is { } was && LcfIO.Readable(() => LcfIO.ReadStruct(was)) is { } record) _records[(change.Section!, change.Id)] = record;
             else missing.Add(change);
         foreach (string path in Versions(game.Database.File.Name))
         {
@@ -33,14 +33,11 @@ internal sealed class Originals(Game game, Game? under, Game over, IReadOnlyList
         : _prints.TryGetValue(change.Id, out var print) ? MapOriginal.Of(print, made, game.Encoding, game.Database.Is2003) : null);
 
     public string[]? Starts(DeltaChange change) =>
-        under != null ? DeltaFolder.Starts(under.Tree) : Stored(change) is { } was ? DeltaFolder.Starts(was) : null;
+        under != null ? DeltaFolder.Starts(under.Tree) : StoredOriginal.Of(change, over) is { } was ? DeltaFolder.Starts(was) : null;
 
     private byte[]? MapFile(DeltaChange change) =>
         under != null ? DeltaFolder.MapBytes(under, change.Id)
-            : Stored(change) ?? Versions(game.FileNameOf(change.Id)).Select(path => Read(path, LcfPart.Map)).FirstOrDefault(lcf => lcf != null && Is(change, lcf));
-
-    private byte[]? Stored(DeltaChange change) =>
-        change.Original is { } packed && StoredOriginal.Unpack(packed, DeltaFolder.Bytes(over, change, change.Id) ?? []) is { } was && Is(change, was) ? was : null;
+            : StoredOriginal.Of(change, over) ?? Versions(game.FileNameOf(change.Id)).Select(path => Read(path, LcfPart.Map)).FirstOrDefault(lcf => lcf != null && Is(change, lcf));
 
     private static bool Is(DeltaChange change, ChunkList record) => Is(change, DeltaFolder.Bytes(change.Section!, record));
 

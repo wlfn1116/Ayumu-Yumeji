@@ -255,7 +255,7 @@ internal sealed partial class DatabaseTab
     private void DrawBatchChanges(float label, float tick, float wide)
     {
         float from = ImGui.GetCursorPosX(), slider = wide - TextWidth("%") - InnerGap;
-        Number("Pattern", "##pattern", ref _batch.Pattern, ref _batch.PatternTo, 1, 25, percent: false);
+        Number("Pattern", "##pattern", ref _batch.Pattern, ref _batch.PatternTo, 1, PlayerLimits.MostInt, percent: false);
         Number("Magnification", "##zoom", ref _batch.Zoom, ref _batch.ZoomTo, 0, PlayerLimits.MostInt);
         Number("Transparency", "##transparency", ref _batch.Transparency, ref _batch.TransparencyTo, 0, 100);
         ImGui.Checkbox("Color", ref _batch.Color);

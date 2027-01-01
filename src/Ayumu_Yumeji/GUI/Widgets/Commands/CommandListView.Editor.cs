@@ -84,6 +84,7 @@ internal sealed partial class CommandListView
             int at = 0;
             foreach (var piece in form.Pieces(_editArgs)) _editPieces[piece.Index] = held[at++];
         }
+        if (c.Code == Cmd.ProcessJson) TakeJson();
         if (c.Code == Cmd.ShowChoice)
         {
             var held = CommandEdit.ChoiceOptions(list, head, game.Encoding);
@@ -114,9 +115,20 @@ internal sealed partial class CommandListView
     private (string Text, int[] Args) Assembled(CommandDef? def)
     {
         if (def == null) return (_editText, [.. _editArgs]);
-        string text = def.HasPieces ? string.Concat(def.Pieces(_editArgs).Select(piece => _editPieces[piece.Index]))
-            : def.TextWhen.Length > 0 && !def.TextUsed(_editArgs) ? "" : _editText;
-        var args = _editArgs.GetRange(0, def.Kept(_editArgs, _editOriginal));
+        string text = def.TextWhen.Length > 0 && !def.TextUsed(_editArgs) ? "" : _editText;
+        List<int> args = [.. _editArgs];
+        if (def.HasPieces || _editCode == Cmd.ProcessJson)
+        {
+            text = "";
+            foreach (var (piece, length) in Pieces(def))
+            {
+                text += _editPieces[piece];
+                if (length >= 0 && length < args.Count) args[length] = TextPieces.Length(_editPieces[piece]);
+            }
+        }
+        foreach (var param in def.Params)
+            if (param.Index < args.Count && HiddenButRead(def, param)) args[param.Index] &= ~param.Bits;
+        args = args.GetRange(0, def.Kept(args, _editOriginal));
         AddExpressions(def, args);
         // Older engines read one value for all four direction keys. Set it if any of them is allowed.
         if (_editCode == Cmd.KeyInput)
@@ -127,6 +139,11 @@ internal sealed partial class CommandListView
         }
         return (text, [.. args]);
     }
+
+    private bool HiddenButRead(CommandDef def, ParamDef param) =>
+        param.Maniac && param.Bits != -1 && !param.Used(_editArgs) &&
+        (param.Used(_stored.Args) || ((_editArgs[param.Index] ^ _stored.Args.ElementAtOrDefault(param.Index)) & param.Bits) != 0) &&
+        !Array.Exists(def.Params, other => other.Index == param.Index && (other.Bits & param.Bits) != 0 && other.Used(_editArgs) && !(other.Plain && _maniac));
 
     private bool Shown(ParamDef param, bool is2003) =>
         param.Used(_editArgs) && (!param.Only2003 || is2003 || param.Read(_editArgs) != 0) &&
@@ -235,7 +252,7 @@ internal sealed partial class CommandListView
 
     private bool EnterInEditor(bool all, bool focused)
     {
-        if (_locked || !EnterKey() || ImGui.GetFrameCount() - NamePicker.PickedAt <= 1 || _editCode == Cmd.Teleport && _places.TookEnter) return false;
+        if (_locked || !EnterKey() || _editCode == Cmd.Teleport && _places.TookEnter) return false;
         var io = ImGui.GetIO();
         return all || !io.KeyCtrl && focused && (io.WantTextInput || !io.NavVisible);
     }

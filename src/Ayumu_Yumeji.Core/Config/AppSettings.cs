@@ -334,7 +334,7 @@ internal sealed partial class AppSettings
             Whole("start_y", s => ref s.PlayStartY, 0),
             Flag("party", s => ref s.PlayParty),
             Flag("no_encounters", s => ref s.PlayNoEncounters),
-            Wholes("party_actors", s => ref s.PlayPartyActors, 1, 9999, 4),
+            Wholes("party_actors", s => ref s.PlayPartyActors, 1, int.MaxValue, 4),
             Wholes("party_kits", s => ref s.PlayPartyKits, 0, int.MaxValue, 28),
         ]),
         ("updates",

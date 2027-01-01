@@ -39,7 +39,7 @@ internal sealed class ConditionTable(string id)
         ImGui.EndDisabled();
         if (oneLine) ImGui.SameLine(0, 0);
         ImGui.SetCursorPosX(right - resets);
-        ImGui.BeginDisabled(!listed.Any(fact => pages.Value(fact.Kind, fact.Id) != pages.Beneath(fact.Kind, fact.Id)));
+        ImGui.BeginDisabled(!listed.Any(fact => pages.Value(fact.Kind, fact.Id) != pages.Otherwise(fact.Kind, fact.Id)));
         if (ImGui.Button("Reset")) work.Pages = PageOverlay.From(pages.Under, pages.Facts.Where(fact => !listed.Contains((fact.Kind, fact.Id))));
         Tip(resetHelp, disabled: true);
         ImGui.EndDisabled();
@@ -53,7 +53,7 @@ internal sealed class ConditionTable(string id)
         if (ImGui.Button("Write") && save != null) Write(work, save);
         Tip(save == null ? "Writes your changes into the open save. Open a save on the Save tab first."
             : work.ReadOnly ? "The game is open read-only."
-            : "Writes your changes into the open save, so they stop being changes here. Save it on the Save tab to keep them.", disabled: true);
+            : $"Writes your changes into the open save{(fromSave ? ", so they stop being changes here" : "")}. Save it on the Save tab to keep them.", disabled: true);
         ImGui.EndDisabled();
     }
 

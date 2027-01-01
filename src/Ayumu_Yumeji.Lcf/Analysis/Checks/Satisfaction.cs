@@ -19,11 +19,19 @@ public sealed class Satisfaction
         }
     }
 
-    private sealed class Fixes(PageOverlay state, Dictionary<(NeedKind Kind, int Id), Fix> set) : IPageState
+    private sealed class Fixes(PageOverlay state, PageOverlay joined, Dictionary<(NeedKind Kind, int Id), Fix> set) : IPageState
     {
-        public Dictionary<(NeedKind Kind, int Id), Fix> Set => set;
+        public Fixes(PageOverlay state) : this(state, state, []) { }
 
-        public Fixes Copy() => new(state, new(set));
+        public Fixes Copy() => new(state, joined, new(set));
+
+        public Fix? Of((NeedKind Kind, int Id) key) => set.GetValueOrDefault(key);
+
+        public void Put((NeedKind Kind, int Id) key, Fix fix)
+        {
+            set[key] = fix;
+            if (key.Kind == NeedKind.Actor) joined = joined.With(key.Kind, key.Id, fix.Want);
+        }
 
         public int Changed => set.Keys.Count(key => Now(key.Kind, key.Id) != Becomes(key.Kind, key.Id));
 
@@ -38,19 +46,23 @@ public sealed class Satisfaction
 
         public bool Held(int item) => Becomes(NeedKind.Item, item) != 0;
 
+        public bool Carries(int item) => Held(item) && !OnlyWorn(item);
+
+        public bool OnlyWorn(int item) => joined.OnlyWorn(item);
+
         public bool InParty(int actor) => Becomes(NeedKind.Actor, actor) != 0;
 
         public int TimerSeconds(int timer) => state.TimerSeconds(timer);
 
         public SaveFile? Save => state.Save;
 
-        public IReadOnlyList<int> Party => state.With(Changes.Select(change => (change.Kind, change.Id, change.Becomes))).Party;
+        public IReadOnlyList<int> Party => joined.Party;
 
         public int Now(NeedKind kind, int id) => kind switch
         {
             NeedKind.Switch => state.Switch(id) ? 1 : 0,
             NeedKind.Variable => state.Variable(id),
-            NeedKind.Item => state.Held(id) ? 1 : 0,
+            NeedKind.Item => joined.Held(id) ? 1 : 0,
             _ => state.InParty(id) ? 1 : 0,
         };
 
@@ -89,7 +101,7 @@ public sealed class Satisfaction
 
         private (Satisfaction Result, List<Unmet> Left) Settle(IReadOnlyList<int> order)
         {
-            var fixes = new Fixes(state, []);
+            var fixes = new Fixes(state);
             var (problems, chances, left) = (new List<string>[steps.Count], new string?[steps.Count], new List<Unmet>());
             foreach (int step in order)
             {
@@ -167,6 +179,9 @@ public sealed class Satisfaction
             if (several) problems.Add(Words.Capital($"{At(step)}'s teleport may lead elsewhere."));
             int changes = fixes.Changed - before.Changed;
             return new Trial(fixes, problems, changes + problems.Count * Unsettable + (several ? Elsewhere : 0) + (guard.Odds.Chance ? Random : 0), guard.Odds);
+
+            bool Settable(Need need) => need.Kind is NeedKind.Switch or NeedKind.Variable or NeedKind.Actor ||
+                need.Kind == NeedKind.Item && !(need.Op == Need.InInventory && fixes.OnlyWorn(need.Id));
         }
 
         private Trial Clashed(Need need, int earlier, int step)
@@ -175,12 +190,10 @@ public sealed class Satisfaction
             string why = earlier == step
                 ? $"{At(step)} needs {text}, which clashes with its other conditions, so it is left unmet."
                 : $"{At(step)} needs {text}, but {At(earlier)} needs the opposite, so it is left unmet.";
-            return new Trial(new Fixes(state, []), [Words.Capital(why)], 0, default, earlier);
+            return new Trial(new Fixes(state), [Words.Capital(why)], 0, default, earlier);
         }
 
         private string At(int step) => names[step];
-
-        private static bool Settable(Need need) => need.Kind is NeedKind.Switch or NeedKind.Variable or NeedKind.Item or NeedKind.Actor;
 
         private static bool Apply(Fixes fixes, Need need, int step, out int earlier)
         {
@@ -188,16 +201,16 @@ public sealed class Satisfaction
             if (need.Kind != NeedKind.Variable)
             {
                 int want = need.Value != 0 ? 1 : 0;
-                if (!fixes.Set.TryGetValue(key, out var held))
+                if (fixes.Of(key) is not { } held)
                 {
-                    fixes.Set[key] = new Fix(step, want, 0, 0, []);
+                    fixes.Put(key, new Fix(step, want, 0, 0, []));
                     earlier = step;
                     return true;
                 }
                 earlier = held.Step;
                 return held.Want == want;
             }
-            var fix = fixes.Set.TryGetValue(key, out var known) ? known : new Fix(step, 0, int.MinValue, int.MaxValue, []);
+            var fix = fixes.Of(key) ?? new Fix(step, 0, int.MinValue, int.MaxValue, []);
             earlier = fix.Step;
             long value = need.Value;
             fix = need.Op switch
@@ -210,7 +223,7 @@ public sealed class Satisfaction
                 _ => fix with { Lo = Math.Max(fix.Lo, value) },
             };
             if (fix.Nearest(0) == null) return false;
-            fixes.Set[key] = fix with { Step = step };
+            fixes.Put(key, fix with { Step = step });
             return true;
         }
     }

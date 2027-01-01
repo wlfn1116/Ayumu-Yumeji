@@ -103,6 +103,7 @@ internal sealed partial class Yume2kkiTab
         }
         if (marks) ControlColumn("##buttons", Unlocking ? Toggle(named: true) : Glyphs.Available ? Glyphs.MarkWidth : TextWidth("Done"));
         HeadersRow("yume2kki_entries", shown, fresh, EntryOrder);
+        StartAtTop(ref _listed, (_shownFor.Filter, _shownFor.Group, _shownFor.OnlyMissing));
         if (shown.Count == 0)
         {
             ImGui.TableNextRow();

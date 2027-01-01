@@ -81,7 +81,7 @@ internal sealed partial class ExplorerTab
         {
             if (ImGui.IsMouseReleased(ImGuiMouseButton.Left))
             {
-                if (io.KeyCtrl && map != 0 && map != _selected && _selected != 0) _routeFrom = _selectedNode == graph.Center ? 0 : _selected;
+                if (io.KeyCtrl && map != 0 && map != _selected && _selectedNode >= 0) RouteFrom(graph, _selectedNode);
                 if (map != 0 || !io.KeyCtrl) _selected = map;
             }
             if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))

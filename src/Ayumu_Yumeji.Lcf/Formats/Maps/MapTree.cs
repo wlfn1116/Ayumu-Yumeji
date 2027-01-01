@@ -10,6 +10,7 @@ public sealed class MapTree
     private int _active;
     private ChunkList _start = [];
     private byte[] _tail = [];
+    private byte[]? _asSaved;
 
     public StoredFile File { get; internal set; } = null!;
     internal Func<int, bool>? Taken { get; set; }
@@ -22,10 +23,12 @@ public sealed class MapTree
         private set
         {
             field = value;
-            if (value) Edits++;
+            if (value) Edits = Versions.Next();
+            else (_asSaved, SavedEdits) = (null, Edits);
         }
     }
     public int Edits { get; private set; }
+    public int SavedEdits { get; private set; } = Versions.Next();
 
     public int StartMap => _start.Int(1);
     public int StartX => _start.Int(2);
@@ -144,10 +147,19 @@ public sealed class MapTree
         var rank = new Dictionary<int, int>();
         for (int i = 0; i < _order.Count; i++) rank.TryAdd(_order[i], i);
         foreach (var info in Maps.Values.OrderBy(m => rank.GetValueOrDefault(m.Id, int.MaxValue)).ThenBy(m => m.Id))
-            if (info.Id != 0 && (Above(info) ?? Maps.GetValueOrDefault(0)) is { } parent) parent.Children.Add(info.Id);
+            ParentOf(info.Id)?.Children.Add(info.Id);
     }
 
+    public MapInfo? ParentOf(int id) =>
+        id != 0 && Maps.TryGetValue(id, out var info) ? Above(info) ?? Maps.GetValueOrDefault(0) : null;
+
     private MapInfo? Above(MapInfo info) => Maps.Upwards(info.Parent).Contains(info) ? null : Maps.GetValueOrDefault(info.Parent);
+
+    private static void PutUnder(ChunkList c, int parent)
+    {
+        if (parent != 0) c.SetInt(2, parent);
+        else c.Drop(2);
+    }
 
     private static void Defaults(ChunkList c)
     {
@@ -216,8 +228,7 @@ public sealed class MapTree
         var moving = Subtree(id);
         int parent = Maps.ContainsKey(c.Int(2)) && !moving.Contains(c.Int(2)) ? c.Int(2) : 0;
         bool moved = parent != info.Parent;
-        if (parent != 0) c.SetInt(2, parent);
-        else c.Drop(2);
+        PutUnder(c, parent);
         info.Raw.Clear();
         info.Raw.AddRange(c);
         Read(info);
@@ -237,8 +248,7 @@ public sealed class MapTree
     {
         if (id == 0) id = FreeId();
         c.Set(1, _encoding.GetBytes(name));
-        if (parent != 0) c.SetInt(2, parent);
-        else c.Drop(2);
+        PutUnder(c, parent);
         c.SetInt(3, Maps.Depth(parent) + 1);
         c.SetInt(4, type);
         var info = new MapInfo { Id = id, Raw = c };
@@ -348,18 +358,39 @@ public sealed class MapTree
         Dirty = true;
     }
 
-    public bool Shift(int id, int by)
+    public bool CanMove(int id, int parent) =>
+        Maps.ContainsKey(0) && ParentOf(id) is { } from && Maps.TryGetValue(parent, out var to) && !to.IsArea &&
+        (Maps[id].IsArea ? from.Id == parent : id != parent && !IsUnder(parent, id));
+
+    public bool Move(int id, int parent, int before)
     {
-        if (!Maps.TryGetValue(id, out var info) || !Maps.TryGetValue(info.Parent, out var parent)) return false;
-        var beside = parent.Children;
-        int at = beside.IndexOf(id), to = at + by;
-        if (at < 0 || to < 0 || to >= beside.Count) return false;
-        (beside[at], beside[to]) = (beside[to], beside[at]);
-        int[] listed = [.. Subtree(0).Union(Maps.Keys).Where(Maps.ContainsKey)];
+        if (!CanMove(id, parent)) return false;
+        var (from, to) = (ParentOf(id)!.Children, Maps[parent].Children);
+        int was = from.IndexOf(id), at = to.Contains(before) ? to.IndexOf(before) : to.Count;
+        if (ReferenceEquals(from, to))
+        {
+            if (at == was || at == was + 1) return false;
+            if (at > was) at--;
+        }
+        if (!Dirty) _asSaved = ToBytes();
+        from.RemoveAt(was);
+        to.Insert(at, id);
+        PutUnder(Maps[id].Raw, parent);
+        Maps[id].Parent = parent;
+        OrderAsListed();
+        Link();
+        OrderAsListed();
+        foreach (int node in Subtree(id)) Maps[node].Raw.SetInt(3, Maps.Depth(node));
+        Dirty = true;
+        if (_asSaved.AsSpan().SequenceEqual(ToBytes())) Dirty = false;
+        return true;
+    }
+
+    private void OrderAsListed()
+    {
+        int[] listed = [.. Subtree(0).Union(Maps.Keys)];
         _order.Clear();
         _order.AddRange(listed);
-        Dirty = true;
-        return true;
     }
 
     public void SetStartOf(int who, int map, int x, int y)
@@ -413,7 +444,7 @@ public sealed class MapTree
     {
         internal readonly (MapInfo Info, ChunkList Raw)[] Nodes;
         internal readonly int[] Order;
-        internal readonly int Active;
+        internal readonly int Active, Edits;
         internal readonly ChunkList Start;
         internal readonly bool Dirty;
 
@@ -421,7 +452,7 @@ public sealed class MapTree
         {
             Nodes = [.. tree.Maps.Values.Select(info => (info, new ChunkList(info.Raw)))];
             Order = [.. tree._order];
-            (Active, Start, Dirty) = (tree._active, new ChunkList(tree._start), tree.Dirty);
+            (Active, Edits, Start, Dirty) = (tree._active, tree.Edits, new ChunkList(tree._start), tree.Dirty);
         }
     }
 
@@ -442,6 +473,7 @@ public sealed class MapTree
         _order.Clear();
         _order.AddRange(snapshot.Order);
         (_active, _start, Dirty) = (snapshot.Active, new ChunkList(snapshot.Start), snapshot.Dirty);
+        Edits = snapshot.Edits;
         Link();
     }
 }

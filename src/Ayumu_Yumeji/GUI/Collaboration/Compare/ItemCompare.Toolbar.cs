@@ -13,7 +13,7 @@ internal sealed partial class ItemCompare
         var row = new OptionRow(ImGui.GetStyle().ItemSpacing.X, lines: true);
         float gap = ImGui.GetStyle().ItemSpacing.X, back = Glyphs.Width("Back", Glyph.Back) + gap, beside = (gap + BesideWidth) * 2f;
         float rest = (_map != null ? gap + MapToolsWidth : 0f) + (of.Chooses ? gap + Glyphs.UndoWidth() : 0f);
-        float room = ImGui.GetContentRegionAvail().X - back - beside - rest, items = room >= Em(12f) ? MathF.Min(room, Em(20f)) : Em(20f);
+        float line = ImGui.GetContentRegionAvail().X - back - beside, items = MathF.Min(line - rest >= Em(12f) ? line - rest : line, Em(20f));
         row.Place(back + (_all.Length > 1 ? items + beside : ImGui.CalcTextSize(of.Title).X));
         bool leaves = Glyphs.Button("Back", Glyph.Back);
         if (!Busy) leaves |= ImGui.GetIO().KeyAlt && ImGui.IsKeyPressed(ImGuiKey.LeftArrow, false) || ImGui.IsMouseClicked((ImGuiMouseButton)3);

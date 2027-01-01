@@ -128,7 +128,7 @@ public static partial class ManiacExpression
         private static Need? Truthy(Node read, bool yes) =>
             Plain(read, Op.Switch) is int number ? new Need(NeedKind.Switch, number, 0, yes ? 1 : 0)
             : Plain(read, Op.Var) is int variable ? new Need(NeedKind.Variable, variable, (byte)(yes ? 5 : 0))
-            : Counted(read) is int item ? new Need(NeedKind.Item, item, 0, yes ? 1 : 0)
+            : Counted(read) is int item ? new Need(NeedKind.Item, item, Need.InInventory, yes ? 1 : 0)
             : null;
 
         private static Need? Against(Node read, byte op, int value)
@@ -144,8 +144,8 @@ public static partial class ManiacExpression
             if (Counted(read) is not int item) return null;
             return (op, value) switch
             {
-                (3, 0) or (1, 1) or (5, 0) => new Need(NeedKind.Item, item, 0, 1),
-                (0, 0) or (4, 1) or (2, 0) => new Need(NeedKind.Item, item, 0, 0),
+                (3, 0) or (1, 1) or (5, 0) => new Need(NeedKind.Item, item, Need.InInventory, 1),
+                (0, 0) or (4, 1) or (2, 0) => new Need(NeedKind.Item, item, Need.InInventory, 0),
                 _ => null,
             };
         }
@@ -289,18 +289,18 @@ public static partial class ManiacExpression
         private static int? Items(int item, int field, IPageState state)
         {
             if (state.Save is not { } save) return null;
-            if (field == CountField) return state.Held(item) == save.Held(item) ? save.ItemCount(item) : state.Held(item) ? 1 : 0;
+            if (field == CountField) return state.Carries(item) ? Math.Max(1, save.ItemCount(item)) : 0;
             if (field != EquipCountField) return null;
             int worn = 0;
             foreach (int member in state.Party)
             {
                 if (!save.Actors.TryGetValue(member, out var actor)) return null;
-                worn += actor.Equipment.Count(slot => Worn(slot, state, save) == item);
+                worn += actor.Equipment.Count(slot => Worn(slot, state) == item);
             }
             return worn;
         }
 
-        private static int Worn(int item, IPageState state, SaveFile save) => save.Held(item) && !state.Held(item) ? 0 : item;
+        private static int Worn(int item, IPageState state) => state.Held(item) ? item : 0;
 
         private static int? Stat(bool member, int index, int field, IPageState state)
         {
@@ -314,7 +314,7 @@ public static partial class ManiacExpression
                 2 => actor.Hp,
                 IdField => id,
                 >= FirstEquipmentField and < FirstEquipmentField + EquipmentSlots when field - FirstEquipmentField < actor.Equipment.Length =>
-                    actor.Equipment[field - FirstEquipmentField] is var worn && state.Party.Contains(id) ? Worn(worn, state, save) : worn,
+                    actor.Equipment[field - FirstEquipmentField] is var worn && state.Party.Contains(id) ? Worn(worn, state) : worn,
                 _ => null,
             };
         }

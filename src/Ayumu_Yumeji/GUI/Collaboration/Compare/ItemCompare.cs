@@ -360,7 +360,7 @@ internal sealed partial class ItemCompare(Workspace work)
             _focused = row;
             pressed |= ImGui.GetCurrentContext().NavCursorVisible;
         }
-        bool space = Chooses && focused && ImGui.IsKeyPressed(ImGuiKey.Space, false);
+        bool space = Chooses && focused && SpaceKey();
         if (pressed && !space) Select(row.Change);
         if (_reveal && selected)
         {

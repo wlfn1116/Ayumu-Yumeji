@@ -18,14 +18,12 @@ internal sealed partial class TranslationTab
             return;
         }
         var e = po.Entries[_entry];
-        if (_editFor != _entry)
+        if (!ReferenceEquals(_editing, e))
         {
             StopTyping();
-            _editFor = _entry;
-            _edit = e.Text;
-            _faced = Faced(e);
-            _linesFor = (-1, "", null);
+            (_editing, _edit) = (e, e.Text);
         }
+        if (_facedFor != (e, work.GameVersion)) (_facedFor, _faced) = ((e, work.GameVersion), Faced(e));
         var spacing = ImGui.GetStyle().ItemSpacing;
         var wanted = (e, work.GameVersion, work.TranslationVersion, ImGui.GetFontSize());
         if (_spotsFor != wanted)
@@ -101,9 +99,8 @@ internal sealed partial class TranslationTab
     private bool DrawEntryButtons(PoFile po, PoEntry e, int[] guides)
     {
         var buttons = new OptionRow(ImGui.GetStyle().ItemSpacing.X);
-        buttons.Place(ButtonWidth("Copy original"));
         ImGui.BeginDisabled(work.ReadOnly);
-        bool copyOriginal = ImGui.Button("Copy original");
+        bool copyOriginal = buttons.Button("Copy original");
         ImGui.EndDisabled();
         if (copyOriginal)
         {
@@ -111,8 +108,7 @@ internal sealed partial class TranslationTab
             SetText(po, e);
         }
         Tip("Copies the original text into the translation, useful for lines with only control codes.");
-        buttons.Place(ButtonWidth("Next untranslated"));
-        bool next = ImGui.Button("Next untranslated");
+        bool next = buttons.Button("Next untranslated");
         Tip("Goes to the next untranslated or changed entry in the files listed, and starts typing there. Ctrl+Enter in the translation box does the same.");
         buttons.Place(OptionRow.ControlWidth("Changed", null));
         bool changed = e.Fuzzy;
@@ -125,9 +121,9 @@ internal sealed partial class TranslationTab
         ImGui.EndDisabled();
         Tip("The original changed since this was translated. Untick it once the translation fits. Editing the text unticks it too.", disabled: true);
         var font = _language!.FontEncoding(work.Game!.Encoding);
-        if (_linesFor != (_entry, _edit, font))
+        if (_linesFor != (e, _edit, _faced, font))
         {
-            _linesFor = (_entry, _edit, font);
+            _linesFor = (e, _edit, _faced, font);
             (_lines, _linesWarn) = LineNote(e, guides, font);
         }
         buttons.Place(TextWidth(_lines));

@@ -93,9 +93,10 @@ internal sealed class TemplateDialog(Workspace work)
         _template.Worlds = Math.Clamp(_template.Worlds, 0, MostWorlds);
         ImGui.BeginDisabled(_template.Worlds == 0);
         FormLabel("World size", label);
+        var size = new OptionRow(ImGui.GetStyle().ItemSpacing.X);
+        size.Place(ShortNumberWidth * 2f + MapsTab.BetweenSizes);
         MapsTab.SizeInputs(ref _template.WorldWidth, ref _template.WorldHeight, YnfgTemplate.LeastWidth, YnfgTemplate.LeastHeight);
-        ImGui.SameLine();
-        ImGui.Checkbox("They loop", ref _template.WorldsLoop);
+        size.Checkbox("They loop", ref _template.WorldsLoop);
         ImGui.EndDisabled();
     }
 

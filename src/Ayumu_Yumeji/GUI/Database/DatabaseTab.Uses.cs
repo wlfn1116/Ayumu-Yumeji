@@ -69,7 +69,10 @@ internal sealed partial class DatabaseTab
             ColoredText(Gray, "No row matches.");
             return;
         }
+        uint everyRecord = (uint)_section.Chunk;
+        ImGuiP.PushOverrideID(everyRecord);
         if (ImGui.BeginTable("##uses", 2, Grid | ImGuiTableFlags.ScrollY)) DrawUseRows(shown, fresh);
+        ImGui.PopID();
     }
 
     private void ListUses(int id, GameIndex? index, bool known)
@@ -83,7 +86,7 @@ internal sealed partial class DatabaseTab
     private void DrawUseRows(List<int> shown, bool fresh)
     {
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, MathF.Min(Em(26f), ImGui.GetContentRegionAvail().X - Em(9f)));
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, Em(26f));
         ControlColumn("What", Em(7f), stretch: true);
         HeadersRow("used_in", shown, fresh, UseOrder);
         (DbSection Section, int Id)? open = null;

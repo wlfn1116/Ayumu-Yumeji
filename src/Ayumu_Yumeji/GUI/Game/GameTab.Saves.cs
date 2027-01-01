@@ -36,7 +36,7 @@ internal sealed partial class GameTab
         _savesFor = now;
         if (fresh) ReadSaves(game);
         DrawSavesTitle(game, width);
-        if (_saves.Count == 0) ColoredText(Gray, "The game folder has no Save01.lsd to Save15.lsd.");
+        if (_saves.Count == 0) WrappedText(Gray, _savesProblem ?? "The game folder has no Save01.lsd to Save15.lsd.");
         else if (ImGui.BeginTable("##saves", 7, Grid)) DrawSaveRows(fresh);
         EndCard();
     }
@@ -44,7 +44,7 @@ internal sealed partial class GameTab
     private void ReadSaves(Game game)
     {
         _saves.Clear();
-        foreach (var (slot, path) in Game.SaveFiles(work.SaveFolder(game)))
+        foreach (var (slot, path) in work.Saves(game, out _savesProblem))
         {
             try
             {

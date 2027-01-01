@@ -103,15 +103,13 @@ internal sealed partial class MapsTab
 
     private void DrawSizeRow(Map map)
     {
-        float inner = InnerGap, between = inner * 2f + TextWidth("x");
         FactName("Map size", framed: true);
-        float width = Math.Clamp(MathF.Floor((ImGui.GetContentRegionAvail().X - between) * 0.5f), Whole(Em(2.6f)), ShortNumberWidth);
-        var size = new OptionRow(inner);
-        size.Place(width * 2f + between);
+        float width = Math.Clamp(MathF.Floor((ImGui.GetContentRegionAvail().X - BetweenSizes) * 0.5f), Whole(Em(2.6f)), ShortNumberWidth);
+        var size = new OptionRow(InnerGap);
+        size.Place(width * 2f + BetweenSizes);
         SizeInputs(ref _sizeWidth, ref _sizeHeight, own: map, boxes: width);
-        size.Place(ButtonWidth("Resize"));
         ImGui.BeginDisabled(Locked || _sizeWidth == map.Width && _sizeHeight == map.Height);
-        if (ImGui.Button("Resize")) Resize(map, _sizeWidth, _sizeHeight);
+        if (size.Button("Resize")) Resize(map, _sizeWidth, _sizeHeight);
         ImGui.EndDisabled();
         Tip("Resizes from the top left corner. New squares get the selected lower tile; squares cut off are " +
             "lost, and events on them stay put.", disabled: true);
@@ -273,6 +271,8 @@ internal sealed partial class MapsTab
         ImGui.TextUnformatted(Fit(text, ImGui.GetContentRegionAvail().X));
         return clicked;
     }
+
+    internal static float BetweenSizes => InnerGap * 2f + TextWidth("x");
 
     internal static void SizeInputs(ref int width, ref int height, int leastWidth = 1, int leastHeight = 1, Map? own = null, float boxes = 0f)
     {

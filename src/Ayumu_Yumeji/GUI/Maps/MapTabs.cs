@@ -95,7 +95,7 @@ internal sealed class MapTabs
 
     public int ToReopen(Func<int, bool> exists)
     {
-        _closed.RemoveAll(closed => !exists(closed.Map));
+        _closed.RemoveAll(closed => IndexOf(closed.Map) >= 0 || !exists(closed.Map));
         return _closed.Count > 0 ? _closed[^1].Map : 0;
     }
 
@@ -107,9 +107,8 @@ internal sealed class MapTabs
         var closed = _closed[^1];
         ForgetClosed();
         _replaced = null;
-        int at = IndexOf(closed.Map);
-        if (at < 0) _tabs.Insert(at = Math.Min(closed.At, _tabs.Count), new Tab(++_keys, closed.Map) { View = closed.View });
-        Active = at;
+        Active = Math.Min(closed.At, _tabs.Count);
+        _tabs.Insert(Active, new Tab(++_keys, closed.Map) { View = closed.View });
     }
 
     public void Reorder(List<int> keys)

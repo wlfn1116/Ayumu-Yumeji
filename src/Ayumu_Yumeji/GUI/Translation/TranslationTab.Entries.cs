@@ -72,6 +72,7 @@ internal sealed partial class TranslationTab
         ImGui.TableSetupColumn("Original", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Translation", ImGuiTableColumnFlags.WidthStretch);
         HeadersRow(EntrySort, _rows, fresh || _entriesTyped, column => EntryOrder(po, column));
+        StartAtTop(ref _entriesListed, (_rowsFor.File, _rowsFor.Search, _rowsFor.Show));
         _entriesTyped = false;
         int open = _reveal ? _rows.IndexOf(_entry) : -1;
         foreach (int r in VisibleRows(_rows.Count, open))

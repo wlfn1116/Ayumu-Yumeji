@@ -6,7 +6,8 @@ public enum DeltaKind { Added, Changed, Removed }
 
 public sealed record DeltaChange(string File, string Part, int Id, DeltaKind Kind, string Name, string Detail, string? Base,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Content = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Original = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Original = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InPatch = false)
 {
     public const string MapPart = "map", TreePart = "tree", StartPart = "start", FilePart = "file";
 
@@ -41,9 +42,11 @@ public sealed record DeltaChange(string File, string Part, int Id, DeltaKind Kin
     public bool Compares => Kind == DeltaKind.Changed && Detail != DeltaFolder.SavedDifferently && Mergeable;
 }
 
-public sealed record DeltaFile(string Path, string Hash);
+public sealed record DeltaFile(string Path, string Hash,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Under = null);
 
 public sealed record DeltaMetadata(int Format, string Id, string Game, List<DeltaFile> Files, List<DeltaChange> Changes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Collaborator = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectData? Project = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<MapFingerprint>? Originals = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<MapFingerprint>? Originals = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<DeltaChange>? Newer = null);

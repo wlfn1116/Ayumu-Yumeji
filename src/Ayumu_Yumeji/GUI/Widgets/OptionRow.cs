@@ -51,6 +51,12 @@ internal struct OptionRow
         return picked != before;
     }
 
+    public bool Button(string label)
+    {
+        Place(ButtonWidth(label));
+        return ImGui.Button(label);
+    }
+
     public void Place(float width)
     {
         if (_any)
@@ -71,6 +77,8 @@ internal struct OptionRow
         _pad = 0f;
         _any = true;
     }
+
+    public void Continue(OptionRow inner) => _next = inner._next;
 
     private static void Divide(float after)
     {

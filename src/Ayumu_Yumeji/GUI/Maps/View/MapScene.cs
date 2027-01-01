@@ -175,7 +175,11 @@ internal sealed partial class MapScene : IDisposable
         var block = blocks[index];
         if (block == null || block.Stale)
         {
-            if (budget <= 0) return block?.Drawn ?? StandIn(index);
+            if (budget <= 0)
+            {
+                block?.Used = _frame;
+                return block?.Drawn ?? StandIn(index);
+            }
             block ??= blocks[index] = new Block();
             budget -= Paint(block, cx, cy, detail, null, waterFrame, animatedFrame);
             (block.Water, block.Animated, block.Stale) = (waterFrame, animatedFrame, false);

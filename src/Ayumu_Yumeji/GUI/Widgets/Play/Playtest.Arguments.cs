@@ -23,9 +23,9 @@ internal sealed partial class Playtest
         }
         if (loads)
         {
-            if (!Game.SaveFiles(work.SaveFolder(game)).Any(save => save.Slot == s.PlaySave))
+            if (!work.Saves(game, out string? unread).Any(save => save.Slot == s.PlaySave))
             {
-                problem = $"The game folder has no Save{s.PlaySave:00}.lsd to load.";
+                problem = unread ?? $"The game folder has no Save{s.PlaySave:00}.lsd to load.";
                 return null;
             }
             arguments.AddRange(["--load-game-id", s.PlaySave.ToString()]);
@@ -74,9 +74,9 @@ internal sealed partial class Playtest
     {
         var s = work.Settings;
         problem = "";
-        if (Game.SaveFiles(work.SaveFolder(game)).FirstOrDefault(save => save.Slot == s.PlaySave).Path is not { } path)
+        if (work.Saves(game, out string? unread).FirstOrDefault(save => save.Slot == s.PlaySave).Path is not { } path)
         {
-            problem = $"The game folder has no Save{s.PlaySave:00}.lsd to start from.";
+            problem = unread ?? $"The game folder has no Save{s.PlaySave:00}.lsd to start from.";
             return null;
         }
         int most = work.Records(DbSections.Switches).Most;

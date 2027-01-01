@@ -9,7 +9,7 @@ public sealed class UndoList<T> where T : class
     public void Add(T step, int most)
     {
         _done.Add(step);
-        _undone.Clear();
+        ClearUndone();
         if (most > 0 && _done.Count > most) _done.RemoveRange(0, _done.Count - most);
     }
 
@@ -20,9 +20,17 @@ public sealed class UndoList<T> where T : class
         from.RemoveAt(from.Count - 1);
     }
 
+    public void RemoveAll(Predicate<T> lost)
+    {
+        _done.RemoveAll(lost);
+        _undone.RemoveAll(lost);
+    }
+
+    public void ClearUndone() => _undone.Clear();
+
     public void Clear()
     {
         _done.Clear();
-        _undone.Clear();
+        ClearUndone();
     }
 }

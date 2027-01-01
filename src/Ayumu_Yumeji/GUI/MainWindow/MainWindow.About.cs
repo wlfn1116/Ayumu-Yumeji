@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
 
         BeginCard("##set_about", width, "About");
         ImGui.TextUnformatted(AppInfo.NameAndVersion);
-        ColoredText(Gray, "A viewer and editor for RPG Maker 2000 and 2003 games and their saves.");
+        WrappedText(Gray, "A viewer and editor for RPG Maker 2000 and 2003 games and their saves.");
         ImGui.Spacing();
         InfoRow(column, "Made by", "wlfn", textUrl: Author);
         InfoRow(column, "Source code", "github.com/" + AppInfo.Repository, textUrl: AppInfo.Source);

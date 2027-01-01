@@ -73,7 +73,7 @@ internal sealed partial class MapsTab
             _ => $", with the {Words.Counted(maps, "map")} and {Words.Counted(areas, "area")} under it",
         };
         _deleteText = $"Delete {(_deleteArea ? "area" : "map")} {work.Text!.MapName(_deleteNode)}{with}?";
-        _deleteFiles = game.Tree.Subtree(_deleteNode).Any(game.MapFiles.ContainsKey);
+        _deleteFiles = under.Append(deleted).Any(node => node is { IsArea: false } && game.MapFiles.ContainsKey(node.Id));
     }
 
     private void DrawNewMap(Game game, bool appearing)

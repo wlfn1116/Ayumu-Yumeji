@@ -25,15 +25,17 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
     private string _search = "";
     private readonly List<int> _rows = [];
     private (string File, string Search, string Show, int Version) _rowsFor = ("\0", "", "", -1);
+    private (string, string, string) _entriesListed;
     private int _entry = -1;
     private bool _filesTyped, _entriesTyped;
     private string _edit = "";
     private bool _focusText;
-    private int _editFor = -1;
+    private PoEntry? _editing;
     private int _version;
     private float _listWidth, _editorHeight;
     private (PoFile? File, bool Dirty, int Done) _stateFor;
-    private (int Entry, string Text, Encoding? Font) _linesFor = (-1, "", null);
+    private (PoEntry? Entry, string Text, bool Faced, Encoding? Font) _linesFor;
+    private (PoEntry? Entry, int Game) _facedFor;
     private (PoEntry? Entry, int Game, int Translation, float Font) _spotsFor;
     private List<Spot> _spots = [];
     private float[] _spotWidths = [];
@@ -153,7 +155,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
         }
         if (_language is { } language) LcfIO.Readable(language.ReadMeta);
         var (before, picked) = (_po, _po?.Entries.ElementAtOrDefault(_entry));
-        (_po, _editFor, _filesListed) = (_file.Length > 0 ? _language?.Po(_file) : null, -1, false);
+        (_po, _filesListed) = (_file.Length > 0 ? _language?.Po(_file) : null, false);
         if (picked != null && !ReferenceEquals(_po, before))
             _entry = _po?.Entries.FindIndex(e => e.Original == picked.Original && e.Context == picked.Context) ?? -1;
         _version++;
@@ -166,7 +168,7 @@ internal sealed partial class TranslationTab(Workspace work) : ITab
         _file = "";
         _po = null;
         _entry = -1;
-        _editFor = -1;
+        _editing = null;
         _version++;
     }
 

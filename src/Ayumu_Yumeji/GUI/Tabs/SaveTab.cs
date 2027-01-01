@@ -44,7 +44,7 @@ internal sealed class SaveTab(Workspace work) : ITab
             ColoredText(Gray, game == null ? "Open a game on the Game tab first." : "Open a save from the Saves list on the Game tab.");
             return;
         }
-        ImGui.BeginChild("##save_scroll");
+        BeginScrolling("##save_scroll", 24f);
         float width = ImGui.GetContentRegionAvail().X, half = MathF.Floor((width - ImGui.GetStyle().ItemSpacing.X) * 0.5f);
         bool sideBySide = half >= Em(25f);
         float side = sideBySide ? half : width;
@@ -128,10 +128,7 @@ internal sealed class SaveTab(Workspace work) : ITab
             HelpMarker(MostMoney);
 
             FactName("Stands on");
-            float spacing = ImGui.GetStyle().ItemSpacing.X, buttons = ButtonWidth("Show on map") + spacing + ButtonWidth("Route from here");
-            bool oneLine = ImGui.CalcTextSize(_place).X + spacing + buttons <= ImGui.GetContentRegionAvail().X;
-            WrappedText(_place);
-            if (oneLine) ImGui.SameLine();
+            TextBefore(ButtonWidth("Show on map") + ImGui.GetStyle().ItemSpacing.X + ButtonWidth("Route from here"), _place);
             if (ImGui.SmallButton("Show on map"))
             {
                 work.OpenMap(new MapTarget(save.MapId, save.X, save.Y));
@@ -197,8 +194,9 @@ internal sealed class SaveTab(Workspace work) : ITab
             ControlColumn("Level", NumberWidth);
             ControlColumn("Skills", HeaderWidth("Skills"), stretch: true);
             HeadersRow("save_actors", _actorRows, fresh, column => ActorOrder(game, save, column));
-            foreach (int id in _actorRows)
+            foreach (int row in VisibleRows(_actorRows.Count, GridRow))
             {
+                int id = _actorRows[row];
                 if (!save.Actors.TryGetValue(id, out var actor)) continue;
                 string name = ActorName(game, save, id);
                 ImGui.PushID(id);
@@ -259,8 +257,9 @@ internal sealed class SaveTab(Workspace work) : ITab
             ControlColumn("Held", NumberWidth);
             ControlColumn("Description", HeaderWidth("Description"), stretch: true);
             HeadersRow("save_items", _itemRows, fresh, column => ItemOrder(game, save, column));
-            foreach (int id in _itemRows)
+            foreach (int row in VisibleRows(_itemRows.Count, GridRow))
             {
+                int id = _itemRows[row];
                 if (!game.Database.Items.TryGetValue(id, out var item)) continue;
                 int count = save.ItemCount(id);
                 string name = work.Term(item.Name, "items.name");

@@ -20,7 +20,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
 
     private ExplorerThumbnails? _thumbnails;
 
-    private readonly FloatingPane _floatingPane = new("Properties###explorer_pane_float", "##explorer_pane", work.Settings.ExplorerPane, rows: true);
+    private readonly FloatingPane _floatingPane = new("Properties###explorer_pane_float", "##explorer_pane", work.Settings.ExplorerPane, 19.7f, rows: true);
 
     private int _selected, _routeFrom;
 
@@ -119,7 +119,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
             DrawTabs(game, graph);
             _floatingPane.End();
         }
-        else if (floating) _previewRoute = null;
+        else if (floating) (_previewRoute, _paneKeys) = (null, false);
         DrawChangedNotes(graph);
         Keys(graph);
         Remember();
@@ -160,7 +160,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
     private void TakeAsked(MapGraph graph)
     {
         if (!work.Asks.Take(out ExplorerAsk asked)) return;
-        if (asked.From != 0 && graph.NodeOf(asked.From) is >= 0 and int from) _routeFrom = from == graph.Center ? 0 : graph.Ids[from];
+        if (asked.From != 0 && graph.NodeOf(asked.From) is >= 0 and int from) RouteFrom(graph, from);
         if (asked.Select != 0 && graph.NodeOf(asked.Select) is >= 0 and int node)
         {
             Select(graph, node);
@@ -187,7 +187,7 @@ internal sealed partial class ExplorerTab(Workspace work) : ITab
         if (work.Settings.ExplorerArrangement is "distance" or "levels" or "branches" && _x.Length == graph.Count)
         {
             GlideFromHere();
-            (_fit, _fitGlides) = (true, true);
+            (_fit, _fitGlides, _viewBefore) = (true, true, null);
         }
     }
 }

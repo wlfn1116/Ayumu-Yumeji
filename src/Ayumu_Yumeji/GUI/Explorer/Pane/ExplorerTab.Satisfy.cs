@@ -193,7 +193,7 @@ internal sealed partial class ExplorerTab
         foreach (int[] nodes in paths)
             for (int step = 0; step + 1 < nodes.Length; step++)
                 foreach (var teleport in _links.Way(nodes[step], nodes[step + 1]).Teleports) read.UnionWith(graph.Guards[teleport.Guard].Reads());
-        return [.. pages.Facts.Where(fact => read.Contains((fact.Kind, fact.Id)) && fact.Value != pages.Beneath(fact.Kind, fact.Id))];
+        return [.. pages.Facts.Where(fact => read.Contains((fact.Kind, fact.Id)) && fact.Value != pages.Otherwise(fact.Kind, fact.Id))];
     }
 
     private void UnsatisfyItem(MapGraph graph, Pick pick)
@@ -203,12 +203,15 @@ internal sealed partial class ExplorerTab
         var changed = Changed(graph, pick.Paths);
         if (Entry(pick, changed.Count > 0))
         {
-            work.Pages = PageOverlay.From(pages.Under, pages.Facts.Where(fact => !changed.Contains(fact)));
-            work.Log.Log($"Unsatisfied {pick.Subject}: {Values(game.Database, changed.Select(fact => (fact.Kind, fact.Id, pages.Beneath(fact.Kind, fact.Id))), "back to ")}.");
+            work.Pages = Without();
+            work.Log.Log($"Unsatisfied {pick.Subject}: {Returned(work.Pages, "back to ")}.");
         }
         if (HelpHovered(disabled: true))
-            WrappedTooltip(TipText(graph, pick.Paths, changed.Count == 0 ? NothingChanged
-                : $"Puts back {Values(game.Database, changed.Select(fact => (fact.Kind, fact.Id, pages.Beneath(fact.Kind, fact.Id))), "to ")}."));
+            WrappedTooltip(TipText(graph, pick.Paths, changed.Count == 0 ? NothingChanged : $"Puts back {Returned(Without(), "to ")}."));
+
+        PageOverlay Without() => PageOverlay.From(pages.Under, pages.Facts.Where(fact => !changed.Contains(fact)));
+
+        string Returned(PageOverlay left, string before) => Values(game.Database, changed.Select(fact => (fact.Kind, fact.Id, left.Value(fact.Kind, fact.Id))), before);
     }
 
     private string Values(Database db, IEnumerable<(NeedKind Kind, int Id, int Value)> values, string before) =>

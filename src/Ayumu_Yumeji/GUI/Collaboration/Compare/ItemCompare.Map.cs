@@ -8,7 +8,7 @@ namespace Ayumu_Yumeji.GUI;
 
 internal sealed partial class ItemCompare
 {
-    private readonly FloatingPane _pane = new("Changes###compare_changes", "##compare_pane", work.Settings.ComparePane);
+    private readonly FloatingPane _pane = new("Changes###compare_changes", "##compare_pane", work.Settings.ComparePane, 17f);
 
     private static bool Taken(Row row) => row.Change.Pick switch
     {

@@ -164,6 +164,7 @@ internal sealed partial class DatabaseTab
             _systemOptions = null;
             ImGui.OpenPopup(EasyTitle);
         }
+        if (!ImGui.IsPopupOpen(EasyTitle)) _easyDraft = null;
         if (!BeginDialog(EasyTitle)) return;
         bool was = _form.Touched;
         _form.Touched = false;

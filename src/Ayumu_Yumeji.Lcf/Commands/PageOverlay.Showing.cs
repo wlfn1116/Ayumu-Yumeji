@@ -4,7 +4,7 @@ public sealed partial class PageOverlay
 {
     private sealed class Showing
     {
-        private readonly PageOverlay _from, _trial;
+        private readonly PageOverlay _from;
         private readonly Dictionary<Fact, int> _set;
         private readonly HashSet<Fact> _read = [];
         private readonly MapEvent _event;
@@ -20,25 +20,27 @@ public sealed partial class PageOverlay
             foreach (var condition in Asked())
                 foreach (var (_, kind, id) in PageRules.Reads(condition, is2003)) _read.Add(new Fact(kind, id));
             _set = from._set.Where(fact => !_read.Contains(fact.Key)).ToDictionary();
-            _trial = new PageOverlay(from.Under, _set);
         }
+
+        private PageOverlay Trial => new(_from.Under, _set);
 
         public (PageOverlay? Shown, EventPage? Instead, bool Always) Find()
         {
             foreach (var (bit, fact, hold, _) in Literals(_wanted))
-                if (!Holds(_wanted with { Flags = bit })) _set[fact] = hold;
+                if (fact.Kind == NeedKind.Item || !Holds(_wanted with { Flags = bit })) _set[fact] = hold;
             var stuck = Stuck();
             ChooseVariables(stuck);
             TurnOff();
 
-            var shown = new PageOverlay(_from.Under, _set.Where(fact => !_read.Contains(fact.Key) || Of(_from.Under, fact.Key) != fact.Value).ToDictionary());
+            var trial = Trial;
+            var shown = new PageOverlay(_from.Under, _set.Where(fact => !_read.Contains(fact.Key) || trial.Otherwise(fact.Key) != fact.Value).ToDictionary());
             var active = PageRules.Active(_event, shown, _is2003);
             return active == _page ? (shown, null, false) : (null, active, active != null && stuck.Contains(active) && AlwaysHolds(active.Condition));
         }
 
         private IEnumerable<PageCondition> Asked() => _later.Select(other => other.Condition).Append(_wanted);
 
-        private bool Holds(PageCondition condition) => PageRules.Holds(condition, _trial, _is2003);
+        private bool Holds(PageCondition condition) => PageRules.Holds(condition, Trial, _is2003);
 
         private T With<T>(Fact fact, int value, Func<T> test)
         {
@@ -65,7 +67,7 @@ public sealed partial class PageOverlay
             {
                 var fact = new Fact(NeedKind.Variable, id);
                 var asking = _later.Where(other => UsesVariable(other.Condition) && other.Condition.Variable == id).ToList();
-                int now = _trial.Variable(id);
+                int now = Trial.Variable(id);
                 var allowed = Values(id).Where(value => With(fact, value, () => Holds(Own(id)))).ToList();
                 if (allowed.Count == 0) continue;
                 _set[fact] = allowed.MinBy(value => With(fact, value, () => (asking.Count(other => stuck.Contains(other) && Holds(other.Condition)),
@@ -98,7 +100,7 @@ public sealed partial class PageOverlay
 
         private SortedSet<int> Values(int variable)
         {
-            var values = new SortedSet<int> { _trial.Variable(variable) };
+            var values = new SortedSet<int> { Trial.Variable(variable) };
             foreach (var condition in Asked())
             {
                 if (!UsesVariable(condition) || condition.Variable != variable) continue;

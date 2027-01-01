@@ -76,6 +76,13 @@ internal static partial class UI
         ImGui.PopStyleColor();
     }
 
+    public static void TextBefore(float controls, string text)
+    {
+        bool oneLine = ImGui.CalcTextSize(text).X + ImGui.GetStyle().ItemSpacing.X + controls <= ImGui.GetContentRegionAvail().X;
+        WrappedText(text);
+        if (oneLine) ImGui.SameLine();
+    }
+
     public static void StoredNote(string what, string text, Encoding encoding, float width, float label = 0f)
     {
         if (Transcode.Fits(text, encoding)) return;

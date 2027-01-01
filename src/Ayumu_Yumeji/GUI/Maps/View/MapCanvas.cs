@@ -94,17 +94,18 @@ internal static class MapCanvas
     public static void Sprite(ImDrawListPtr dl, MapScene scene, MapEvent ev, EventPage page, in MapOnScreen view, long ticks, int alpha)
     {
         bool anySize = CharSetGrid.AnySize(page.CharSet);
-        if (!anySize && Outside(ev, 24, 32, view)) return;
-        if (scene.GameSprite(page, ticks) is not { } sprite || anySize && Outside(ev, sprite.Width, sprite.Height, view)) return;
-        SpriteImage(dl, sprite, page, SpriteAt(ev, sprite.Width, sprite.Height, view), view.Zoom, alpha);
+        var at = scene.Map.Square(ev.X, ev.Y, view.Loops);
+        if (!anySize && Outside(at, 24, 32, view)) return;
+        if (scene.GameSprite(page, ticks) is not { } sprite || anySize && Outside(at, sprite.Width, sprite.Height, view)) return;
+        SpriteImage(dl, sprite, page, SpriteAt(at, sprite.Width, sprite.Height, view), view.Zoom, alpha);
     }
 
-    private static Vector2 SpriteAt(MapEvent ev, int width, int height, in MapOnScreen view) =>
-        view.TopLeft + new Vector2(ev.X * 16f + 8f - width / 2, ev.Y * 16f + 16f - height) * view.Zoom;
+    private static Vector2 SpriteAt((int X, int Y) at, int width, int height, in MapOnScreen view) =>
+        view.TopLeft + new Vector2(at.X * 16f + 8f - width / 2, at.Y * 16f + 16f - height) * view.Zoom;
 
-    private static bool Outside(MapEvent ev, int width, int height, in MapOnScreen view)
+    private static bool Outside((int X, int Y) at, int width, int height, in MapOnScreen view)
     {
-        Vector2 min = SpriteAt(ev, width, height, view), max = min + new Vector2(width, height) * view.Zoom;
+        Vector2 min = SpriteAt(at, width, height, view), max = min + new Vector2(width, height) * view.Zoom;
         return max.X <= view.Origin.X || max.Y <= view.Origin.Y || min.X >= view.End.X || min.Y >= view.End.Y;
     }
 
@@ -180,8 +181,11 @@ internal static class MapCanvas
     }
 
     public static (MapEvent Event, EventPage? Page)[] Shown(Map map, IPageState pages, bool editor, bool is2003) =>
-        [.. map.Events.Values.Select(ev => (Event: ev, Page: editor ? ev.Pages.FirstOrDefault() : PageRules.Active(ev, pages, is2003)))
-               .OrderBy(shown => MapPicture.Depth(shown.Page, shown.Event.X, shown.Event.Y))];
+        [.. from ev in map.Events.Values
+            let page = editor ? ev.Pages.FirstOrDefault() : PageRules.Active(ev, pages, is2003)
+            let at = map.Square(ev.X, ev.Y)
+            orderby MapPicture.Depth(page, at.X, at.Y)
+            select (ev, page)];
 
     public static void EventBoxes(ImDrawListPtr dl, MapScene scene, ReadOnlySpan<(MapEvent Event, EventPage? Page)> shown, in MapOnScreen view, in SquareRange squares, bool editor, bool marks, int alpha)
     {

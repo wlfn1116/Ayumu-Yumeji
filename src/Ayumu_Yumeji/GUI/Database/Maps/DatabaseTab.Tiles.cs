@@ -174,7 +174,12 @@ internal sealed partial class DatabaseTab
         if (!work.ReadOnly && active && (pressed || _dragUpper == upper) && under != _dragLast)
         {
             Vector2 within = mouse - new Vector2(column, row) * cell - new Vector2(cell * 0.5f);
-            changed = Paint(record, under, upper, pressed, within);
+            foreach (var (x, y) in TileLine.Straight(pressed || _dragLast < 0 ? (column, row) : (_dragLast % Columns, _dragLast / Columns), (column, row)))
+                if (Paint(record, x + y * Columns, upper, pressed, within))
+                {
+                    ReadTiles(record);
+                    changed = true;
+                }
             (_dragLast, _dragUpper) = (under, upper);
         }
         if (keys && !work.ReadOnly)
@@ -278,9 +283,8 @@ internal sealed partial class DatabaseTab
         if (!accepted) return false;
         var terrain = new short[TileId.LowerKinds];
         Array.Fill(terrain, (short)_globalTerrain);
-        byte[] all = LcfIO.NumberBytes<short>(terrain);
-        if (record.Get(3) is { } held && held.Span.SequenceEqual(all)) return false;
-        record.Set(3, all);
+        if (terrain.AsSpan().SequenceEqual(_terrain)) return false;
+        record.Set(3, LcfIO.NumberBytes<short>(terrain));
         return true;
     }
 

@@ -6,6 +6,8 @@ public enum NeedKind : byte { Switch, Variable, Item, Actor, Other, Expression }
 
 public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value = 0, ManiacExpression.Condition? Part = null)
 {
+    internal const byte InInventory = 1;
+
     public bool Checkable => Kind switch { NeedKind.Other => false, NeedKind.Expression => Part!.Checkable, _ => true };
 
     public Need Not() => Kind switch
@@ -22,11 +24,15 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
     {
         NeedKind.Switch => state.Switch(Id) == (Value != 0),
         NeedKind.Variable => Compare(state.Variable(Id), Op, Value),
-        NeedKind.Item => state.Held(Id) == (Value != 0),
+        NeedKind.Item => Has(state) == (Value != 0),
         NeedKind.Actor => state.InParty(Id) == (Value != 0),
         NeedKind.Expression => Part!.Holds(state),
         _ => null,
     };
+
+    private bool Has(IPageState state) => Op == InInventory ? state.Carries(Id) : state.Held(Id);
+
+    private string Possessed => Op == InInventory ? "in the inventory" : "held";
 
     public IEnumerable<(NeedKind Kind, int Id)> Reads() => Kind switch
     {
@@ -75,6 +81,7 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
     public bool Implies(Need other)
     {
         if (Kind != other.Kind || Id != other.Id) return false;
+        if (Kind == NeedKind.Item) return Value == other.Value && (Op == other.Op || (Op == InInventory) == (Value != 0));
         if (Kind != NeedKind.Variable) return Kind != NeedKind.Expression && (Op, Value) == (other.Op, other.Value);
         if (Op == 5) return (Op, Value) == (other.Op, other.Value);
         var (least, most) = Span(Op, Value);
@@ -132,7 +139,7 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
     {
         NeedKind.Switch => $"{Named(translation, DbSections.Switches, Id, db.SwitchName(Id))} is {(state.Switch(Id) ? "on" : "off")}",
         NeedKind.Variable => $"{Named(translation, DbSections.Variables, Id, db.VariableName(Id))} is {state.Variable(Id)}",
-        NeedKind.Item => $"{Named(translation, DbSections.Items, Id, db.ItemName(Id))} {(state.Held(Id) ? "is held" : "isn't held")}",
+        NeedKind.Item => $"{Named(translation, DbSections.Items, Id, db.ItemName(Id))} {(Has(state) ? "is" : "isn't")} {Possessed}",
         NeedKind.Actor => $"{Named(translation, DbSections.Actors, Id, db.ActorName(Id))} {(state.InParty(Id) ? "is in the party" : "isn't in the party")}",
         NeedKind.Expression => Part!.Now(db, translation, state) ?? $"{Part.Text(db, translation)} is {(Part.Holds(state) == true ? "true" : "false")}",
         _ => Text(db, translation),
@@ -142,7 +149,7 @@ public readonly record struct Need(NeedKind Kind, int Id, byte Op = 0, int Value
     {
         NeedKind.Switch => $"{Named(translation, DbSections.Switches, Id, db.SwitchName(Id))} {(Value != 0 ? "on" : "off")}",
         NeedKind.Variable => $"{Named(translation, DbSections.Variables, Id, db.VariableName(Id))} {Phrase(Op, Value)}",
-        NeedKind.Item => $"{Named(translation, DbSections.Items, Id, db.ItemName(Id))} {(Value != 0 ? "held" : "not held")}",
+        NeedKind.Item => $"{Named(translation, DbSections.Items, Id, db.ItemName(Id))} {(Value != 0 ? "" : "not ")}{Possessed}",
         NeedKind.Actor => $"{Named(translation, DbSections.Actors, Id, db.ActorName(Id))} {(Value != 0 ? "in the party" : "not in the party")}",
         NeedKind.Expression => Part!.Text(db, translation),
         _ => Id switch

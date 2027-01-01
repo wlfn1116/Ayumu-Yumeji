@@ -43,7 +43,7 @@ internal sealed partial class ExplorerTab
         if (Pick("##arrangement", ref settings.ExplorerArrangement, Arrangements, ArrangementKeys, arrangement) && _placed)
         {
             _glide = ((float[])_x.Clone(), (float[])_y.Clone(), ImGui.GetTime());
-            _fit = true;
+            (_fit, _viewBefore) = (true, null);
         }
 
         row.Place(Glyphs.Width("Arrange again", Glyph.Refresh));

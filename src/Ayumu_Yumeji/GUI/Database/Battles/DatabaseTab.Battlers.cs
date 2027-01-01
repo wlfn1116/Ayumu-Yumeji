@@ -218,7 +218,11 @@ internal sealed partial class DatabaseTab
         if (accepted || !work.ReadOnly && EnterInBox())
         {
             var held = of.Record.Get(of.Def.Field(key)!.Id);
-            if (held is not { } bytes ? _battlerData.Count > 0 : !LcfIO.ArrayBytes(_battlerData).AsSpan().SequenceEqual(bytes.Span)) of.Store(key, _battlerData);
+            if (held is not { } bytes ? _battlerData.Count > 0 : !LcfIO.ArrayBytes(_battlerData).AsSpan().SequenceEqual(bytes.Span))
+            {
+                LcfIO.FillGaps(_battlerData);
+                of.Store(key, _battlerData);
+            }
             if (weapon && of.Int("ranged_trajectory") != _battlerTrajectory) of.Set("ranged_trajectory", _battlerTrajectory);
             if (weapon && of.Int("ranged_target") != _battlerTarget) of.Set("ranged_target", _battlerTarget);
             _battlerDataOf = null;

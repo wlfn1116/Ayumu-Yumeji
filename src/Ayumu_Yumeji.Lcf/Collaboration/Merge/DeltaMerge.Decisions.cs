@@ -29,7 +29,7 @@ public sealed partial class DeltaMerge
                     if (change.Detail == DeltaFolder.Named)
                         return new DeltaItem(change, DeltaAction.Keep, [DeltaAction.Keep, DeltaAction.Take], "This game gave the same one another name.");
                     var placed = _lost.TryGetValue(Key(change), out var lost) ? lost.Was : _before.GetValueOrDefault(Key(change));
-                    bool named = !apart && !held && (placed == null || placed.To == change.Id) && Meaningful(change, Name(_over, change, change.Id)) is { } name && name == Name(_game, change, change.Id);
+                    bool named = !apart && !held && (placed == null || placed.To == change.Id) && SharesName(_over, _game, change);
                     return StillAt(change) is > 0 and int at ? Again(change, at) : named ? Again(change, change.Id) : Conflict(change, sure: true);
                 case DeltaKind.Changed:
                     if (apart && hash == change.Base && !Unedited(change, change.Id, exact)) return Conflict(change, sure: true);
@@ -401,6 +401,9 @@ public sealed partial class DeltaMerge
         return same.Count == 1 && Name(_over, change, same[0]) != name && !_held.Contains((group, same[0])) && !_items.Exists(i => i.Match == same[0] && i.Change.Id != change.Id && Group(i.Change) == group)
             ? same[0] : null;
     }
+
+    internal static bool SharesName(Game one, Game other, DeltaChange change) =>
+        Meaningful(change, Name(one, change, change.Id)) is { } name && name == Name(other, change, change.Id);
 
     private static string? Meaningful(DeltaChange change, string name) =>
         name.Length == 0 || (change.Part is DeltaChange.MapPart or DeltaChange.TreePart && name == $"MAP{change.Id:0000}") ? null : name;

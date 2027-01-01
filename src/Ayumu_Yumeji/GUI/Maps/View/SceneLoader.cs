@@ -29,7 +29,7 @@ internal sealed class SceneLoader : IDisposable
         _from = from;
         if (id <= 0) return;
         _ = game.MapFiles.TryGetValue(id, out string? path);
-        var held = open ?? (path == null && game.HasMap(id) ? game.LoadMap(id) : null);
+        var held = open ?? (path == null && game.HasMap(id) ? LcfIO.Readable(() => game.LoadMap(id)) : null);
         var (encoding, is2003) = (game.Encoding, game.Database.Is2003);
         _work.Start((cancel, _) =>
         {
@@ -78,7 +78,7 @@ internal sealed class SceneLoader : IDisposable
         if (known) (x, y) = map.Square(x, y);
         var (left, top, _, _) = MapScene.Screen(map, x, y);
         float zoom = size.X / GameArt.Screen.X;
-        var view = new MapOnScreen(at, size, at - new Vector2(left, top) * 16f * zoom, zoom);
+        var view = new MapOnScreen(at, size, at - new Vector2(left, top) * 16f * zoom, zoom, Loops: true);
         var copies = Copies(map, view);
         dl.PushClipRect(at, view.End, true);
         scene.NextFrame();

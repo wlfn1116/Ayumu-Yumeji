@@ -87,23 +87,23 @@ internal sealed class OwnChanges(Game game, GameData data, Logger log)
     private Look List(bool write, CancellationToken cancel)
     {
         string delta = game.Delta!, collaborator = data.Collaborator;
-        DeltaMetadata? listed = null;
+        DeltaMetadata? listed = null, before = _unwritten;
         try
         {
             var files = new HashCode();
-            foreach (string file in DeltaFolder.Files(delta)) files.Add((file, FileStamp.Of(OnDisk.Place(delta, file))));
+            foreach (string file in DeltaFolder.Files(delta)) files.Add((file, FileStamp.Of(OnDisk.Place(delta, file)), FileStamp.Of(OnDisk.Place(game.Folder, file))));
             var now = (files.ToHashCode(), collaborator);
             if (now != _seen)
             {
                 bool decided = collaborator.Length > 0 || _seen is { Collaborator.Length: > 0 };
                 (_seen, _unwritten) = (now, null);
                 var (under, over) = Halves();
-                listed = _unwritten = DeltaFolder.Describe(under, over, decided ? collaborator : null, cancel);
+                listed = _unwritten = DeltaFolder.Describe(under, over, decided ? collaborator : null, before, cancel);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _seen = null;
+            (_seen, _unwritten) = (null, before);
             throw;
         }
         string notSaved = write ? Save(cancel) : "";

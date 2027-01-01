@@ -18,7 +18,8 @@ public sealed partial class Game
     public bool FindArrivedMaps()
     {
         if (!Tree.Maps.Values.Any(map => map.IsMap && !_mapFiles.ContainsKey(map.Id) && FileOf(FileNameOf(map.Id)) != null)) return false;
-        FindMapFiles();
+        try { FindMapFiles(); }
+        catch (Exception ex) when (LcfIO.Failed(ex)) { return false; }
         FilesVersion = Versions.Next();
         return true;
     }
@@ -100,11 +101,16 @@ public sealed partial class Game
     public sealed class MapFileChange
     {
         private readonly Game _game;
+        private readonly HashSet<int> _areas;
         private readonly FilesAside _aside = new();
         internal readonly List<(int Map, string Path)> Created = [];
         internal readonly List<int> Deleted = [];
 
-        internal MapFileChange(Game game) => _game = game;
+        internal MapFileChange(Game game)
+        {
+            _game = game;
+            _areas = [.. game.Tree.Maps.Values.Where(node => node.IsArea).Select(node => node.Id)];
+        }
 
         public void Create(int map, byte[] lcf)
         {
@@ -114,7 +120,10 @@ public sealed partial class Game
             Created.Add((map, path));
         }
 
-        public void Delete(int map) => Deleted.Add(map);
+        public void Delete(int map)
+        {
+            if (!_areas.Contains(map)) Deleted.Add(map);
+        }
 
         internal void SetAsideAll()
         {

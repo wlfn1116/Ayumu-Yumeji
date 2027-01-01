@@ -57,17 +57,16 @@ internal sealed partial class MapsTab
         edit.Place(widths[5]);
         DrawLayerButtons(nameRest);
         edit.Place(widths[6]);
-        DrawToolButtons(nameTools);
+        edit.Continue(DrawToolButtons(nameTools));
         edit.Place(widths[7]);
         DrawToolSwitches(nameLayer, nameTools);
         edit.Place(widths[8]);
         DrawClipButtons(map, nameClip);
         edit.Place(widths[9]);
-        int pressed = Glyphs.UndoButtons(!Locked && (_doc is { Undo.Count: > 0 } || _selection != null || _bending != null), !Locked && _doc is { Redo.Count: > 0 }, nameClip);
-        if (pressed < 0) TakeBack();
-        else if (pressed > 0) MakeAgain();
+        UndoOrRedo(Glyphs.UndoButtons(!Locked && (_doc is { Undo.Count: > 0 } || _moves.Next(again: false) != null || _selection != null || _bending != null),
+                                      !Locked && (_doc is { Redo.Count: > 0 } || _moves.Next(again: true) != null), nameClip));
         edit.Place(widths[10]);
-        DrawFileButtons(map, nameRest);
+        DrawFileButtons(game, map, nameRest);
         edit.Place(widths[11]);
         DrawPlayButton(game, nameRest);
         DrawRevertDialog(game, map);
@@ -190,38 +189,34 @@ internal sealed partial class MapsTab
             "Shift+arrow keys move the selected events, and Shift+F10 opens the menu.");
     }
 
-    private void DrawToolButtons(bool name)
+    private OptionRow DrawToolButtons(bool name)
     {
+        var row = new OptionRow(1f);
         bool onTiles = _layer != EditLayer.Events;
-        ToolButton("Select", Glyph.Select, name, Tool.Select, onTiles
+        ToolButton(ref row, "Select", Glyph.Select, name, Tool.Select, onTiles
             ? "Select an area to cut, copy, clear, or move, on both layers or only the one you're on. " +
               "Squares it leaves get the selected lower tile.\n" +
               "With the keyboard, hold Shift and press the arrow keys to select."
             : "When this is on, dragging draws a box that selects the events in it, and Ctrl+drag adds to the selection. " +
               "Dragging selected events still moves them.");
-        ImGui.SameLine(0, 1f);
         ImGui.BeginDisabled(!onTiles);
-        ToolButton("Pencil", Glyph.Pencil, name, Tool.Pencil,
+        ToolButton(ref row, "Pencil", Glyph.Pencil, name, Tool.Pencil,
             "Draws the selected tiles. Water and terrain blend with what's around them; hold Shift to place a tile as it is. " +
             "Right-click the map, or press I, to pick up a tile; hold Shift and drag with the right button to pick up several.\n" +
             "With the keyboard, the arrow keys move a cursor on the map and Space draws there.");
-        ImGui.SameLine(0, 1f);
-        ToolButton("Line", Glyph.Line, name, Tool.Line,
+        ToolButton(ref row, "Line", Glyph.Line, name, Tool.Line,
             "Drag to draw a line with the selected tiles.\nWith the keyboard, hold Shift and press the arrow keys to go to its end, then press Space.");
-        ImGui.SameLine(0, 1f);
-        ToolButton("Curve", Glyph.Curve, name, Tool.Curve,
+        ToolButton(ref row, "Curve", Glyph.Curve, name, Tool.Curve,
             "Drag a line, then move the mouse to bend it and click to draw it with the selected tiles. Right-click or press Esc to drop it.\n" +
             "With the keyboard, hold Shift and press the arrow keys to go to the line's end, press Space, bend it with the arrow keys, then press Space again.");
-        ImGui.SameLine(0, 1f);
-        ToolButton("Rectangle", Glyph.Rectangle, name, Tool.Rectangle,
+        ToolButton(ref row, "Rectangle", Glyph.Rectangle, name, Tool.Rectangle,
             "Drag to fill a rectangle with the selected tiles.\nWith the keyboard, hold Shift and press the arrow keys to size it, then press Space.");
-        ImGui.SameLine(0, 1f);
-        ToolButton("Oval", Glyph.Oval, name, Tool.Oval,
+        ToolButton(ref row, "Oval", Glyph.Oval, name, Tool.Oval,
             "Drag to fill an oval with the selected tiles.\nWith the keyboard, hold Shift and press the arrow keys to size it, then press Space.");
-        ImGui.SameLine(0, 1f);
-        ToolButton("Fill", Glyph.Fill, name, Tool.Fill,
+        ToolButton(ref row, "Fill", Glyph.Fill, name, Tool.Fill,
             "Fills the connected area of the clicked tile.\nWith the keyboard, the arrow keys move a cursor on the map and Space fills from there.");
         ImGui.EndDisabled();
+        return row;
     }
 
     private void DrawToolSwitches(bool nameLayer, bool nameRandom)
@@ -274,12 +269,16 @@ internal sealed partial class MapsTab
         }
     }
 
-    private void DrawFileButtons(Map map, bool name)
+    private void DrawFileButtons(Game game, Map map, bool name)
     {
-        ImGui.BeginDisabled(!map.Dirty || work.ReadOnly);
-        if (Glyphs.Button("Save map", Glyph.Save, filled: map.Dirty, name: name)) Save(map);
-        Tip(work.ReadOnly ? "The game is open read-only." : $"Saves the map{(work.KeepsBackups(map.File.Path) ? " and keeps a backup of the old file" : "")}. Ctrl+S. Ctrl+Shift+S saves every changed map.", disabled: true);
+        bool unsaved = map.Dirty || work.TreeUnsaved;
+        ImGui.BeginDisabled(!unsaved || work.ReadOnly);
+        if (Glyphs.Button("Save map", Glyph.Save, filled: unsaved, name: name)) SaveShown(game);
+        string tree = work.TreeUnsaved ? " and the Map Tree" : "";
+        Tip(work.ReadOnly ? "The game is open read-only." : $"Saves the map{tree}{(work.KeepsBackups(map.File.Path) ? " and keeps a backup of the old file" : "")}. Ctrl+S. Ctrl+Shift+S saves every changed map{tree}.", disabled: true);
+        ImGui.EndDisabled();
         ImGui.SameLine(0, InnerGap);
+        ImGui.BeginDisabled(!map.Dirty || work.ReadOnly);
         if (Glyphs.Button("Revert", Glyph.Revert, name: name)) ImGui.OpenPopup("Revert map");
         Tip("Discards every change since the map was last saved.", disabled: true);
         ImGui.EndDisabled();
@@ -366,9 +365,10 @@ internal sealed partial class MapsTab
         Tip(help);
     }
 
-    private void ToolButton(string label, Glyph glyph, bool name, Tool tool, string help)
+    private void ToolButton(ref OptionRow row, string label, Glyph glyph, bool name, Tool tool, string help)
     {
         bool off = Locked && tool != Tool.Select, onTiles = _layer != EditLayer.Events;
+        row.Place(Glyphs.Width(label, glyph, name));
         ImGui.BeginDisabled(off);
         if (Glyphs.Button(label, glyph, filled: onTiles ? _tool == tool : _selectsEvents && tool == Tool.Select, name: name))
         {

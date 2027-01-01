@@ -46,7 +46,7 @@ public static partial class CommandForms
         3014;;0:Operation:C(Keyboard with bind;Keyboard;Key code;Gamepad;Get bind;Set bind);1:Store in variable:V<50@0=0,1;1:Store in variable:V<@0=2;1:Store in variable:V<*@0=3,4;1:Read from variable:V@0=5;{Operand("2", "3", "Key code", "N(0,255)", "@0=2")}
         3015;;2:Layer:O(Lower;Upper);1:Option|Tiles from variables:B;{Operand("0.0", "3", "Tile", "N(0,161)", "@1=0@2=0")};{Operand("0.0", "3", "Tile", "N(0,143)", "@1=0@2=1")};{Operand("0.0", "3", "First variable", "V", "@1=1")};{Operand("0.1", "4", "X")};{Operand("0.2", "5", "Y")};{Operand("0.3", "6", "Width")};{Operand("0.4", "7", "Height")};8:Option|Disable autotile:B@2=0
         3016;;0:Operation:C(Open;Close;Save;Save and close;Copy from shared save;Copy to shared save);2:Type:O(Switches;Variables;Strings)@0=4,5;{SharedSave()};{Operand("1.1", "4", "First in shared save", "N", "@0=4,5")};{Operand("1.2", "5", "Count", "N", "@0=4,5")}
-        3017;;0:Operation:O(Move;Swap;Slide);{Operand("1.0", "2", "Picture")};{Operand("1.1", "3", "Count")};{Operand("1.2", "4", "Move to", "N", "@0=0")};{Operand("1.2", "4", "Swap with", "N", "@0=1")};{Operand("1.2", "4", "Slide by", "N", "@0=2")};5:Option|Ignore errors:B
+        3017;;0:Operation:O(Move;Swap;Slide);{Operand("1.0", "2", "Picture", Picture)};{Operand("1.1", "3", "Count")};{Operand("1.2", "4", "Move to", Picture, "@0=0")};{Operand("1.2", "4", "Swap with", Picture, "@0=1")};{Operand("1.2", "4", "Slide by", "N", "@0=2")};5:Option|Ignore errors:B
         3018;;{GameOption()}
         3019;;{CallCommand()}
         3021;;{GameInfo()}
@@ -78,12 +78,12 @@ public static partial class CommandForms
         (string Read, string Write)[] kinds = [("S", "S<"), ("V", "V<"), ("Str", "Str<")];
         for (int type = 0; type < kinds.Length; type++)
         {
-            string known = $"@0=0@4=0@5={type}";
-            rows.Add(Operand("6", "7", "Target", kinds[type].Read, known + "@1=1,6", EasyModes));
-            rows.Add(Operand("6", "7", "Target", kinds[type].Write, known + "@1=0,2,3,4,5,7,8", EasyModes, true));
+            string known = $"@4=0@5={type}";
+            rows.Add(Operand("6", "7", "Target", kinds[type].Read, known + "@0=0@1=1,6", EasyModes));
+            rows.Add(Operand("6", "7", "Target", kinds[type].Write, known + "@0=0@1=0,2,3,4,5,7,8", EasyModes, true));
+            rows.Add(Operand("6", "7", "Target", kinds[type].Write, known + "@0=1,2", EasyModes, true));
         }
-        rows.Add(Operand("6", "7", "Target", "N", "@0=1,2", EasyModes));
-        rows.Add(Operand("6", "7", "Target", "N", "@0=0@4=1,2", EasyModes));
+        rows.Add(Operand("6", "7", "Target", "N", "@4=1,2", EasyModes));
         rows.AddRange(["10:Option|Text codes in path:B(1)", "10:Option|Hex numbers in text codes:B(2)", "10:Option|Pretty print:B(4)@4=0@5=2",
                        "10:Option|Keys in object:B(8)@0=0@1=3"]);
         return string.Join(';', rows);

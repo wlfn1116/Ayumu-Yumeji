@@ -125,6 +125,13 @@ internal static partial class UI
         if (pinned) Unpin(table, least, kept);
     }
 
+    public static void StartAtTop<T>(ref T listed, T now)
+    {
+        if (EqualityComparer<T>.Default.Equals(listed, now)) return;
+        listed = now;
+        ImGui.SetScrollY(0f);
+    }
+
     public static Dictionary<string, (string Column, bool Down)> Sorts { get; set; } = [];
 
     public static readonly StringComparer Natural = StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering | CompareOptions.IgnoreCase);

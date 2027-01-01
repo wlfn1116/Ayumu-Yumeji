@@ -163,35 +163,26 @@ public static partial class CommandScript
             if (kind == ScriptReplace.Switches && values.Length > 1 && new MoveStep(values[0]).HasSwitch) yield return 1;
             yield break;
         }
-        if (kind == ScriptReplace.Pictures && code is Cmd.ShowPicture or Cmd.MovePicture or Cmd.ErasePicture)
-            foreach (int index in PictureNumbers(code, values)) yield return index;
         if (kind == ScriptReplace.Labels && code is Cmd.Label or Cmd.JumpToLabel) yield return 0;
         if (((kind == ScriptReplace.Switches && code == Cmd.Switch) || (kind == ScriptReplace.Variables && code == Cmd.Variable)) && values is [0 or 1, ..])
         {
             yield return 1;
             yield return 2;
         }
-        if (CommandForms.Of(code, values, is2003) is not { } def) yield break;
-        foreach (var param in def.ParamsFor(values, is2003))
+        if (CommandForms.OfLine(code, values, is2003) is not { } def) yield break;
+        foreach (var param in def.ParamsFor(values, is2003 || kind == ScriptReplace.Pictures))
         {
             bool fits = kind switch
             {
                 ScriptReplace.Switches => param.Kind == ParamKind.Switch,
                 ScriptReplace.Variables => param.Kind == ParamKind.Variable,
+                ScriptReplace.Pictures => param.Numbering && code is not (Cmd.Switch or Cmd.Variable or Cmd.CallEvent),
                 ScriptReplace.Actors => param.Kind == ParamKind.Actor,
                 ScriptReplace.Events => param.Kind is ParamKind.Target or ParamKind.Event,
                 _ => false,
             };
             if (fits) yield return param.At(values);
         }
-    }
-
-    private static IEnumerable<int> PictureNumbers(int code, int[] values)
-    {
-        bool erase = code == Cmd.ErasePicture;
-        int mode = (erase ? 1 : 17) < values.Length ? values[erase ? 1 : 17] : 0;
-        if (mode == 0 || erase && mode == 2) yield return 0;
-        if (erase && mode == 2) yield return 2;
     }
 
     [GeneratedRegex(@"^(?:(?:(-?[0-9]+)<)?([a-z]+)(?:<(-?[0-9]+))?|(-?[0-9]+))$")]

@@ -92,7 +92,7 @@ internal sealed class ProblemsTab(Workspace work) : ITab
         ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ColoredText(Gray, _looking.Running ? "Checking every map..."
+        WrappedText(Gray, _looking.Running ? "Checking every map..."
             : !_looked ? "Unsaved changes are not checked."
             : _lookedAt != work.GameVersion ? $"{Words.Counted(_problems.Count, "problem")} found before your latest changes. Double-click or press Enter to open one."
             : $"{Words.Counted(_problems.Count, "problem")} found. Double-click or press Enter to open one.");

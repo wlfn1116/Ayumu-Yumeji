@@ -20,6 +20,7 @@ internal sealed partial class ExplorerTab
     private readonly List<(CommandPlace At, string Label)> _leadsFromCommon = [];
     private (int Count, string Text) _routesHeading = (0, "Routes");
     private readonly Fold _unsureHereFold = new();
+    private bool _paneKeys, _paneRead;
     private string _paneTitle = "", _paneAbove = "", _paneSize = "", _paneEvents = "", _paneTileset = "", _paneDistance = "", _leadsTo = "", _reachedFrom = "",
                    _routeLine = "", _whyNoWayIn = "";
 
@@ -32,6 +33,7 @@ internal sealed partial class ExplorerTab
     private void DrawTabs(Game game, MapGraph graph)
     {
         _previewRoute = null;
+        _paneKeys = ImGui.GetIO().NavVisible && ImGui.IsWindowFocused(ImGuiFocusedFlags.ChildWindows);
         if (!BeginGappedTabBar("##explorer_tabs")) return;
         if (Tab("Details", "Details", _findFocus ? "Details" : null))
         {
@@ -127,8 +129,11 @@ internal sealed partial class ExplorerTab
         DrawNote(graph, node);
         DrawLinkKey(graph, OpenWays(graph));
         DrawRoutesPart(game, graph, node, from);
-        GroupTitle(_leadsTo);
-        Others(graph, _paneTo, "##to", tip: i => WayTip(game, graph, _links.Way(node, _paneTo[i].Node)), link: i => [node, _paneTo[i].Node]);
+        if (_paneRead)
+        {
+            GroupTitle(_leadsTo);
+            Others(graph, _paneTo, "##to", tip: i => WayTip(game, graph, _links.Way(node, _paneTo[i].Node)), link: i => [node, _paneTo[i].Node]);
+        }
         GroupTitle(_reachedFrom);
         Others(graph, _paneFrom, "##from", tip: i => WayTip(game, graph, _links.Way(_paneFrom[i].Node, node)), link: i => [_paneFrom[i].Node, node]);
     }
@@ -142,7 +147,7 @@ internal sealed partial class ExplorerTab
         _paneTitle = Name(graph, node);
         _paneAbove = Above(game, graph, graph.Ids[node]);
         var (events, width, height) = graph.Sizes[node];
-        (_paneSize, _paneEvents) = ($"{width} x {height}", events.ToString());
+        (_paneRead, _paneSize, _paneEvents) = (width > 0, $"{width} x {height}", events.ToString());
         int chipset = graph.Chipsets[node];
         _paneTileset = work.Label(DbSections.Tilesets, chipset);
         _paneDistance = node == graph.Center ? "This is the Start/Center" : graph.Distances[node] < 0 ? "No way found" : Words.Counted(graph.Distances[node], "teleport");
@@ -171,7 +176,7 @@ internal sealed partial class ExplorerTab
         if (Glyphs.Button("Open in the Editor", Glyph.Open)) OpenMap(graph.Ids[node]);
         row.Place(Glyphs.Width("Route from here", Glyph.Flag));
         ImGui.BeginDisabled(from == node);
-        if (Glyphs.Button("Route from here", Glyph.Flag)) _routeFrom = graph.Ids[node];
+        if (Glyphs.Button("Route from here", Glyph.Flag)) RouteFrom(graph, node);
         ImGui.EndDisabled();
         Tip("Routes start from this map. Ctrl+click another map to see routes to it, or press Ctrl+F and find it by name or number.", disabled: true);
         row.Place(OptionRow.ControlWidth("Start/Center", null));
@@ -192,9 +197,12 @@ internal sealed partial class ExplorerTab
     {
         if (!BeginFacts("##explorer_map")) return;
         Fact("Under", _paneAbove);
-        Fact("Size", _paneSize);
-        Fact("Tileset", _paneTileset);
-        Fact("Events", _paneEvents);
+        if (_paneRead)
+        {
+            Fact("Size", _paneSize);
+            Fact("Tileset", _paneTileset);
+            Fact("Events", _paneEvents);
+        }
         Fact("From the Start/Center", _paneDistance);
         if (_whyNoWayIn.Length > 0) Fact("No way in", _whyNoWayIn);
         if (graph.VariableTeleports[node] > 0)
@@ -231,7 +239,7 @@ internal sealed partial class ExplorerTab
         ImGui.SetNextItemWidth(Fill);
         string Shown(string name) => Fit(name, ImGui.CalcItemWidth() - ImGui.GetFrameHeight() - style.FramePadding.X * 2f);
         int picked = NamePicker.Pick("##route_from", from >= 0 ? Shown(Name(graph, from)) : "", graph.Count, n => Name(graph, n), from);
-        if (picked >= 0) _routeFrom = picked == graph.Center ? 0 : graph.Ids[picked];
+        if (picked >= 0) RouteFrom(graph, picked);
         FormLabel("To", fromTo);
         float swap = Glyphs.Width("Swap", Glyph.Swap);
         ImGui.SetNextItemWidth(MathF.Max(Em(4f), ImGui.GetContentRegionAvail().X - swap - style.ItemSpacing.X));
@@ -241,7 +249,7 @@ internal sealed partial class ExplorerTab
         ImGui.BeginDisabled(from < 0 || from == node);
         if (Glyphs.Button("Swap", Glyph.Swap))
         {
-            _routeFrom = node == graph.Center ? 0 : graph.Ids[node];
+            RouteFrom(graph, node);
             Select(graph, from);
         }
         ImGui.EndDisabled();

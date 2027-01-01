@@ -54,7 +54,7 @@ internal sealed partial class DatabaseTab
             PartName("Pattern");
             int pattern = cell.Int("cell_id") + 1;
             ImGui.SetNextItemWidth(Fill);
-            if (WholeNumber("##pattern", ref pattern, 1, 25)) cell.Set("cell_id", pattern - 1);
+            if (WholeNumber("##pattern", ref pattern, 1, PlayerLimits.MostInt)) cell.Set("cell_id", pattern - 1);
             ImGui.TableNextColumn();
             PartName("X");
             cell.Number("x", -PlayerLimits.MostInt, PlayerLimits.MostInt, Fill);

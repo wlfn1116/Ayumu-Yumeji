@@ -69,7 +69,7 @@ internal sealed partial class ExplorerTab
     {
         _arranging?.Cancel();
         var cancel = _arranging = new CancellationTokenSource();
-        (_progress, _follow) = (0f, true);
+        (_progress, _follow, _viewBefore) = (0f, true, null);
         var log = work.Log;
         _ = Task.Run(() =>
         {
@@ -133,13 +133,13 @@ internal sealed partial class ExplorerTab
         {
             if (_x.Length == graph.Count) GlideFromHere();
             if (alone && !_wasAlone) _viewBefore = (_center, _zoom);
-            if (alone) (_fit, _fitGlides) = (true, true);
-            else if (_viewBefore is { } before)
+            if (!alone && _viewBefore is { } before)
             {
                 _follow = false;
                 MoveTo(before.Center, before.Zoom, glides: true);
                 _viewBefore = null;
             }
+            else (_fit, _fitGlides) = (true, true);
             _wasAlone = alone;
         }
         if (only) places = (_wayX, _wayY);

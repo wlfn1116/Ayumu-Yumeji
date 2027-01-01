@@ -98,7 +98,10 @@ public static partial class CommandForms
         return string.Join(';', rows);
     }
 
-    private static string SpriteIndex(string mode, string at, string number, string under, string flag = "?") => string.Join(';',
+    private static string SpriteIndex(string mode, string at, string number, string name) =>
+        $"{SpriteIndex(mode, at, number, $"@{name}=1,2", "?")};{Mode(mode, "Graphic index", $"@{name}=0@{mode}=1,2", Modes, "?")};{at}:+:V@{name}=0@{mode}=1;{at}:+:V*@{name}=0@{mode}=2";
+
+    private static string SpriteIndex(string mode, string at, string number, string under, string flag) => string.Join(';',
         Mode(mode, "Graphic index", under, Modes, flag), $"{at}:+:{number}{under}@{mode}=0", $"{at}:+:V{under}@{mode}=1", $"{at}:+:V*{under}@{mode}=2");
 
     private static string LoopCount() => string.Join(';',

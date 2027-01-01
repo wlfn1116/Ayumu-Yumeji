@@ -33,7 +33,12 @@ internal sealed partial class DatabaseTab
         bool fresh = RefreshRows(db, names, save, kind);
         string key = _section.Key;
         int picked = _picked.GetValueOrDefault(key);
-        if ((picked < 1 || !db.Table(_section).ContainsKey(picked)) && _rows.Count > 0) _picked[key] = picked = _rows[0];
+        if ((picked < 1 || !db.Table(_section).ContainsKey(picked)) && _rows.Count > 0)
+        {
+            int gone = picked;
+            _picked[key] = picked = _rows.Where(id => id < gone).DefaultIfEmpty(_rows[0]).Max();
+            _scrollToPicked = true;
+        }
         StepRecord(ref picked);
         if (_chosenIn != _section || !_chosen.All(db.Table(_section).ContainsKey))
         {
@@ -69,17 +74,19 @@ internal sealed partial class DatabaseTab
     private bool RefreshRows(Database db, RecordNames names, SaveFile? save, NeedKind? kind)
     {
         string text = _filters.GetValueOrDefault(_section.Key, "").Trim();
-        bool editing = ImGui.IsAnyItemActive();
-        var listed = (_section, text, _onlySet && save != null, ShownVersion(db),
+        bool editing = ImGui.IsAnyItemActive(), only = _onlySet && save != null;
+        var listed = (_section, text, only, ShownVersion(db),
                       editing ? _rowsFor.Save : save != null ? work.SaveVersion : 0, editing ? _rowsFor.Pages : kind != null ? work.Pages : null);
         if (listed == _rowsFor) return false;
+        if (_section == _rowsFor.Section && (text, only) != (_rowsFor.Filter, _rowsFor.OnlySet))
+            (_scrollToTop, _scrollToPicked) = (text.Length > 0 || only, text.Length == 0 && !only);
         _rowsFor = listed;
         _rows.Clear();
         foreach (int id in db.Table(_section).Keys)
         {
             if (id < 1 || id > names.Count) continue;
             if (text.Length > 0 && !ListFilter.Matches(text, id, names.Name(id), db.Name(_section, id))) continue;
-            if (_onlySet && save != null && Value(save, id) == 0) continue;
+            if (only && Value(save!, id) == 0) continue;
             _rows.Add(id);
         }
         return true;
@@ -102,7 +109,7 @@ internal sealed partial class DatabaseTab
         bool framed = save != null || kind != null;
         float footer = ImGui.GetFrameHeightWithSpacing() * 2f;
         int columns = 2 + (save != null ? 1 : 0) + (kind != null ? 1 : 0);
-        if (!ImGui.BeginTable(NumberedTable("##db_table", names.Count), columns, Grid | ImGuiTableFlags.ScrollY, new Vector2(0f, -footer))) return false;
+        if (!ImGui.BeginTable(NumberedTable(Id("##db_", _section.Key), names.Count), columns, Grid | ImGuiTableFlags.ScrollY, new Vector2(0f, -footer))) return false;
         ImGui.TableSetupScrollFreeze(0, 1);
         NumberColumn(names.Count);
         ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
@@ -110,12 +117,9 @@ internal sealed partial class DatabaseTab
         if (kind != null) ControlColumn("Conditions", ConditionWidth(kind.Value));
         HeadersRow("database", _rows, fresh, column => RecordOrder(column, names, save, kind, work.Pages));
         float row = framed ? GridRow : GridTextRow;
-        if (_scrollToPicked)
-        {
-            int at = _rows.IndexOf(picked);
-            if (at >= 0) ImGui.SetScrollY(MathF.Max(0f, at * row - ImGui.GetWindowHeight() * 0.3f));
-            _scrollToPicked = false;
-        }
+        if (_scrollToTop) ImGui.SetScrollY(0f);
+        else if (_scrollToPicked && _rows.IndexOf(picked) is >= 0 and var at) ImGui.SetScrollY(MathF.Max(0f, at * row - ImGui.GetWindowHeight() * 0.3f));
+        (_scrollToTop, _scrollToPicked) = (false, false);
         foreach (int i in VisibleRows(_rows.Count, row, _focusPicked ? _rows.IndexOf(picked) : -1))
         {
             int id = _rows[i];
@@ -153,7 +157,11 @@ internal sealed partial class DatabaseTab
             ImGuiP.FocusItem();
         }
         if (!ImGui.IsItemHovered() || !ImGui.IsMouseReleased(ImGuiMouseButton.Right)) return;
-        if (!_chosen.Contains(id)) _chosen.Clear();
+        if (!_chosen.Contains(id))
+        {
+            _chosen.Clear();
+            _anchor = id;
+        }
         (_picked[_section.Key], picked, _openRecordMenu) = (id, id, true);
     }
 

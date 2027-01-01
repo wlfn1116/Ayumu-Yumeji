@@ -43,6 +43,7 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
     private Completion? _rowsFrom;
     private int _rowsVersion;
     private (int Rows, string Filter, (GroupKind, string)? Group, bool OnlyMissing) _shownFor = (-1, "", null, false);
+    private (string, (GroupKind, string)?, bool) _listed;
     private string _percent = "";
     private bool _unlockAll, _canAll;
     private string _filter = "";
@@ -84,7 +85,7 @@ internal sealed partial class Yume2kkiTab(Workspace work) : ITab
         if (SavePressed() && work.Save is { Dirty: true } && !work.ReadOnly) work.WriteSave();
         Watch(game);
         if (_tally is { } tally && _completion is { } completion && ReferenceEquals(_tallyFor.Completion, completion)) Refresh(game, completion, tally);
-        ImGui.BeginChild("##y2_scroll");
+        BeginScrolling("##y2_scroll", 26.6f);
         if (Viewing) HelpLine("Open a save on the Game tab to see its progress and unlock what's missing.");
         else DrawTop();
         bool beside = Unlocking && _tally != null && QuickWidth <= MostGroups(ImGui.GetWindowWidth() - ImGui.GetStyle().ScrollbarSize);

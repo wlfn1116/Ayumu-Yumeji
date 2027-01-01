@@ -69,6 +69,7 @@ internal static partial class UI
     public static float TooltipWidth(string text, float wide, float above = 0f)
     {
         var (window, half) = TooltipRoom();
+        wide = MathF.Min(wide, window.X);
         while (wide < half.X && WrappedHeight(text, wide) > window.Y * 0.5f - above) wide = MathF.Min(half.X, wide * 1.25f);
         return wide;
     }

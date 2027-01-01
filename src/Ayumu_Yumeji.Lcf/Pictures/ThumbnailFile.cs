@@ -10,11 +10,12 @@ public readonly record struct ThumbnailKey(long Length, long Time, int X, int Y,
 public sealed class ThumbnailFile : IDisposable
 {
     private const uint Magic = 0x48545941, Mark = 0x424D4854;
-    private const ushort Version = 6;
+    private const ushort Version = 7;
     private const int HeaderBytes = 12, EntryBytes = 64;
 
     private readonly record struct Entry(ThumbnailKey Key, long At, int Bytes, int Width, int Height);
     private readonly SafeFileHandle _handle;
+    private readonly SafeFileHandle? _claim;
     private readonly Dictionary<int, Entry> _entries = [];
     private readonly Lock _lock = new();
     private long _end;
@@ -26,49 +27,86 @@ public sealed class ThumbnailFile : IDisposable
         public int Bytes => EntryBytes + ShowsBytes + SmallBytes + LargeBytes;
     }
 
-    private ThumbnailFile(SafeFileHandle handle) => _handle = handle;
+    private ThumbnailFile(SafeFileHandle handle, SafeFileHandle? claim = null) => (_handle, _claim) = (handle, claim);
 
     public static ThumbnailFile Open(string path, Action<int, ThumbnailKey, string, Picture> found)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var handle = File.OpenHandle(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
-        var file = new ThumbnailFile(handle);
-        long length = RandomAccess.GetLength(handle);
-        if (!Known(handle, length))
+        var claim = ClaimWriting(path);
+        SafeFileHandle? handle = null;
+        try
         {
-            Span<byte> header = stackalloc byte[HeaderBytes];
-            BinaryPrimitives.WriteUInt32LittleEndian(header, Magic);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[4..], Version);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[6..], MapThumbnails.Width);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[8..], MapThumbnails.Height);
-            RandomAccess.SetLength(handle, 0);
-            RandomAccess.Write(handle, header, 0);
-            file._end = HeaderBytes;
+            handle = File.OpenHandle(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+            var file = new ThumbnailFile(handle, claim);
+            long length = RandomAccess.GetLength(handle);
+            if (Known(handle, length))
+            {
+                file.Read(length, found);
+                if (file._end < length) RandomAccess.SetLength(handle, file._end);
+            }
+            else file.Begin();
             return file;
         }
+        catch
+        {
+            handle?.Dispose();
+            claim?.Dispose();
+            throw;
+        }
+    }
 
+    private static SafeFileHandle? ClaimWriting(string path) =>
+        OperatingSystem.IsWindows() ? null : File.OpenHandle(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, FileOptions.DeleteOnClose);
+
+    private void Begin()
+    {
+        Span<byte> header = stackalloc byte[HeaderBytes];
+        BinaryPrimitives.WriteUInt32LittleEndian(header, Magic);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[4..], Version);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[6..], MapThumbnails.Width);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[8..], MapThumbnails.Height);
+        RandomAccess.SetLength(_handle, 0);
+        RandomAccess.Write(_handle, header, 0);
+        _end = HeaderBytes;
+    }
+
+    public static bool Read(string path, Action<int, ThumbnailKey, string, Picture> found)
+    {
+        try
+        {
+            using var handle = Shared(path);
+            long length = RandomAccess.GetLength(handle);
+            if (!Known(handle, length)) return false;
+            new ThumbnailFile(handle).Read(length, found);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private void Read(long length, Action<int, ThumbnailKey, string, Picture> found)
+    {
         var small = new Dictionary<int, (ThumbnailKey Key, string Shows, Picture Picture)>();
         long at = HeaderBytes;
         byte[] entry = new byte[EntryBytes], packed = new byte[4096];
-        while (Next(handle, at, length, entry) is { } stored && stored.Width is > 0 and <= MapThumbnails.Width && stored.Height is > 0 and <= MapThumbnails.Height)
+        while (Next(_handle, at, length, entry) is { } stored && stored.Width is > 0 and <= MapThumbnails.Width && stored.Height is > 0 and <= MapThumbnails.Height)
         {
             int first = stored.ShowsBytes + stored.SmallBytes;
             if (packed.Length < first) packed = new byte[first];
-            RandomAccess.Read(handle, packed.AsSpan(0, first), at + EntryBytes);
+            if (RandomAccess.Read(_handle, packed.AsSpan(0, first), at + EntryBytes) != first) break;
             if (Unpack(packed.AsSpan(stored.ShowsBytes, stored.SmallBytes), stored.SmallWidth, stored.SmallHeight) is { } picture)
             {
-                if (file._entries.TryGetValue(stored.Id, out var before)) file._stale += before.Bytes;
+                if (_entries.TryGetValue(stored.Id, out var before)) _stale += before.Bytes;
                 small[stored.Id] = (stored.Key, Encoding.UTF8.GetString(packed, 0, stored.ShowsBytes), picture);
-                file._entries[stored.Id] = new Entry(stored.Key, at, stored.Bytes, stored.Width, stored.Height);
+                _entries[stored.Id] = new Entry(stored.Key, at, stored.Bytes, stored.Width, stored.Height);
             }
-            else file._stale += stored.Bytes;
+            else _stale += stored.Bytes;
             at += stored.Bytes;
         }
-        file._end = at;
-        if (at < length) RandomAccess.SetLength(handle, at);
+        _end = at;
         foreach (var (id, (key, shows, picture)) in small) found(id, key, shows, picture);
-        return file;
     }
+
+    private static SafeFileHandle Shared(string path) => File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     public static Dictionary<int, Picture> Small(string path, IReadOnlyDictionary<int, ThumbnailKey> keys)
     {
@@ -76,7 +114,7 @@ public sealed class ThumbnailFile : IDisposable
         try
         {
             if (!File.Exists(path)) return found;
-            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var handle = Shared(path);
             long length = RandomAccess.GetLength(handle);
             if (!Known(handle, length)) return found;
             var latest = new Dictionary<int, (Stored Stored, long At)>();
@@ -238,6 +276,7 @@ public sealed class ThumbnailFile : IDisposable
             if (_closed) return;
             _closed = true;
             _handle.Dispose();
+            _claim?.Dispose();
         }
     }
 }

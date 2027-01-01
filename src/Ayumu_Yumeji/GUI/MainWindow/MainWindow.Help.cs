@@ -32,8 +32,8 @@ internal sealed partial class MainWindow
         ("Editor",
         [
             ("F5, F6, F7", "Lower layer, upper layer, events"),
-            ("Ctrl+S", "Save the map"),
-            ("Ctrl+Shift+S", "Save every changed map"),
+            ("Ctrl+S", "Save the map and the Map Tree"),
+            ("Ctrl+Shift+S", "Save every changed map and the Map Tree"),
             ("Ctrl+Z", "Undo"),
             ("Ctrl+Y\nCtrl+Shift+Z", "Redo"),
             ("Ctrl+Plus\nCtrl+Minus", "Zoom in or out; so does the mouse wheel"),
@@ -85,6 +85,9 @@ internal sealed partial class MainWindow
             ("Enter, click", "In the Map Tree, open the map"),
             ("Double-click, middle-click", "In the Map Tree, open the map in a tab of its own"),
             ("Shift+F10, right-click", "In the Map Tree, add, rename, move, copy, delete, or shift a map"),
+            ("Drag", "In the Map Tree, move a map and everything under it, onto another map or between two maps"),
+            ("Ctrl+X, Ctrl+C, Ctrl+V", "In the Map Tree, cut, copy, or paste a map; a cut map moves with everything under it"),
+            ("Esc", "In the Map Tree, stop dragging, or take back a cut"),
             ("Del", "In the Map Tree, delete the map"),
             ("Enter, double-click", "In the list of events, open the event on the Event tab"),
             ("Ctrl+click, Shift+click\nShift+arrow keys", "In the list of events, select several"),
@@ -238,9 +241,9 @@ internal sealed partial class MainWindow
         changed |= ClearButton("×##clear_help_filter", "Clear the filter", ref _helpFilter);
         if (changed) ImGui.SetNextWindowScroll(new Vector2(-1f, 0f));
 
-        ImGui.BeginChild("##help_rows");
+        BeginScrolling("##help_rows", 17f);
         float room = ImGui.GetContentRegionAvail().X;
-        _helpBar = width - room;
+        _helpBar = MathF.Max(0f, width - room);
         string[] words = _helpFilter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         float column = LabelWidth(HelpKeys) + style.ItemSpacing.X;
         bool any = false;
@@ -277,6 +280,6 @@ internal sealed partial class MainWindow
         else ImGui.TextLinkOpenURL(name, nameUrl);
         ImGui.SameLine(x + column);
         if (textUrl == null) ImGui.TextWrapped(text);
-        else ImGui.TextLinkOpenURL(text, textUrl);
+        else ImGui.TextLinkOpenURL(Fit(text, ImGui.GetContentRegionAvail().X), textUrl);
     }
 }

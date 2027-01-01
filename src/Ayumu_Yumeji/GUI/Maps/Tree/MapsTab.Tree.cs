@@ -42,7 +42,7 @@ internal sealed partial class MapsTab
         ImGui.BeginDisabled(Locked);
         if (Glyphs.Button("New map...", Glyph.Add)) AskNewMap(game, Map?.Id ?? 0);
         ImGui.EndDisabled();
-        Tip("Adds a map under the open one. Right-click a map in the list, or select it and press Shift+F10, to add, rename, move, copy, delete, or shift it.", disabled: true);
+        Tip("Adds a map under the open one. Drag a map in the list to move it. Right-click it, or select it and press Shift+F10, to add, rename, move, copy, delete, or shift it.", disabled: true);
         row.Place(Glyphs.Width("New area...", Glyph.Area));
         ImGui.BeginDisabled(Locked || Map is not { } open || !game.Tree.Maps.TryGetValue(open.Id, out var on) || !on.IsMap);
         if (Glyphs.Button("New area...", Glyph.Area)) AskNewArea(game, Map?.Id ?? 0);
@@ -50,10 +50,15 @@ internal sealed partial class MapsTab
         Tip("Adds an area to the open map: a rectangle with its own encounters.", disabled: true);
 
         ImGui.BeginChild("##map_tree_list", new Vector2(0, 0), ImGuiChildFlags.Borders);
+        ForgetSaved(game.Tree);
+        FollowCut(game);
+        if (_cut != 0 && ImGui.IsWindowFocused()) ImGuiP.SetKeyOwner(ImGuiKey.Escape, ImGui.GetID("##map_cut"));
         if (_filter.Trim().Length > 0) DrawFiltered(game);
         else if (game.Tree.Maps.TryGetValue(0, out var root)) foreach (int child in root.Children) DrawNode(game, child);
         else foreach (var info in game.Tree.Maps.Values) DrawLeaf(game, info);
-        (_scrollTreeToMap, _intoTree) = (false, false);
+        (_scrollTreeToMap, _intoTree, _treeReveal) = (false, false, 0);
+        EndTreeDrag(game);
+        _treeCursor.End(Marked);
         if ((ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() && ImGui.IsMouseReleased(ImGuiMouseButton.Right)) ||
             (!_openTreeMenu && ImGui.IsWindowFocused() && MenuKey()))
             (_menuNode, _openTreeMenu) = (0, true);
@@ -105,12 +110,15 @@ internal sealed partial class MapsTab
     private void NodeClicks(Game game, MapInfo info, bool toggled, bool enter, bool cut)
     {
         WholeName(work, info, cut);
-        if ((ImGui.IsItemClicked() || enter) && !toggled) Pick(game, info);
+        if (_scrollTreeToMap && Marked == info.Id) ImGui.SetScrollHereY(0.3f);
+        else if (_treeReveal == info.Id) ImGuiP.ScrollToItem(ImGuiScrollFlags.KeepVisibleEdgeY);
+        _treeCursor.On(info.Id);
+        if (ImGui.IsItemClicked() && !toggled) _pressed = info.Id;
+        if (enter && !toggled || _pressed == info.Id && ImGui.IsItemHovered() && ImGui.IsMouseReleased(ImGuiMouseButton.Left)) Pick(game, info);
         if (DoubleClicked() && !toggled) Twice(game, info);
         if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Middle)) Pick(game, info, newTab: true);
         if ((ImGui.IsItemHovered() && ImGui.IsMouseReleased(ImGuiMouseButton.Right)) || MenuKeyOnItem()) (_menuNode, _openTreeMenu) = (info.Id, true);
         else if (!Locked && DeleteOnItem()) (_deleteNode, _openDelete) = (info.Id, true);
-        if (_scrollTreeToMap && Marked == info.Id) ImGui.SetScrollHereY(0.3f);
         if (_intoTree)
         {
             _intoTree = false;
@@ -122,35 +130,44 @@ internal sealed partial class MapsTab
     private void DrawNode(Game game, int id)
     {
         if (!game.Tree.Maps.TryGetValue(id, out var info)) return;
-        if (info.Children.Count == 0)
-        {
-            DrawLeaf(game, info);
-            return;
-        }
+        if (_cut == id) Dim();
+        if (info.Children.Count == 0) DragNode(game, info, open: false, DrawLeaf(game, info));
+        else DrawBranch(game, info);
+        if (_cut == id) ImGui.PopStyleVar();
+    }
+
+    private void DrawBranch(Game game, MapInfo info)
+    {
+        int id = info.Id;
         var flags = ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.SpanAvailWidth;
         if (Marked == id) flags |= ImGuiTreeNodeFlags.Selected;
-        if (_scrollTreeToMap && Marked != 0 && game.Tree.IsUnder(Marked, id)) ImGui.SetNextItemOpen(true);
-        bool changed = Changed(id);
+        if (_scrollTreeToMap && Marked != 0 && game.Tree.IsUnder(Marked, id) || _treeReveal != 0 && game.Tree.IsUnder(_treeReveal, id) || OpensHeld(id))
+            ImGui.SetNextItemOpen(true);
+        bool changed = ChangedInTree(id);
         string label = FittedNode(work, info, changed, _treeLabels, out bool cut);
         bool enter = EnterOn(label), tinted = Tint(game, info, changed);
         bool open = ImGui.TreeNodeEx(label, flags);
         if (tinted) ImGui.PopStyleColor();
+        var at = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         NodeClicks(game, info, ImGui.IsItemToggledOpen(), enter, cut);
+        DragNode(game, info, open, at);
         if (!open) return;
         foreach (int child in info.Children) DrawNode(game, child);
         ImGui.TreePop();
     }
 
-    private void DrawLeaf(Game game, MapInfo info)
+    private (Vector2 Min, Vector2 Max) DrawLeaf(Game game, MapInfo info)
     {
-        bool changed = Changed(info.Id), tinted = Tint(game, info, changed);
+        bool changed = ChangedInTree(info.Id), tinted = Tint(game, info, changed);
         var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen | ImGuiTreeNodeFlags.SpanAvailWidth;
         if (Marked == info.Id) flags |= ImGuiTreeNodeFlags.Selected;
         string label = FittedNode(work, info, changed, _treeLabels, out bool cut);
         bool enter = EnterOn(label);
         ImGui.TreeNodeEx(label, flags);
         if (tinted) ImGui.PopStyleColor();
-        NodeClicks(game, info, toggled: false, enter || ImGui.IsItemActivated(), cut);
+        var at = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+        NodeClicks(game, info, toggled: false, enter || ImGui.IsItemActivated() && !MouseActivated(), cut);
+        return at;
     }
 
     private bool Tint(Game game, MapInfo info, bool changed)
@@ -202,7 +219,14 @@ internal sealed partial class MapsTab
             FilterMaps(work, game, filter, _filtered);
         }
         if (_filtered.Count == 0) ColoredText(Gray, "No map matches.");
-        foreach (int i in VisibleRows(_filtered.Count)) DrawLeaf(game, _filtered[i]);
+        foreach (int i in VisibleRows(_filtered.Count))
+        {
+            var info = _filtered[i];
+            bool dims = _cut != 0 && (info.Id == _cut || game.Tree.IsUnder(info.Id, _cut));
+            if (dims) Dim();
+            DrawLeaf(game, info);
+            if (dims) ImGui.PopStyleVar();
+        }
     }
 
     private void TreeChanged()
@@ -214,6 +238,7 @@ internal sealed partial class MapsTab
         if (Map is { } map) _title = work.MapLabel(map.Id);
         _mapFactsOf = null;
         _areaFactsOf = 0;
+        DropLostMoves();
     }
 
     private void DrawTreeMenu(Game game)
@@ -233,17 +258,20 @@ internal sealed partial class MapsTab
         if (!area && ImGui.MenuItem(node ? "New map under this one..." : "New map...", "", false, !Locked)) AskNewMap(game, node ? info!.Id : 0);
         if (node)
         {
-            var siblings = tree.Maps.TryGetValue(info!.Parent, out var parent) ? parent.Children : [];
+            var parent = tree.ParentOf(info!.Id);
+            var siblings = parent?.Children ?? [];
             int at = siblings.IndexOf(info.Id);
             if (info.IsMap && ImGui.MenuItem("New area...", "", false, !Locked)) AskNewArea(game, info.Id);
             if (ImGui.MenuItem("Rename...", "", false, !Locked)) (_renameNode, _renameText, _openRename) = (info.Id, info.Name, true);
-            if (ImGui.MenuItem("Move up", "", false, at > 0 && !Locked) && tree.Shift(info.Id, -1)) TreeChanged();
-            if (ImGui.MenuItem("Move down", "", false, at >= 0 && at < siblings.Count - 1 && !Locked) && tree.Shift(info.Id, 1)) TreeChanged();
+            if (ImGui.MenuItem("Move up", "", false, at > 0 && !Locked)) MoveMap(game, info.Id, parent!.Id, siblings[at - 1]);
+            if (ImGui.MenuItem("Move down", "", false, at >= 0 && at < siblings.Count - 1 && !Locked))
+                MoveMap(game, info.Id, parent!.Id, siblings.ElementAtOrDefault(at + 2));
             ImGui.Separator();
             if (info.IsMap)
             {
-                if (ImGui.MenuItem("Copy")) CopyMap(game, info);
-                if (ImGui.MenuItem("Paste", "", false, CopiedMap != null && !Locked)) PasteMap(game, info.Id);
+                if (MenuItem("Cut", "Ctrl+X", false, !Locked)) CutMap(game, info);
+                if (MenuItem("Copy", "Ctrl+C")) CopyMap(game, info);
+                if (MenuItem("Paste", "Ctrl+V", false, CanPasteUnder(game, info.Id))) PasteUnder(game, info.Id);
             }
             if (ImGui.MenuItem("Delete...", "", false, !Locked)) (_deleteNode, _openDelete) = (info.Id, true);
             if (info.IsMap)
@@ -255,7 +283,7 @@ internal sealed partial class MapsTab
                 ExplorerMenu(info.Id, game.MapFiles.ContainsKey(info.Id));
             }
         }
-        else if (ImGui.MenuItem("Paste", "", false, CopiedMap != null && !Locked)) PasteMap(game, 0);
+        else if (MenuItem("Paste", "Ctrl+V", false, CanPasteUnder(game, 0))) PasteUnder(game, 0);
         ImGui.EndPopup();
     }
 
@@ -278,6 +306,7 @@ internal sealed partial class MapsTab
 
     private void CopyMap(Game game, MapInfo info)
     {
+        (_cut, _cutClip) = (0, null);
         try
         {
             var doc = Edited(info.Id);

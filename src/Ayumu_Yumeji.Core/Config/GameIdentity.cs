@@ -17,7 +17,13 @@ internal static class GameIdentity
     public static string KeyOf(Game game, string configDir, string? open = null)
     {
         string folder = Full(game.Folder);
-        var entries = Read(configDir);
+        List<Entry> entries;
+        try { entries = Read(configDir); }
+        catch (Exception ex) when (open != null && ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.Current.LogWarning($"Could not read {Path.Combine(configDir, FileName)}: {ex.Message}");
+            return open;
+        }
         uint[] print = Fingerprint(game);
         var here = entries.FindAll(e => IsAt(e, folder));
         var gone = entries.Where((e, at) => e.Print[0] == print[0] && Similarity(e.Print, print) >= Elsewhere &&

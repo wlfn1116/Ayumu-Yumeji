@@ -93,7 +93,7 @@ public sealed class MapThumbnails(Game game)
         if (whole)
         {
             int fullWidth = map.Width * TileSet.Size, fullHeight = map.Height * TileSet.Size;
-            float scale = MathF.Min(Width / (float)fullWidth, Height / (float)fullHeight);
+            float scale = MathF.Min(1f, MathF.Min(Width / (float)fullWidth, Height / (float)fullHeight));
             var fitted = new Shrunk(fullWidth, fullHeight, Math.Clamp((int)MathF.Round(fullWidth * scale), 1, Width), Math.Clamp((int)MathF.Round(fullHeight * scale), 1, Height));
             var band = new uint[fullWidth * Math.Min(ScreenRows * TileSet.Size, fullHeight)];
             for (int top = 0; top < fullHeight; top += ScreenRows * TileSet.Size)

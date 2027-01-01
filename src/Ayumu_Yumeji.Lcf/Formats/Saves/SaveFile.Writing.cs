@@ -41,7 +41,7 @@ public sealed partial class SaveFile
         inventory.Set(0x0D, [.. Items.Values.Select(count => (byte)count)]);
         inventory.Set(0x0E, [.. Items.Keys.Select(id => _itemUses.GetValueOrDefault(id))]);
         inventory.SetInt(0x15, Gold);
-        foreach (var (timer, seconds) in _timers) inventory.SetInt(TimerField(timer), seconds * Fps + Fps - 1);
+        foreach (var (timer, seconds) in _timers) inventory.SetInt(TimerField(timer), (int)Math.Min(int.MaxValue, (seconds + 1L) * Fps - 1));
         parts.File.Top.Set(InventoryChunk, LcfIO.StructBytes(inventory));
     }
 

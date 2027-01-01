@@ -61,7 +61,7 @@ internal sealed partial class MainWindow
     private void DrawFoundUpdate(float width, Update found)
     {
         BeginCard("##found_update", width, found.Title);
-        ColoredText(Gray, found.Facts);
+        WrappedText(Gray, found.Facts);
         ImGui.Spacing();
         if (_updater.Ready is { } ready) DrawReadyUpdate(ready);
         else if (_updater.Installing) DrawDownload();
@@ -90,13 +90,18 @@ internal sealed partial class MainWindow
     private void DrawDownload()
     {
         var (done, total) = _updater.Progress ?? default;
-        ImGui.ProgressBar(total > 0 ? (float)done / total : 0f, new Vector2(Em(20f), 0f), "");
-        ImGui.SameLine();
+        var bar = new Vector2(Em(20f), 0f);
+        var row = new OptionRow(ImGui.GetStyle().ItemSpacing.X);
+        row.Place(bar.X);
+        ImGui.ProgressBar(total > 0 ? (float)done / total : 0f, bar, "");
+        row.Place(DialogButton.X);
         if (ImGui.Button("Cancel", DialogButton)) _updater.Cancel();
         if (total == 0) return;
-        ImGui.SameLine();
-        ColoredText(Gray, $"{done / Megabyte:0.0} of {total / Megabyte:0.0} MB");
+        row.Place(TextWidth(Megabytes(total, total)));
+        ColoredText(Gray, Megabytes(done, total));
     }
+
+    private static string Megabytes(int done, int total) => $"{done / Megabyte:0.0} of {total / Megabyte:0.0} MB";
 
     private void DrawReadyUpdate(Installer ready)
     {

@@ -195,7 +195,7 @@ internal static partial class UI
         float top = ImGui.GetCursorPosY(), room = DialogRoom.X;
         string shown = text.Length * ImGui.GetFontSize() <= room ? text : Fit(text, room);
         ImGui.PushID(id);
-        bool picked = ImGui.Selectable(AsLabel(shown), current);
+        bool picked = ImGui.Selectable(Id(AsLabel(shown), "###", AsLabel(text)), current);
         ImGui.PopID();
         if (!ReferenceEquals(shown, text) && ImGui.IsItemHovered()) WrappedTooltip(text);
         if (!current || !ImGui.IsWindowAppearing()) return picked;

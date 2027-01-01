@@ -120,8 +120,10 @@ public sealed partial class PoFile
             if (!hasId) return null;
             var entry = new PoEntry { Context = hasContext ? Encoding.UTF8.GetString(_context.WrittenSpan) : null, Original = Encoding.UTF8.GetString(_id.WrittenSpan), Raw = block };
             entry.Notes.AddRange(_notes);
-            (entry.Comments, entry.Flags) = ([.. _comments], [.. _flags]);
-            entry.Loaded(Encoding.UTF8.GetString(_text.WrittenSpan), fuzzy, Encoding.UTF8.GetString(_previous.WrittenSpan), rewrite);
+            bool IsRemark(string comment) => fuzzy && comment.StartsWith("#|", StringComparison.Ordinal);
+            (entry.Comments, entry.Flags) = ([.. _comments.Where(comment => !IsRemark(comment))], [.. _flags]);
+            entry.Loaded(new(Encoding.UTF8.GetString(_text.WrittenSpan), fuzzy, Encoding.UTF8.GetString(_previous.WrittenSpan),
+                             string.Concat(_comments.Where(IsRemark).Select(comment => comment + "\n"))), rewrite);
             return entry;
         }
 

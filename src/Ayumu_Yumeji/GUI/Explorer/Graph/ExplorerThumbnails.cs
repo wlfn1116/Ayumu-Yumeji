@@ -356,9 +356,10 @@ internal sealed class ExplorerThumbnails : IDisposable
         if (!_opened)
         {
             stored = [];
+            Action<int, ThumbnailKey, string, Picture> found = (map, key, shows, picture) => stored[map] = (key, shows, picture);
             for (int attempt = 0; _file == null; attempt++)
             {
-                try { _file = ThumbnailFile.Open(_path, (map, key, shows, picture) => stored[map] = (key, shows, picture)); }
+                try { _file = ThumbnailFile.Open(_path, found); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     if (attempt < 20 && ex is IOException)
@@ -366,6 +367,7 @@ internal sealed class ExplorerThumbnails : IDisposable
                         Thread.Sleep(100);
                         continue;
                     }
+                    if (ex is IOException && ThumbnailFile.Read(_path, found)) break;
                     _log.LogWarning($"Could not open {_path}: {ex.Message} Thumbnails will be redrawn each time the game is opened.");
                     break;
                 }
@@ -397,7 +399,11 @@ internal sealed class ExplorerThumbnails : IDisposable
             _wanted = wanted;
             _opened = true;
             foreach (int map in _have.Keys)
-                if (!wanted.ContainsKey(map)) _have.Remove(map);
+                if (!wanted.ContainsKey(map))
+                {
+                    _have.Remove(map);
+                    _made.Enqueue(new Made(map, null, null, Asked: false));
+                }
             int before = _needs.Count;
             _needs.Clear();
             foreach (var (map, from) in wanted)

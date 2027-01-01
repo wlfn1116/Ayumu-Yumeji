@@ -337,7 +337,7 @@ internal sealed partial class CommandListView
         UseLine(work, mapId, i, pressed, take);
         if (ImGui.IsItemHovered()) PointAtLine(i);
         ImGui.SameLine(0, 0);
-        _aligned?.Beside?.Invoke(row, pressed && !ImGui.GetIO().KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.Space, false));
+        _aligned?.Beside?.Invoke(row, pressed && !ImGui.GetIO().KeyCtrl && SpaceKey());
         DrawLineText(i, _aligned?.Unsaid[row], unused, look);
         ImGui.PopID();
     }
@@ -372,7 +372,7 @@ internal sealed partial class CommandListView
             else if (CommandEdit.Movable(_commands, i)) BeginEdit(work, i);
             else AskAdd(i);
         }
-        else if (pressed && io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.Space, false)) Toggle(i);
+        else if (pressed && io.KeyCtrl && SpaceKey()) Toggle(i);
         if (take && i == _picked)
         {
             _cursorLine = i;

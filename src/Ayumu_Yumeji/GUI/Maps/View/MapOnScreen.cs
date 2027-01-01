@@ -4,7 +4,7 @@ using Ayumu_Yumeji.Lcf;
 
 namespace Ayumu_Yumeji.GUI;
 
-internal readonly record struct MapOnScreen(Vector2 Origin, Vector2 Size, Vector2 TopLeft, float Zoom)
+internal readonly record struct MapOnScreen(Vector2 Origin, Vector2 Size, Vector2 TopLeft, float Zoom, bool Loops = false)
 {
     public Vector2 End => Origin + Size;
     public float Tile => 16f * Zoom;

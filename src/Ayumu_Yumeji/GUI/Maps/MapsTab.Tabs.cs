@@ -16,7 +16,6 @@ internal sealed partial class MapsTab
     private List<string> _promptProblems = [];
     private readonly List<int> _closingTabs = [], _promptTabs = [];
     private readonly List<string> _promptNames = [];
-    private readonly List<Map> _promptMaps = [];
     private string _promptText = "";
     private readonly List<(int Order, int Key)> _tabOrder = [];
     private readonly HashSet<int> _tabsCut = [];
@@ -62,6 +61,7 @@ internal sealed partial class MapsTab
             TabsChanged();
             return true;
         }
+        TakeTyped();
         if (Fetch(game, id) is not { } doc) return false;
         Leave();
         change();
@@ -247,10 +247,10 @@ internal sealed partial class MapsTab
     {
         OpenAsked(ClosePrompt, ref _openPrompt);
         if (!BeginDialog(ClosePrompt)) return;
-        _promptMaps.Clear();
+        var maps = new List<Map>();
         foreach (int key in _promptTabs)
-            if (_tabs.IndexOfKey(key) is >= 0 and int index && Edited(_tabs.All[index].Map) is { Map.Dirty: true } doc) _promptMaps.Add(doc.Map);
-        if (_promptMaps.Count == 0)
+            if (_tabs.IndexOfKey(key) is >= 0 and int index && Edited(_tabs.All[index].Map) is { Map.Dirty: true } doc) maps.Add(doc.Map);
+        if (maps.Count == 0)
         {
             ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
@@ -264,13 +264,13 @@ internal sealed partial class MapsTab
         ImGui.Spacing();
         if (!work.ReadOnly && Theme.PrimaryButton(one ? "Save###save_tabs" : "Save all###save_tabs", DialogButton))
         {
-            problems = work.ProblemsOf(() => Save(_promptMaps));
+            problems = work.ProblemsOf(() => Save(maps));
             close = true;
         }
         if (!work.ReadOnly) ImGui.SameLine();
         if (ImGui.Button("Discard changes"))
         {
-            foreach (var map in _promptMaps)
+            foreach (var map in maps)
             {
                 DiscardMap(game, map.Id);
                 if (_doc is not { } unread || !ReferenceEquals(unread.Map, map)) continue;

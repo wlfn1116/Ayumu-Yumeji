@@ -20,7 +20,10 @@ internal static class StoredOriginal
         return Convert.ToBase64String(packed.GetBuffer(), 0, (int)packed.Length);
     }
 
-    public static byte[]? Unpack(string packed, byte[] now)
+    public static byte[]? Of(DeltaChange change, Game over) =>
+        change.Original is { } packed && Unpack(packed, DeltaFolder.Bytes(over, change, change.Id) ?? []) is { } was && DeltaFolder.Hash(was) == change.Base ? was : null;
+
+    private static byte[]? Unpack(string packed, byte[] now)
     {
         try
         {

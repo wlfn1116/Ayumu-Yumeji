@@ -15,13 +15,13 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
     private DbSection? _showSection;
     private readonly Dictionary<string, int> _picked = [];
     private readonly Dictionary<string, string> _filters = [];
-    private bool _onlySet, _scrollToPicked;
+    private bool _onlySet, _scrollToPicked, _scrollToTop;
     private readonly List<int> _rows = [];
     private (DbSection? Section, string Filter, bool OnlySet, int Records, int Save, PageOverlay? Pages) _rowsFor = (null, "", false, -1, -1, null);
-    private readonly List<Use> _uses = [];
+    private List<Use> _uses = [];
     private (DbSection? Section, int Id, int Game, bool Indexed) _usesFor;
     private string _usesFilter = "";
-    private readonly List<int> _usesShown = [];
+    private List<int> _usesShown = [];
     private ((DbSection? Section, int Id, int Game, bool Indexed) Uses, (DbSection? Section, int Id, int Version) References, string Filter) _usesShownFor;
     private (int Records, int Translation) _shownOf;
     private int _shownVersion;
@@ -83,6 +83,16 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
         base.ForgetGame();
         _picked.Clear();
         (_rowsFor, _troopBackdrop, _troopLabelsOf, _animationFor, _openBoxesFor, _enemyHue) = ((null, "", false, -1, -1, null), null, null, default, default, default);
+        (_animationFramesFrom, _animationLast, _animationTimingsFrom, _enemyRowsOf) = (null, 0, null, null);
+        (_terrainFrom, _lowerFrom, _upperFrom, _terrain, _lower, _upper) = (null, null, null, [], [], []);
+        (_systemPartyFrom, _systemMenuFrom, _systemOptionsFrom, _battleCommandsFrom) = (null, null, null, null);
+        (_systemParty, _systemMenu, _systemOptions, _battleCommands) = (null, null, null, null);
+        (_poseLinesFor, _weaponLinesFor, _battlerDataOf) = (default, default, null);
+        (_uses, _usesShown) = ([], []);
+        _animationTimingRows.Clear();
+        StopCellDrag();
+        _palettes.Release();
+        _animationTargetShape.Release();
         _chosen.Clear();
     }
 
@@ -121,7 +131,7 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
         }
         if (!_section.IsTable)
         {
-            ImGui.BeginChild("##db_struct", Vector2.Zero, ImGuiChildFlags.None, ImGuiWindowFlags.HorizontalScrollbar);
+            ImGui.BeginChild(Id("##db_struct_", _section.Key), Vector2.Zero, ImGuiChildFlags.None, ImGuiWindowFlags.HorizontalScrollbar);
             var single = db.Single(_section);
             _page = _section.Key;
             _form.Touched = false;
@@ -147,7 +157,7 @@ internal sealed partial class DatabaseTab(Workspace workspace) : BoxedPage(works
         ImGui.SameLine();
         if (Splitter("##db_split", new Vector2(Split, ImGui.GetContentRegionAvail().Y), sideBySide: true, wholeLine: true) is var moved and not 0f) _listWidth = width.Moved(moved);
         ImGui.SameLine();
-        ImGui.BeginChild("##db_detail", new Vector2(0, 0));
+        ImGui.BeginChild(Id("##db_detail_", _section.Key), new Vector2(0, 0));
         DrawDetail(game, db);
         ImGui.EndChild();
     }

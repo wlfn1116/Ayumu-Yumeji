@@ -20,7 +20,7 @@ internal sealed class Texture
         ImGuiP.RegisterUserTexture(_data);
     }
 
-    public Texture(Picture picture) : this(picture.Within(MostSide), picture.Width, picture.Height) { }
+    public Texture(Picture picture) : this(picture.Within(MostSide(picture)), picture.Width, picture.Height) { }
 
     private Texture(Picture fitted, int width, int height) : this(fitted.Width, fitted.Height)
     {
@@ -32,7 +32,13 @@ internal sealed class Texture
 
     public static unsafe Texture OnCard(int width, int height) => new(Card.NewTexture(CardTiles.Gl, width, height), width, height);
 
-    private static int MostSide => ImGui.GetPlatformIO().RendererTextureMaxWidth is > 0 and var side ? side : int.MaxValue;
+    private const int MostBytes = int.MaxValue, MostSquare = 23170;
+
+    private static int MostSide(Picture picture)
+    {
+        int side = ImGui.GetPlatformIO().RendererTextureMaxWidth is > 0 and var most ? most : int.MaxValue;
+        return 4L * Math.Min(picture.Width, side) * Math.Min(picture.Height, side) > MostBytes ? MostSquare : side;
+    }
 
     public uint Name => _name;
 

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Ayumu_Yumeji.Lcf;
@@ -16,7 +17,7 @@ public static class PngWriter
             var row = new byte[width * 4 + 1];
             for (int y = 0; y < height; y++)
             {
-                Buffer.BlockCopy(pixels, y * width * 4, row, 1, width * 4);
+                MemoryMarshal.AsBytes(pixels.AsSpan(y * width, width)).CopyTo(row.AsSpan(1));
                 deflate.Write(row);
             }
         }

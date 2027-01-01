@@ -25,8 +25,8 @@ internal sealed partial class MapsTab(Workspace work) : ITab
     private bool _triedInitial;
     private bool _focusView, _takeKeys;
     private (int X, int Y, double At)? _flash;
-    private readonly FloatingPane _treePane = new("Map Tree###map_tree_float", "##map_tree", work.Settings.MapTree),
-                                  _inspectorPane = new("Properties###map_inspector_float", "##map_inspector", work.Settings.Inspector);
+    private readonly FloatingPane _treePane = new("Map Tree###map_tree_float", "##map_tree", work.Settings.MapTree, Least),
+                                  _inspectorPane = new("Properties###map_inspector_float", "##map_inspector", work.Settings.Inspector, LeastInspector);
 
     public void ForgetGame()
     {
@@ -41,6 +41,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         foreach (var preview in _toPreviews) preview.Dispose();
         _fromPreview.Dispose();
         _doc = null;
+        _mapFactsOf = _settingsOf = null;
         _unsaved.Clear();
         _kept.Clear();
         (_making, _asMade, _commandsOn, _shownFor, _mapConditionsOf) = (null, null, null, default, default);
@@ -58,6 +59,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         _labels.Clear();
         _treeLabels.Clear();
         _playtest.Release();
+        ForgetMoves();
         _tabs.Clear();
         _tabNames.Clear();
         _tabsCut.Clear();
@@ -159,6 +161,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         {
             if (BackOrForward() is not 0 and int step) Step(game, step);
             else TabKeys(game);
+            TreeKeys(game);
             if (io.KeyAlt && (ImGui.IsKeyDown(ImGuiKey.LeftArrow) || ImGui.IsKeyDown(ImGuiKey.RightArrow))) ImGuiP.NavMoveRequestCancel();
         }
         if (_scene != null && work.Asks.Take(out ZoomAsk asked))
@@ -166,23 +169,18 @@ internal sealed partial class MapsTab(Workspace work) : ITab
             work.Settings.MapZoom = asked.Zoom;
             (_fitOnDraw, _fitFrames) = (false, 0);
         }
-        if (Map is not { } open)
-        {
-            if (SavePressed() && io.KeyShift) SaveAll();
-            return;
-        }
         if (work.Asks.Take(out PaneAsk pane)) ShowPane(pane.Pane);
         EndTyping();
         if (SavePressed())
         {
             if (io.KeyShift) SaveAll();
-            else
-            {
-                work.WriteTree(game);
-                Save(open);
-            }
+            else SaveShown(game);
         }
-        else if (!io.WantTextInput && !AnyPopup) Keys();
+        else if (!io.WantTextInput && !AnyPopup)
+        {
+            if (Dragged == 0) UndoOrRedo(UndoPressed());
+            if (Map != null) Keys();
+        }
         Refit(game);
     }
 
@@ -202,6 +200,7 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         if (tree.Width <= 0f) tree.Width = Math.Clamp(avail * 0.2f, Em(13f), Em(20f));
         if (inspector.Width <= 0f) inspector.Width = Math.Clamp(avail * 0.3f, Em(19f), Em(29.5f));
         DrawToolbar(game);
+        _treeCursor.Begin();
         _takeKeys = _treePane.GivesKeys || _inspectorPane.GivesKeys || ClickTookKeys();
         DrawTabs(game);
         if (settings.SidePanes == "floating")
@@ -303,12 +302,6 @@ internal sealed partial class MapsTab(Workspace work) : ITab
         if (ImGui.IsKeyPressed(ImGuiKey.Equal) || ImGui.IsKeyPressed(ImGuiKey.KeypadAdd)) Zoom(1, null);
         else if (ImGui.IsKeyPressed(ImGuiKey.Minus) || ImGui.IsKeyPressed(ImGuiKey.KeypadSubtract)) Zoom(-1, null);
         else if (ImGui.IsKeyPressed(ImGuiKey.Key0, false) || ImGui.IsKeyPressed(ImGuiKey.Keypad0, false)) _fitOnDraw = true;
-        else if (ImGui.IsKeyPressed(ImGuiKey.Z))
-        {
-            if (io.KeyShift) MakeAgain();
-            else TakeBack();
-        }
-        else if (ImGui.IsKeyPressed(ImGuiKey.Y)) MakeAgain();
     }
 
     private bool Show(Game game, MapTarget target)

@@ -21,7 +21,7 @@ internal sealed class CurveEditor
     private readonly int[] _nowValue = [.. Enumerable.Repeat(-1, Names.Length)];
 
     private short[] _values = [];
-    private int _levels, _stat, _last = -1;
+    private int _levels, _stat, _most, _last = -1;
     private uint _for;
     private bool _open, _is2003, _locked;
     private RuntimeLimits? _limits;
@@ -144,7 +144,8 @@ internal sealed class CurveEditor
         Vector2 at = ImGui.GetCursorScreenPos();
         ImGui.InvisibleButton("##graph", size, ImGuiButtonFlags.EnableNav);
         bool keys = _cursor.Update(_levels, 1, pages: true);
-        int most = Scale(span, _stat, _is2003), under = -1;
+        if (_last < 0) _most = Scale(span, _stat, _is2003);
+        int most = _most, under = -1;
         Vector2 mouse = ImGui.GetIO().MousePos - at;
         bool drawing = !_locked && MouseActive();
         if (MouseOver() || drawing) under = Math.Clamp((int)(mouse.X / size.X * _levels), 0, _levels - 1);

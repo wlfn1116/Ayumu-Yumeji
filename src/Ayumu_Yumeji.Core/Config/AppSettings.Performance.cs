@@ -28,7 +28,7 @@ internal sealed partial class AppSettings
         int memory = Math.Max(1, (int)Math.Min(int.MaxValue, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 30));
         var items = new PerformanceItem[Perf.Count];
         items[Perf.Threads] = new("threads", 0, 0, 0, cores);
-        items[Perf.MemoryGB] = new("memory_gb", 8, 1, 0, memory);
+        items[Perf.MemoryGB] = new("memory_gb", Math.Min(8, memory), 1, 0, memory);
         items[Perf.MapPictureMB] = new("map_picture_mb", 512, 64, 0, 4096);
         items[Perf.LargePictures] = new("large_pictures", 320, 16, 1, 4096);
         items[Perf.PreviewPictures] = new("preview_pictures", 96, 16, 1, 4096);

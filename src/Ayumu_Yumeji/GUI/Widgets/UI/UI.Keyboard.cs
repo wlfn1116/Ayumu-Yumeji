@@ -7,7 +7,7 @@ internal static partial class UI
 {
     private static int _escapeTaken = -1, _filterTyped = -1;
     private static int _keyboardFrame = -1;
-    private static uint _keyboardWas, _keyboardNow;
+    private static uint _keyboardWas, _keyboardNow, _pressedIn;
 
     public static int BackOrForward()
     {
@@ -53,10 +53,15 @@ internal static partial class UI
         return window.IsNull ? 0 : window.RootWindow.ID;
     }
 
+    public static void FollowKeyboard() => _pressedIn = KeyboardRoot();
+
+    private static bool PressedHere(ImGuiKey key) => _pressedIn == KeyboardRoot() && ImGui.IsKeyPressed(key, false);
+
+    public static bool SpaceKey() => PressedHere(ImGuiKey.Space);
+
     public static bool EnterPressed() => ImGui.IsItemDeactivated() && EnterKey();
 
-    public static bool EnterKey() =>
-        !ImGui.IsWindowAppearing() && (ImGui.IsKeyPressed(ImGuiKey.Enter, false) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false));
+    public static bool EnterKey() => !ImGui.IsWindowAppearing() && (PressedHere(ImGuiKey.Enter) || PressedHere(ImGuiKey.KeypadEnter));
 
     public static bool EnterInBox()
     {

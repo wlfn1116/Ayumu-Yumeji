@@ -9,7 +9,7 @@ internal sealed class FlacSource : DecodedSource
     private readonly byte[] _file;
     private readonly int _bits, _start;
     private int _byte, _bit;
-    private int[][] _block = [];
+    private long[][] _block = [];
     private int _length, _at, _depth;
 
     public FlacSource(byte[] file) : this(file, Info(file)) { }
@@ -68,7 +68,7 @@ internal sealed class FlacSource : DecodedSource
         return value;
     }
 
-    private int Signed(int count) => count == 0 ? 0 : (int)(Bits(count) << (32 - count)) >> (32 - count);
+    private long Signed(int count) => count > 32 ? Signed(count - 32) << 32 | Bits(32) : count == 0 ? 0 : (int)(Bits(count) << (32 - count)) >> (32 - count);
 
     private int Zeros()
     {
@@ -120,7 +120,7 @@ internal sealed class FlacSource : DecodedSource
         _depth = depthCode switch { 1 => 8, 2 => 12, 4 => 16, 5 => 20, 6 => 24, 7 => 32, _ => _bits };
         int channels = layout < LeftSide ? layout + 1 : 2;
         if (channels != Channels || layout > MidSide) throw new InvalidDataException("The FLAC file is damaged.");
-        if (_block.Length != channels || _block[0].Length < _length) _block = [.. Enumerable.Range(0, channels).Select(_ => new int[_length])];
+        if (_block.Length != channels || _block[0].Length < _length) _block = [.. Enumerable.Range(0, channels).Select(_ => new long[_length])];
         for (int channel = 0; channel < channels; channel++)
             Part(_block[channel].AsSpan(0, _length), _depth + (layout == RightSide ? channel == 0 ? 1 : 0 : layout >= LeftSide && channel == 1 ? 1 : 0));
         Join(layout);
@@ -133,7 +133,7 @@ internal sealed class FlacSource : DecodedSource
     private void Join(int layout)
     {
         if (layout < LeftSide) return;
-        int[] first = _block[0], second = _block[1];
+        long[] first = _block[0], second = _block[1];
         for (int i = 0; i < _length; i++)
             (first[i], second[i]) = layout switch
             {
@@ -143,7 +143,7 @@ internal sealed class FlacSource : DecodedSource
             };
     }
 
-    private void Part(Span<int> samples, int depth)
+    private void Part(Span<long> samples, int depth)
     {
         Bits(1);
         int kind = (int)Bits(6), wasted = Bits(1) == 1 ? Zeros() + 1 : 0;
@@ -160,24 +160,24 @@ internal sealed class FlacSource : DecodedSource
 
     private static readonly int[][] FixedFactors = [[], [1], [2, -1], [3, -3, 1], [4, -6, 4, -1]];
 
-    private void Foretold(Span<int> samples, int depth, int order, bool fixedOrder)
+    private void Foretold(Span<long> samples, int depth, int order, bool fixedOrder)
     {
         for (int i = 0; i < order; i++) samples[i] = Signed(depth);
-        int precision = fixedOrder ? 0 : (int)Bits(4) + 1, shift = fixedOrder ? 0 : Signed(5);
+        int precision = fixedOrder ? 0 : (int)Bits(4) + 1, shift = fixedOrder ? 0 : (int)Signed(5);
         Span<int> factors = stackalloc int[order];
         if (fixedOrder) FixedFactors[order].CopyTo(factors);
         else
-            for (int i = 0; i < order; i++) factors[i] = Signed(precision);
+            for (int i = 0; i < order; i++) factors[i] = (int)Signed(precision);
         Rest(samples, order);
         for (int i = order; i < samples.Length; i++)
         {
             long sum = 0;
-            for (int j = 0; j < factors.Length; j++) sum += (long)factors[j] * samples[i - 1 - j];
-            samples[i] += (int)(sum >> shift);
+            for (int j = 0; j < factors.Length; j++) sum += factors[j] * samples[i - 1 - j];
+            samples[i] += sum >> shift;
         }
     }
 
-    private void Rest(Span<int> samples, int order)
+    private void Rest(Span<long> samples, int order)
     {
         int wide = Bits(2) == 0 ? 4 : 5, parts = 1 << (int)Bits(4), size = samples.Length / parts;
         for (int part = 0, at = order; part < parts; part++)

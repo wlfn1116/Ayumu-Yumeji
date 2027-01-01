@@ -26,26 +26,37 @@ public static partial class SafeWrite
 {
     public readonly record struct Written(string? Backup, FileStamp Stamp);
 
-    public static Written Write(string path, byte[] bytes, int keep, FileStamp? expected = null, string? game = null)
+    public static Written Write(string path, byte[] bytes, int keep, FileStamp? expected = null, string? game = null) => Write(path, null, bytes, keep, expected, game);
+
+    private static Written Write(string path, string? under, byte[] bytes, int keep, FileStamp? expected, string? game)
     {
         CheckThere(Path.GetDirectoryName(Path.GetFullPath(path)));
-        if (expected is { } was) FileChangedException.ThrowIfChanged(path, was, FileStamp.Of(path));
+        CheckUnchanged(path, under, expected);
         var (backup, older) = keep > 0 && File.Exists(path) ? Backup(path, game) : (null, []);
         string tmp = TempName(path);
         try
         {
             WriteNew(tmp, bytes);
-            Move(() => File.Move(tmp, path, overwrite: true));
+            Move(() =>
+            {
+                CheckUnchanged(path, under, expected);
+                File.Move(tmp, path, overwrite: true);
+            });
         }
         catch (Exception ex)
         {
             TryDelete(tmp);
             if (backup != null) TryDelete(backup);
-            if (ex is IOException or UnauthorizedAccessException) throw new FileNotSavedException(path, ex);
+            if (ex is (IOException or UnauthorizedAccessException) and not FileChangedException) throw new FileNotSavedException(path, ex);
             throw;
         }
         foreach (string stale in older.Skip(keep - 1)) TryDelete(stale);
         return new Written(backup, FileStamp.Of(path));
+    }
+
+    private static void CheckUnchanged(string path, string? under, FileStamp? expected)
+    {
+        if (expected is { } was) FileChangedException.ThrowIfChanged(path, was, FileStamp.Of(path, under));
     }
 
     internal static void Delete(string path, int keep, string game)
@@ -125,14 +136,19 @@ public static partial class SafeWrite
     {
         if (under == null) return Write(path, bytes, keep, expected, game);
         CheckThere(MissingLayer(path, under));
-        if (expected is { } was) FileChangedException.ThrowIfChanged(path, was, FileStamp.Of(path, under));
+        CheckUnchanged(path, under, expected);
         if (same?.Invoke(under) ?? Holds(under, bytes))
         {
-            if (File.Exists(path)) Move(() => File.Delete(path));
+            if (File.Exists(path))
+                Move(() =>
+                {
+                    CheckUnchanged(path, under, expected);
+                    File.Delete(path);
+                });
             return new Written(null, FileStamp.Of(under));
         }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        return Write(path, bytes, keep: 0);
+        return Write(path, under, bytes, keep: 0, expected, game);
     }
 
     internal static string? MissingLayer(string path, string under)
@@ -210,7 +226,7 @@ public static partial class SafeWrite
         foreach (var folder in paths.GroupBy(path => Path.GetDirectoryName(path)!, Path.GetFileName).Where(folder => Directory.Exists(folder.Key)))
         {
             var names = folder.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (string temp in Directory.GetFiles(folder.Key, "*.tmp").Concat(InBackupFolder(folder.Key, game, "*.tmp")))
+            foreach (string temp in (LcfIO.Readable(() => Directory.GetFiles(folder.Key, "*.tmp")) ?? []).Concat(InBackupFolder(folder.Key, game, "*.tmp")))
             {
                 string made = Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(temp));
                 if (names.Contains(BackedUp(made) ?? made)) TryDelete(temp);

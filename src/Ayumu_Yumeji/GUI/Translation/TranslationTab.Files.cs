@@ -126,7 +126,7 @@ internal sealed partial class TranslationTab
         _file = name;
         _po = _language?.Po(name);
         _entry = -1;
-        _editFor = -1;
+        _editing = null;
         _version++;
     }
 

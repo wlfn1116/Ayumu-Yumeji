@@ -168,7 +168,7 @@ public sealed partial class ProgressScan
                         if (fact.A <= 0 || fact.A >= _asked.Length) break;
                         _asked[fact.A] = true;
                         if (!_askers.TryGetValue(fact.A, out var maps)) _askers[fact.A] = maps = [];
-                        if (maps.Count < 8) maps.Add(fact.At.Map);
+                        maps.Add(fact.At.Map);
                         break;
                     case Kind.ItemAdd:
                         if (fact.A > 0 && fact.A < _obtainable.Length && !_obtainable[fact.A]) _obtainable[fact.A] = _changed = true;

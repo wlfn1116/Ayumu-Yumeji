@@ -72,7 +72,7 @@ internal sealed partial class CollaborationTab(Workspace work) : ITab
         Reword(game);
         if (_compare.IsOpen && _comparedOwn != null && _ownChanges is { Listed: { } now } own && !ReferenceEquals(_comparedOwn, now)) CompareOwn(own, now, null);
         if (_compare.IsOpen && _compare.Draw()) return;
-        ImGui.BeginChild("##collaboration_scroll");
+        BeginScrolling("##collaboration_scroll", 32.5f);
         float width = ImGui.GetContentRegionAvail().X;
         DrawMode(game, width);
         DrawMerge(game, width);

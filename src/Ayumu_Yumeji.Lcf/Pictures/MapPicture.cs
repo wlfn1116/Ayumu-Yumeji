@@ -71,8 +71,9 @@ public static class MapPicture
             foreach (var ev in map.Events.Values)
             {
                 if (PageRules.Active(ev, pages, game.Database.Is2003) is not { } page || GraphicOf(page, _tiles, load) is not { } graphic) continue;
+                var (x, y) = map.Square(ev.X, ev.Y);
                 for (int turnY = -down; turnY <= down; turnY++)
-                    for (int turnX = -across; turnX <= across; turnX++) sprites.Add((ev.X + turnX * map.Width, ev.Y + turnY * map.Height, page, graphic));
+                    for (int turnX = -across; turnX <= across; turnX++) sprites.Add((x + turnX * map.Width, y + turnY * map.Height, page, graphic));
             }
             _sprites = [.. sprites.OrderBy(sprite => Depth(sprite.Page, sprite.X, sprite.Y))];
         }

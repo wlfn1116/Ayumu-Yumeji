@@ -25,7 +25,11 @@ internal sealed partial class MapsTab
 
     private void TileKeys(Map map, (int X, int Y)? cursor)
     {
-        if (_cursor.Escape) Deselect();
+        if (_cursor.Escape)
+        {
+            if (_bending != null) FinishStroke();
+            Deselect();
+        }
         else if (ImGui.IsKeyPressed(ImGuiKey.Delete, false)) ClearTiles(map);
         else if (!ImGui.GetIO().KeyCtrl) return;
         else if (ImGui.IsKeyPressed(ImGuiKey.X, false)) CutTiles(map);

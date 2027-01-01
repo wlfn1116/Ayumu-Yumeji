@@ -82,7 +82,7 @@ internal sealed partial class MainWindow
             foreach (var row in rows)
             {
                 FormLabel(row.Label, label);
-                ImGui.SetNextItemWidth(NumberWidth);
+                ImGui.SetNextItemWidth(MathF.Min(NumberWidth, ImGui.GetContentRegionAvail().X - HelpMarkerWidth));
                 int shown = _settings.Performance[row.Item];
                 ImGui.PushID(row.Item);
                 WholeNumber("##value", ref shown);

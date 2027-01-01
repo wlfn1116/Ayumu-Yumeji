@@ -72,15 +72,9 @@ internal static class NamePicker
             dl.AddRectFilled(at, at + box, ImGui.GetColorU32(ImGuiCol.FrameBg));
             if (_shown >= 0 && _shown < count && picture(_shown) is { } texture) Previews.DrawFitted(dl, texture, at, box);
         }
-        if (picked >= 0)
-        {
-            PickedAt = ImGui.GetFrameCount();
-            ImGui.CloseCurrentPopup();
-        }
+        if (picked >= 0) ImGui.CloseCurrentPopup();
         return picked;
     }
-
-    public static int PickedAt { get; private set; } = -10;
 
     private static int Listed(RecordNames names, int current, string zero, Func<int, Texture?>? picture = null, Func<int, bool>? offers = null)
     {

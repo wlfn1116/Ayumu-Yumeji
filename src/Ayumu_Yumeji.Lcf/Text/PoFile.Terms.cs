@@ -33,7 +33,7 @@ public sealed partial class PoFile
     {
         if (!_from.TryGetValue(place, out string? from)) _from[place] = from = was;
         if (was != from && _before.TryGetValue((place.Context, was), out var before)) Put(place, was, before.Held);
-        if (now.Length > 0 && Term(place, now) is not { Translated: true } && Term(place, from) is { Translated: true } source) Change(place, now, source.Carried);
+        if (now.Length > 0 && Term(place, now) is not { Translated: true } && Term(place, from) is { Translated: true } source) Change(place, now, source.Carried(now));
     }
 
     private void Change(TermPlace place, string original, PoText? to)

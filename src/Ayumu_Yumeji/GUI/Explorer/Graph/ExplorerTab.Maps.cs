@@ -167,7 +167,7 @@ internal sealed partial class ExplorerTab
             ImGui.TextDisabled(Fit(Name(graph, node), Em(20f)));
             ImGui.Separator();
             int from = RouteStart(graph);
-            if (ImGui.MenuItem("Route from here", "", false, node != from)) _routeFrom = node == graph.Center ? 0 : graph.Ids[node];
+            if (ImGui.MenuItem("Route from here", "", false, node != from)) RouteFrom(graph, node);
             if (ImGui.MenuItem("Route to here", "", false, node != from)) (_selected, _onlyRoutes, _onlyConnections) = (graph.Ids[node], true, false);
             MapConditions(graph, from, node);
             int map = graph.Ids[node];

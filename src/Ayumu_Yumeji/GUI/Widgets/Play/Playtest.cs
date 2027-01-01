@@ -22,6 +22,7 @@ internal sealed partial class Playtest
     private (int Map, int X, int Y, int Version, int Translation) _lineOf = (-1, 0, 0, -1, -1);
     private string _line = "";
     private readonly List<int> _slots = [];
+    private string? _slotsProblem;
     private (int Slot, string Text) _save = (0, "");
 
     private static float TickColumn => MathF.Max(OptionRow.ControlWidth(StartTick, null), OptionRow.ControlWidth(PartyTick, null));
@@ -135,9 +136,9 @@ internal sealed partial class Playtest
             if (ImGui.IsWindowAppearing())
             {
                 _slots.Clear();
-                _slots.AddRange(Game.SaveFiles(work.SaveFolder(game)).Select(save => save.Slot));
+                _slots.AddRange(work.Saves(game, out _slotsProblem).Select(save => save.Slot));
             }
-            if (_slots.Count == 0) ColoredText(Gray, "No saves");
+            if (_slots.Count == 0) WrappedText(Gray, _slotsProblem ?? "No saves", Em(30f));
             foreach (int slot in _slots)
                 if (ComboRow(slot.ToString("00"), slot == s.PlaySave)) s.PlaySave = slot;
             ImGui.EndCombo();

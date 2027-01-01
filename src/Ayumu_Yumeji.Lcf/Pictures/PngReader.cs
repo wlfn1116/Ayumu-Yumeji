@@ -126,7 +126,7 @@ internal sealed class PngReader
     {
         if (_kind == Indexed && _depth == 8)
             for (int x = 0; x < width; x++) pixels[x * across] = _palette[row[x]];
-        else if (_kind == ColourAlpha && _depth == 8 && across == 1) row.CopyTo(MemoryMarshal.AsBytes(pixels));
+        else if (_kind == ColourAlpha && _depth == 8 && across == 1) row.CopyTo(MemoryMarshal.AsBytes(pixels[..width]));
         else
             for (int x = 0; x < width; x++) pixels[x * across] = Pixel(row, x);
     }

@@ -232,7 +232,7 @@ internal sealed partial class MapsTab
             else if (_stroking && at != _strokeLast)
             {
                 if (_tool == Tool.Pencil)
-                    foreach (var (x, y) in TileLine.Straight(_strokeLast, at).Skip(1)) Stamp(map, x, y, exact);
+                    foreach (var (x, y) in TileLine.Straight(_strokeLast, at).Skip(1).Select(on => StampAt(_strokeStart, on.X, on.Y)).Distinct()) Stamp(map, x, y, exact);
                 _strokeLast = at;
             }
         }
@@ -301,10 +301,10 @@ internal sealed partial class MapsTab
             else (_palettePicking, _paletteFrom, _paletteTo) = (true, under, under);
         }
         if (_palettePicking && ImGui.IsItemActive()) _paletteTo = under;
-        if (_palettePicking && ImGui.IsItemDeactivated())
+        else if (_palettePicking)
         {
             _palettePicking = false;
-            PickBlock(upper, count, _paletteFrom, _paletteTo);
+            if (ImGui.IsItemDeactivated()) PickBlock(upper, count, _paletteFrom, _paletteTo);
         }
         var cursor = _paletteCursor;
         if (cursor.Space || cursor.Enter)
